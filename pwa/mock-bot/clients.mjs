@@ -64,6 +64,15 @@ export function createClients(roleOf, now = () => Date.now()) {
     /** The accounts a client person reaches: their client's. */
     accountsOf: (login) => clients.find((c) => c.people.includes(login))?.accounts ?? [],
 
+    /**
+     * What a person's connection holds now (Fund/PersonConnections.ReachAsync): a client their client's managed accounts, staff
+     * and the owner every managed account. Asked before each of their commands, so a link or an unlink counts at once.
+     */
+    reachOf: (person) =>
+      (person.role === 'client' ? (clients.find((c) => c.people.includes(person.login))?.accounts ?? []) : MANAGED.map((m) => m.login))
+        .filter((login) => MANAGED.some((m) => m.login === login))
+        .sort(),
+
     run(args) {
       const asJson = args.includes('--json')
       if (args[0] === 'fund' && args[1] === 'accounts') return answer(MANAGED, MANAGED.map((m) => m.login).join('\n'), asJson)

@@ -25,13 +25,13 @@ const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders'
 const RANK = { client: 0, staff: 1, owner: 2 }
 const RULES = {
   help: 'client', me: 'client', signin: 'client', signout: 'client', portfolio: 'client', activity: 'client', statement: 'client',
-  'menu list': 'client', 'session strategies': 'client', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
+  'menu list': 'client', 'session strategies': 'client', session: 'client', 'orders close': 'client', 'session system': 'staff', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
   'menu add': 'owner', 'menu change': 'owner', 'menu withdraw': 'owner', 'clients limits': 'staff',
   accounts: 'client', use: 'client', balance: 'client', positions: 'client', 'trading status': 'client', 'orders list': 'client',
-  status: 'staff', audit: 'staff', login: 'staff', logout: 'staff', session: 'staff',
+  status: 'staff', audit: 'staff', login: 'staff', logout: 'staff',
   'market list': 'staff', 'market add': 'staff', 'market sync': 'staff', 'candles show': 'staff', 'candles export': 'staff', 'candles oldest': 'staff',
   'indicators show': 'staff', strategies: 'staff', signal: 'staff', backtest: 'staff', backtests: 'staff', kelly: 'staff',
-  'trading minimum': 'staff', 'orders place': 'staff', 'orders close': 'staff',
+  'trading minimum': 'staff', 'orders place': 'staff',
   'fund accounts': 'staff', 'fund overview': 'staff', 'cashflows list': 'staff', 'cashflows add': 'staff', 'clients list': 'staff', 'clients add': 'staff', 'clients link': 'staff', 'clients unlink': 'staff',
   register: 'owner', credentials: 'owner', 'market remove': 'owner', 'orders clear': 'owner', 'fund manage': 'owner', 'fund unmanage': 'owner',
   'strategies bundle': 'staff', 'published list': 'client', 'published add': 'staff', 'published update': 'staff', 'published delete': 'staff',
@@ -47,7 +47,7 @@ function key(args) {
   const [first, second] = args
   if (first === undefined) return null
   if (['--help', '-h', '--version', '-v', 'help'].includes(first)) return 'help'
-  if (first === 'session' && second === 'strategies') return 'session strategies'
+  if (first === 'session' && (second === 'strategies' || second === 'system')) return `session ${second}`
   if (first === 'strategies' && second === 'bundle') return 'strategies bundle'
   if (!BRANCHES.has(first)) return first
   return second !== undefined && !second.startsWith('-') ? `${first} ${second}` : 'help'
@@ -109,8 +109,6 @@ export function createPeople() {
       return lowest === 'owner' ? `Only the owner can run '${k}'.` : `Only the fund's staff and owner can run '${k}'.`
     },
 
-    /** The accounts a person's connection holds: the mock's one account, for staff, the owner and carol (her client's). */
-    accountsOf: () => ['demo'],
 
     /** `people list|add|role|disable|enable|reset-code|reset-password` (Cli/Commands/PeopleCommands.cs), the owner's. */
     manage(args, by = null) {
@@ -240,10 +238,11 @@ export function createPeople() {
       return answer({ status: 'signedIn', token, endsAt: session.endsAt, person: view(person, session) }, `Signed in as ${person.login}. Token: ${token}`, asJson)
     },
 
-    me(caller, args) {
+    /** `me`, with the accounts the person reaches now and their client (`reach`), as the real bot answers it. */
+    me(caller, args, reach = { accounts: null, client: null }) {
       const asJson = args.includes('--json')
-      if (caller.kind === 'person') return answer(view(caller.person, caller.session), `${caller.person.name} (${caller.person.login}), ${caller.person.role}.`, asJson)
-      return answer({ via: 'apiKey', login: null, name: null, email: null, role: 'owner', device: null, endsAt: null }, 'The owner, through the API key.', asJson)
+      if (caller.kind === 'person') return answer({ ...view(caller.person, caller.session), ...reach }, `${caller.person.name} (${caller.person.login}), ${caller.person.role}.`, asJson)
+      return answer({ via: 'apiKey', login: null, name: null, email: null, role: 'owner', device: null, endsAt: null, trusted: true, accounts: null, client: null }, 'The owner, through the API key.', asJson)
     },
 
     signout(caller, args) {

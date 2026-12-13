@@ -54,7 +54,8 @@ describe('the navigation of people who sign in', () => {
   it('gives a client Home, Strategies, Activity and their Account, each a place of its own', () => {
     const sections = sectionsFor('client', { person: true })
     expect(sections.map((section) => section.label)).toEqual(['Home', 'Strategies', 'Activity', 'Account'])
-    expect(sections.map((section) => section.items.map((item) => item.to))).toEqual([['/home'], ['/my-strategies'], ['/activity'], ['/me']])
+    // Account holds their trading account (as the owner's Account page shows it) and their statements and sign-in.
+    expect(sections.map((section) => section.items.map((item) => item.to))).toEqual([['/home'], ['/my-strategies'], ['/activity'], ['/my-account', '/me']])
   })
 
   it('gives a client the fund trusts with its strategies Research too: backtests on their device', () => {

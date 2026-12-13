@@ -3,12 +3,14 @@ import { Section } from '../../components/ui.tsx'
 import { useTitle } from '../../hooks/env.ts'
 import { Banner, ButtonLink } from '../../shared/ui/index.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
+import { TradingAccount } from '../account/MyAccount.tsx'
 import { HomeView } from '../portfolio/Home.tsx'
 import { useClients } from './clients.ts'
 
 /**
- * A client's Home as they see it (plan, section 7: "view as client"), so staff and the client talk about the same
- * screen. It shows what staff read for that client's accounts; the client's own sign-in sees the same numbers.
+ * A client's Home and trading accounts as they see them (plan, section 7: "view as client"), so staff and the client talk
+ * about the same screen. It shows what staff read for that client's accounts; the client's own sign-in sees the same numbers.
+ * Nothing here closes a position: staff do that from Trading.
  */
 export default function ViewAsClient() {
   const { id } = useParams()
@@ -27,6 +29,12 @@ export default function ViewAsClient() {
                   Their Home, on their phone. Nothing here changes anything.
                 </Banner>
                 <HomeView only={client.accounts} preview />
+                {client.accounts.map((login) => (
+                  <div key={login}>
+                    <h2 className="h2">Trading account {login}</h2>
+                    <TradingAccount login={login} preview />
+                  </div>
+                ))}
               </>
             ) : (
               <Banner tone="warn" title={`No client ${id ?? ''}`} action={<ButtonLink to="/clients">All clients</ButtonLink>} />

@@ -14,7 +14,11 @@ export type KeyStorage = 'passphrase' | 'device' | 'session'
 /** Who a person's sign-in is (the fund's people sign in with their own login; others connect with the API key). */
 export type PersonRole = 'owner' | 'staff' | 'client'
 /** `trusted`: staff and the owner always; a client the fund trusts with its strategies (`me --json`, bot 2.4.0), who then gets the strategy pack. */
-export type SignedInPerson = { login: string; name: string; role: PersonRole; device?: string | null; trusted?: boolean }
+/**
+ * `reach`: the trading accounts the person may reach, as `me --json` last said (bot 2.11.0 with Beyond-Bot-Bybit#41). The app
+ * reads it again every half minute and forgets what it remembered when it changes (the fund linked or unlinked an account).
+ */
+export type SignedInPerson = { login: string; name: string; role: PersonRole; device?: string | null; trusted?: boolean; reach?: string[] }
 
 export type Connection = {
   id: string

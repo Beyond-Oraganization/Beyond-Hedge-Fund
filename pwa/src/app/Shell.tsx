@@ -2,8 +2,7 @@ import { LockBot } from '../components/LockBot.tsx'
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { restoreCache, useBot, useBotHealth, useBusy } from '../api/bot.ts'
-import { runCommand } from '../api/client.ts'
+import { reachKey, restoreCache, useBot, useBotHealth, useBusy } from '../api/bot.ts'
 import { checkForUpdates } from './updates.ts'
 import { brandOf, FUND, useBrand } from './brand.ts'
 import { describedBy, Field } from '../components/Field.tsx'
@@ -23,6 +22,7 @@ import { WrongPassphrase } from '../state/vault.ts'
 import { useTheme } from '../theme.ts'
 import { useSnapshotAlerts } from './alerts.ts'
 import { itemAt, sectionsFor, type NavSection, type Role } from './nav.ts'
+import { useReachWatch } from './reach.ts'
 import { BottomNav, SectionTabs, SideNav } from './Navigation.tsx'
 import { StrategyPackLoader } from '../engine/usePack.ts'
 import { CommandPalette } from './Palette.tsx'
@@ -309,24 +309,6 @@ function Runtime() {
 // /design is the kit's page, in development builds only (App.tsx).
 const OPEN_WITHOUT_BOT = ['/signin', '/connect', '/connections', '/install', '/settings', '/design']
 
-/** Brings a person's name, role and trust up to date from the bot (an owner may have changed them) when their sign-in opens. */
-function usePersonCheck() {
-  const { connection, key } = useBot()
-  const update = useConnections((state) => state.update)
-  const id = connection?.person ? connection.id : null
-  useEffect(() => {
-    if (!id || !key || !connection?.person) return
-    const known = connection.person
-    void runCommand({ url: connection.url, key, person: true }, ['me', '--json']).then((outcome) => {
-      const me = outcome.kind === 'ok' ? (outcome.result.json as { login: string; name: string; role: Role; trusted?: boolean } | null) : null
-      const trusted = me?.trusted === true
-      if (me && (me.role !== known.role || me.name !== known.name || trusted !== (known.trusted === true)))
-        void update(id, { person: { ...known, name: me.name, role: me.role, trusted } })
-    })
-    // Once per sign-in opened: the role is read again at the next start.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, key])
-}
 
 export function Shell() {
   const { connection, ready } = useBot()
@@ -340,10 +322,11 @@ export function Shell() {
   const sections = useMemo(() => sectionsFor(role, { person: Boolean(connection?.person), trusted }), [role, connection?.person, trusted])
   useAutoLock()
   useShortcuts(sections)
-  usePersonCheck()
+  useReachWatch()
 
   useEffect(() => {
-    if (connection) void restoreCache(connection.id)
+    // A person's remembered answers come back only if they were read under the accounts they reach now (app/reach.ts).
+    if (connection) void restoreCache(connection.id, reachKey(connection))
   }, [connection])
   useEffect(() => {
     const open = OPEN_WITHOUT_BOT.some((path) => location.pathname.startsWith(path))

@@ -125,42 +125,66 @@ export function useCommand<T>(
     persist?: boolean
     staleTime?: number
     fallback?: { args: string[]; when: (outcome: Outcome) => boolean }
+    /** One of the connection's accounts for this read only (X-BeyondBot-Account); part of the cache key. Never persisted. */
+    account?: string | null
   } = {},
 ) {
   const { connection, queue, ready } = useBot()
+  const account = options.account ?? null
   return useQuery<CommandData<T>, CommandFailure>({
-    queryKey: queryKey(connection?.id, name, args ?? []),
+    queryKey: account ? [...queryKey(connection?.id, name, args ?? []), { account }] : queryKey(connection?.id, name, args ?? []),
     enabled: ready && args !== null && (options.enabled ?? true),
     refetchInterval: options.refetchInterval,
     staleTime: options.staleTime ?? 2000,
     queryFn: async ({ signal }) => {
-      let outcome = await queue!.run(args!, { priority: options.priority ?? 'view', signal })
-      if (options.fallback?.when(outcome)) outcome = await queue!.run(options.fallback.args, { priority: options.priority ?? 'view', signal })
-      if (!ok(outcome, options.accept ?? [])) throw new CommandFailure(outcome)
+      let outcome = await queue!.run(args!, { priority: options.priority ?? 'view', signal, account })
+      if (options.fallback?.when(outcome)) outcome = await queue!.run(options.fallback.args, { priority: options.priority ?? 'view', signal, account })
+      if (!ok(outcome, options.accept ?? [])) {
+        if (connection && unreachable(outcome)) void queryClient.invalidateQueries({ queryKey: ['bot', connection.id, 'me'] })
+        throw new CommandFailure(outcome)
+      }
       const data: CommandData<T> = { result: outcome.result, parsed: parse(outcome.result), at: Date.now(), roundTripMs: outcome.roundTripMs }
-      if (options.persist && connection) void rememberAnswer(connection.id, name, args!, data)
+      if (options.persist && connection && !account) void rememberAnswer(connection.id, name, args!, data, reachKey(connection))
       return data
     },
   })
 }
 
-/** An answer kept on this device, already read, with the app version that read it. */
-type RememberedAnswer = { key: unknown[]; data: CommandData<unknown>; appVersion?: string }
+/** An answer kept on this device, already read, with the app version and the person's reach it was read under. */
+type RememberedAnswer = { key: unknown[]; data: CommandData<unknown>; appVersion?: string; reach?: string | null }
 
-/** Keeps a bot's answer on this device for starting offline. */
-export function rememberAnswer<T>(connectionId: string, name: string, args: string[], data: CommandData<T>): Promise<void> {
-  const remembered: RememberedAnswer = { key: queryKey(connectionId, name, args), data, appVersion: __APP_VERSION__ }
+/**
+ * The accounts a person's sign-in reached when an answer was read, as one key (`me --json`'s `accounts`, kept on the
+ * connection). Null for a connection with the API key, and before the first `me` was read.
+ */
+export const reachKey = (connection: { person?: { reach?: string[] } } | null | undefined): string | null => connection?.person?.reach?.join(',') ?? null
+
+/**
+ * A refusal that says the account asked for is not the person's (any more): the bot answers 403 "You cannot reach the account"
+ * (Api/CommandRunner.cs) or "'x' is not one of your accounts" (Fund/Portfolios.cs). The fund may have just unlinked it.
+ */
+export function unreachable(outcome: Outcome): boolean {
+  if (!answered(outcome) || outcome.kind === 'ok') return false
+  const message = outcome.result.error?.message ?? ''
+  return /You cannot reach the account|is not one of your accounts/.test(message)
+}
+
+/** Keeps a bot's answer on this device for starting offline, under the person's reach of the moment. */
+export function rememberAnswer<T>(connectionId: string, name: string, args: string[], data: CommandData<T>, reach: string | null = null): Promise<void> {
+  const remembered: RememberedAnswer = { key: queryKey(connectionId, name, args), data, appVersion: __APP_VERSION__, reach }
   return db.set(`cache:${connectionId}:${name}`, remembered)
 }
 
 /**
  * Puts the answers this device remembered for a bot back in the cache (shown under "as of …" when offline). Only
  * those read by this app version come back: an older one read them without the fields it did not know yet (the
- * strategy catalog's position sizing), and putting them back would hide those fields until the next refresh.
+ * strategy catalog's position sizing), and putting them back would hide those fields until the next refresh. For a
+ * person, only those read under their current reach: an answer about an account the fund has since unlinked stays out.
  */
-export async function restoreCache(connectionId: string) {
+export async function restoreCache(connectionId: string, reach: string | null = null) {
   for (const [, saved] of await db.prefixed<RememberedAnswer>(`cache:${connectionId}:`)) {
     if (saved.appVersion !== __APP_VERSION__) continue
+    if (reach !== null && (saved.reach ?? null) !== reach) continue
     if (!queryClient.getQueryData(saved.key)) queryClient.setQueryData(saved.key, saved.data, { updatedAt: saved.data.at })
   }
 }
