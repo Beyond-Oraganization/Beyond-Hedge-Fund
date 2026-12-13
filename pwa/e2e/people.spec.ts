@@ -62,6 +62,8 @@ test('a first sign-in chooses a password and adds the code app', async ({ page }
   await page.getByRole('button', { name: 'Continue' }).click()
 
   await expect(page.getByRole('heading', { name: 'Add the fund to your code app' })).toBeVisible()
+  // A computer's screen shows the code to scan with the phone (the page's CSP is checked after each test).
+  await expect(page.getByRole('img', { name: 'QR code for your code app: Beyond Hedge Fund, newbie' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open in your code app' })).toHaveAttribute('href', /^otpauth:\/\/totp\//)
   await enterCode(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
