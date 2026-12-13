@@ -150,6 +150,23 @@ test('the owner adds a person, hands over the temporary password, and sees it in
   await expect(shown(page.getByText('people add dana --name Dana Example --role client --password=***'))).toBeVisible()
 })
 
+test('the owner presses Edit on a person and the form is on screen, starting in the name', async ({ page }) => {
+  await signIn(page, 'olga')
+  await enterCode(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+
+  await page.goto('#/people')
+  await shown(page.getByRole('button', { name: 'Edit carol' })).click()
+  const edit = page.getByRole('region', { name: 'Edit carol' })
+  await expect(edit).toBeInViewport()
+  await expect(edit.getByLabel('Name')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Carol Smith')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('carol is now Carol Smith (carol@example.com).')).toBeVisible()
+  await expect(edit).toHaveCount(0)
+})
+
 test('a client starts a strategy from the menu within their limits, and stops it', async ({ page }) => {
   await signIn(page, 'carol')
   await enterCode(page)

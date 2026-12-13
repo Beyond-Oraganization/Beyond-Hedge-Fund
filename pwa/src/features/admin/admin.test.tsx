@@ -86,6 +86,8 @@ describe('People', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'Edit carol' }))[0]!)
     const edit = screen.getByRole('region', { name: 'Edit carol' })
+    // It opens below the table, so it starts in the name rather than out of sight.
+    expect(within(edit).getByLabelText('Name')).toHaveFocus()
     await user.clear(within(edit).getByLabelText('Name'))
     await user.type(within(edit).getByLabelText('Name'), 'Carol Smith')
     await user.clear(within(edit).getByLabelText('E-mail (optional)'))

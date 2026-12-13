@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAction, useBot } from '../../api/bot.ts'
 import { Section } from '../../components/ui.tsx'
 import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, type Column } from '../../shared/ui/index.ts'
@@ -51,6 +51,16 @@ function EditPerson({ person, change, busy, onClose }: { person: Person; change:
   const id = useId()
   const [name, setName] = useState(person.name)
   const [email, setEmail] = useState(person.email ?? '')
+  const place = useRef<HTMLDivElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+
+  // The form opens below the table, mostly off the screen, so Edit looked like it did nothing: bring it into view and
+  // start in the name.
+  useEffect(() => {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true
+    place.current?.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+    nameInput.current?.focus({ preventScroll: true })
+  }, [])
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -60,26 +70,28 @@ function EditPerson({ person, change, busy, onClose }: { person: Person; change:
   }
 
   return (
-    <Card title={`Edit ${person.login}`}>
-      <form className="k-form" onSubmit={save}>
-        <div className="k-field">
-          <label htmlFor={`${id}-name`}>Name</label>
-          <input id={`${id}-name`} className="k-input" value={name} maxLength={100} required onChange={(event) => setName(event.target.value)} />
-        </div>
-        <div className="k-field">
-          <label htmlFor={`${id}-email`}>E-mail (optional)</label>
-          <input id={`${id}-email`} className="k-input" type="email" value={email} maxLength={254} onChange={(event) => setEmail(event.target.value)} />
-        </div>
-        <div className="k-row">
-          <Button type="submit" variant="primary" busy={busy === `edit:${person.login}`} disabled={!name.trim()}>
-            Save
-          </Button>
-          <Button variant="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <div ref={place}>
+      <Card title={`Edit ${person.login}`}>
+        <form className="k-form" onSubmit={save}>
+          <div className="k-field">
+            <label htmlFor={`${id}-name`}>Name</label>
+            <input ref={nameInput} id={`${id}-name`} className="k-input" value={name} maxLength={100} required onChange={(event) => setName(event.target.value)} />
+          </div>
+          <div className="k-field">
+            <label htmlFor={`${id}-email`}>E-mail (optional)</label>
+            <input id={`${id}-email`} className="k-input" type="email" value={email} maxLength={254} onChange={(event) => setEmail(event.target.value)} />
+          </div>
+          <div className="k-row">
+            <Button type="submit" variant="primary" busy={busy === `edit:${person.login}`} disabled={!name.trim()}>
+              Save
+            </Button>
+            <Button variant="quiet" onClick={onClose}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </div>
   )
 }
 
