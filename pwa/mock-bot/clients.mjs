@@ -73,6 +73,35 @@ export function createClients(roleOf, now = () => Date.now()) {
         .filter((login) => MANAGED.some((m) => m.login === login))
         .sort(),
 
+    /**
+     * `fund add-account` (Fund/FundMadeAccounts.cs, ADR 0009): a client's own account, or staff's for a named client, registered as
+     * c<client>-<broker>-<n>, managed and linked. An API key or ACCESS_TOKEN of "bad" is refused as the broker would refuse it.
+     */
+    addAccount(args, person) {
+      const asJson = args.includes('--json')
+      const own = person?.role === 'client'
+      const id = own ? (clients.find((c) => c.people.includes(person.login))?.id ?? null) : Number(option(args, '--client'))
+      if (own && id == null) return failed('You are not set up as a client of the fund yet; ask the fund to add you.')
+      if (!own && !option(args, '--client')) return failed("Give the client: --client ID ('clients list' shows them).")
+      const client = clients.find((c) => c.id === id)
+      if (!client) return failed(`No client ${id}. 'clients list' shows them.`)
+      const broker = (option(args, '--broker') ?? '').toLowerCase() === 'bybit' ? 'Bybit' : 'CTrader'
+      const mode = (option(args, '--mode') ?? 'demo').toLowerCase() === 'live' ? 'Live' : 'Demo'
+      if (mode === 'Live' && !args.includes('--confirm-live')) return failed('Add a LIVE account? Confirm with --confirm-live.')
+      const credentials = args.flatMap((arg, i) => (args[i - 1] === '--credential' ? [arg] : arg.startsWith('--credential=') ? [arg.slice(13)] : []))
+      if (credentials.some((pair) => /^(API_KEY|ACCESS_TOKEN)=bad$/i.test(pair)))
+        return failed(`${broker} refused the ${broker === 'Bybit' ? 'API key' : 'access token'}: invalid key.`)
+      if (client.accounts.length >= 5) return failed(`${client.name} has 5 trading accounts already; unlink one first.`)
+      let n = 1
+      while (MANAGED.some((m) => m.login === `c${client.id}-${broker.toLowerCase()}-${n}`)) n++
+      const login = `c${client.id}-${broker.toLowerCase()}-${n}`
+      const createdAt = new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z')
+      MANAGED.push({ login, managedAt: createdAt, open: true, broker, mode, sessions: 0 })
+      client.accounts.push(login)
+      const json = { login, client: client.id, broker, mode, createdAt }
+      return answer(json, `Added ${login} (${broker} ${mode}) to client ${client.id}: managed, checked with ${broker} and linked. Its value shows within a minute.`, asJson)
+    },
+
     run(args) {
       const asJson = args.includes('--json')
       if (args[0] === 'fund' && args[1] === 'accounts') return answer(MANAGED, MANAGED.map((m) => m.login).join('\n'), asJson)

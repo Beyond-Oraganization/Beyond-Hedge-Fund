@@ -9,6 +9,7 @@ import { useTitle } from '../../hooks/env.ts'
 import { useAccounts } from '../../hooks/accounts.ts'
 import { clockOffset } from '../../hooks/session.ts'
 import { Card, EmptyState } from '../../shared/ui/index.ts'
+import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
 import { AccountBand } from './AccountBand.tsx'
 import { PositionsTable } from './PositionsTable.tsx'
 import { SessionStats } from './SessionStats.tsx'
@@ -53,34 +54,34 @@ export function TradingAccount({ login, preview = false }: { login: string; prev
   )
 }
 
-/** A client's Trading account place: their account, or a choice of them when the fund linked several. */
+/**
+ * A client's Trading account place: their account, or a choice of them when the fund linked several, and adding one. The form
+ * keeps its place whatever the accounts above it do, so its answer stays on screen while the new account is read in.
+ */
 export default function MyAccount() {
   useTitle('Trading account')
   const { query, accounts } = useAccounts()
   const [params, setParams] = useSearchParams()
   const chosen = accounts.find((account) => account.login === params.get('account'))?.login ?? accounts[0]?.login ?? null
 
-  if (!chosen)
-    return (
-      <Section>
-        <div className="k-demo k-narrow">
-          <h1 className="vh">Trading account</h1>
-          {query.error ? (
-            <FailurePanel failure={query.error} onRetry={() => void query.refetch()} />
-          ) : query.isPending ? (
-            <Skeleton lines={2} />
-          ) : (
-            <Card>
-              <EmptyState title="No trading account is linked to you yet">The fund links your account at the broker; it shows here then.</EmptyState>
-            </Card>
-          )}
-        </div>
-      </Section>
-    )
-
   return (
     <>
-      {accounts.length > 1 ? (
+      {chosen === null ? (
+        <Section>
+          <div className="k-demo k-narrow">
+            <h1 className="vh">Trading account</h1>
+            {query.error ? (
+              <FailurePanel failure={query.error} onRetry={() => void query.refetch()} />
+            ) : query.isPending ? (
+              <Skeleton lines={2} />
+            ) : (
+              <Card>
+                <EmptyState title="No trading account is linked to you yet">Add your account at the broker below, or the fund links it for you.</EmptyState>
+              </Card>
+            )}
+          </div>
+        </Section>
+      ) : accounts.length > 1 ? (
         <Section label="Your accounts">
           <Segmented
             name="my-account"
@@ -91,7 +92,12 @@ export default function MyAccount() {
           />
         </Section>
       ) : null}
-      <TradingAccount key={chosen} login={chosen} />
+      {chosen !== null ? <TradingAccount key={chosen} login={chosen} /> : null}
+      <Section>
+        <div className="k-demo k-narrow">
+          <AddAccountForm />
+        </div>
+      </Section>
     </>
   )
 }

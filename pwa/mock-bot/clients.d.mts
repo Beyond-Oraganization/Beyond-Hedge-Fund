@@ -8,6 +8,7 @@ export type MockClients = {
   clientOf(login: string): number | null
   get(id: number): { id: number; name: string; createdAt: string; people: string[]; accounts: string[] } | null
   run(args: string[]): Answer
+  addAccount(args: string[], person: { login: string; role: string } | null): Answer
 }
 
 export function createClients(roleOf: (login: string) => string | null, now?: () => number): MockClients

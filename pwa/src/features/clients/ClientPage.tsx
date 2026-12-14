@@ -1,3 +1,4 @@
+import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { useAction } from '../../api/bot.ts'
@@ -177,6 +178,7 @@ export default function ClientPage() {
                 <WhatTheClientSees client={client} />
                 <StatementsCard client={client.id} base={`/clients/${client.id}/statements`} />
                 <Accounts client={client} />
+                <AddAccountForm client={client.id} title={`Add a trading account for ${client.name}`} />
                 <People client={client} />
                 <LimitsCard client={client.id} />
               </>

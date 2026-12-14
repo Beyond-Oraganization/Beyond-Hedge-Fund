@@ -76,6 +76,22 @@ export const cmd = {
     ...(mode === 'live' ? ['--confirm-live'] : []),
     ...credentialArgs(credentials),
   ],
+  /**
+   * A client's trading account in one step (`fund add-account`, Beyond-Bot-Bybit ADR 0009): registered, managed, checked with the
+   * broker and linked. A client adds their own; staff name the client. A live one only after the app's own confirmation.
+   */
+  fundAddAccount: (broker: Broker, mode: Mode, credentials: [string, string][], client: number | null = null) => [
+    'fund',
+    'add-account',
+    '--broker',
+    broker,
+    '--mode',
+    mode,
+    ...(mode === 'live' ? ['--confirm-live'] : []),
+    ...credentialArgs(credentials),
+    ...(client != null ? ['--client', String(client)] : []),
+    '--json',
+  ],
   credentials: (current: string, next: string | null, credentials: [string, string][]) => [
     'credentials',
     `--password=${current}`,
