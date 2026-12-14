@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BOT, cspViolations, resetBot, shown, watchCsp } from './helpers.ts'
+import { BOT, cspViolations, KEY, resetBot, shown, watchCsp } from './helpers.ts'
 
 /**
  * The fund's people (mock-bot/people.mjs): signing in with a password and a 6-digit code, the navigation of their role,
@@ -89,7 +89,11 @@ test('a client starts at Home, sees their money and what happened, and stays in 
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   await expect(page.getByText('Deposit: Second transfer')).toBeVisible()
 
-  await shown(page.getByRole('link', { name: /^(Account|Your account)$/ })).click()
+  // Account opens their trading account (as the owner's Account page shows it); their statements and sign-in sit beside it.
+  await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
+  await expect(page).toHaveURL(/#\/my-account$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Trading account demo' })).toHaveCount(1)
+  await shown(page.getByRole('link', { name: 'Statements and sign-in' })).click()
   await expect(page).toHaveURL(/#\/me$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible()
   await expect(page.getByText('demo, in EUR')).toBeVisible()
@@ -193,6 +197,38 @@ test('a client starts a strategy from the menu within their limits, and stops it
   await running.getByRole('button', { name: 'Stop Gold trend, steady' }).click()
   await running.getByRole('group', { name: 'Stop Gold trend, steady?' }).getByRole('button', { name: 'Stop it' }).click()
   await expect(running.getByText('Gold trend, steady')).toHaveCount(0)
+})
+
+test('a client sees their trading account as the owner does, and closes a position', async ({ page }) => {
+  await signIn(page, 'carol')
+  await enterCode(page)
+  await expect(page).toHaveURL(/#\/home$/)
+  await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
+
+  await expect(page.getByText('Equity')).toBeVisible()
+  await expect(page.getByText('CTrader answers.')).toBeVisible()
+  // The server's own details are the fund's: no System, no Orders screen.
+  await expect(page.getByText('System', { exact: true })).toHaveCount(0)
+
+  // A table on a computer, cards on a phone.
+  await shown(page.getByRole('button', { name: 'Close', exact: true })).click()
+  await page.getByRole('button', { name: 'Close position' }).click()
+  await expect(page.getByText('Position closed')).toBeVisible()
+})
+
+test('a client’s app follows the fund unlinking their account, without signing out', async ({ page }) => {
+  await signIn(page, 'carol')
+  await enterCode(page)
+  await expect(page).toHaveURL(/#\/home$/)
+  await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
+  await expect(page.getByText('Equity')).toBeVisible()
+
+  // Staff unlink the account (the API key acts as the owner), then the client's app comes back to the front.
+  const unlinked = await fetch(BOT, { method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ args: ['clients', 'unlink', '1', '--account', 'demo'] }) })
+  expect(unlinked.ok).toBe(true)
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+
+  await expect(page.getByText('No trading account is linked to you yet')).toBeVisible()
 })
 
 test('the API key stays for the owner, under Advanced', async ({ page }) => {

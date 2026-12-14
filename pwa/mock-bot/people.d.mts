@@ -7,11 +7,10 @@ type Caller = { kind: 'apiKey' } | { kind: 'person'; person: Person; session: un
 export type MockPeople = {
   authenticate(bearer: string | null): { person: Person; session: unknown; token: string } | null
   refusal(person: Person, args: string[]): string | null
-  accountsOf(person: Person): string[]
   roleOf(login: string): Person['role'] | null
   manage(args: string[], by?: string | null): Answer
   signin(args: string[]): Answer
-  me(caller: Caller, args: string[]): Answer
+  me(caller: Caller, args: string[], reach?: { accounts: string[] | null; client: number | null }): Answer
   signout(caller: Caller, args: string[]): Answer
 }
 

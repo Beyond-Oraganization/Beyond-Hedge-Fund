@@ -195,7 +195,8 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         return res.end(JSON.stringify({ command: describe(args), elapsedMs: 1, blocks: [], account: null, connection: null, ...result, json: result.json ?? null, ok: result.exitCode === 0 }))
       }
       if (args[0] === 'signin') return reply(people.signin(args))
-      if (args[0] === 'me') return reply(people.me(caller, args))
+      if (args[0] === 'me')
+        return reply(people.me(caller, args, caller.kind === 'person' ? { accounts: clients.reachOf(caller.person), client: caller.person.role === 'client' ? clients.clientOf(caller.person.login) : null } : undefined))
       if (args[0] === 'signout') return reply(people.signout(caller, args))
       if (caller.kind === 'person') {
         const no = people.refusal(caller.person, args)
@@ -204,7 +205,10 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
           audit.record(args, caller, { exitCode: 2, error: { message: no }, refused: true })
           return res.end(JSON.stringify(refused(describe(args), { message: no, hint: null })))
         }
-        if (!personal.has(caller.person.login)) personal.set(caller.person.login, { accounts: people.accountsOf(caller.person), current: people.accountsOf(caller.person)[0] ?? null })
+        // Brought up to date before each command, as the real bot does: a link or an unlink counts at once.
+        const reach = clients.reachOf(caller.person)
+        const known = personal.get(caller.person.login)
+        personal.set(caller.person.login, { accounts: reach, current: known && reach.includes(known.current) ? known.current : (reach[0] ?? null) })
       }
 
       // The fund's people (owner), audit log, clients and managed accounts.
@@ -261,7 +265,8 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       const account = picked ? connection.accounts.find((login) => login.toLowerCase() === picked.toLowerCase()) : null
       if (picked && !account) {
         res.statusCode = 403
-        return res.end(JSON.stringify(refused(describe(args), { message: `This connection is not signed in to '${picked}'.`, hint: `Sign in to it first: login ${picked}` })))
+        const message = caller.kind === 'person' ? `You cannot reach the account '${picked}'.` : `This connection is not signed in to '${picked}'.`
+        return res.end(JSON.stringify(refused(describe(args), { message, hint: caller.kind === 'person' ? null : `Sign in to it first: login ${picked}` })))
       }
 
       const controller = new AbortController()
@@ -289,6 +294,9 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         result.json.largestBudget = menuCheck.largest
         if (menuCheck.refusal) Object.assign(result.json, { wouldStart: false, refusal: menuCheck.refusal, text: `${menuCheck.refusal} ${result.json.text}` })
       }
+      // A client's session leaves out the server's own details (Fund/SealedViews.ForClient).
+      if (person?.role === 'client' && args[0] === 'session' && result.json && typeof result.json === 'object' && result.json.system)
+        result.json.system = { ...result.json.system, version: '', processUptime: '00:00:00', database: null, databaseCheckedAt: null, managedMemoryBytes: 0, workingSetBytes: 0, logPath: null }
       const answer = { command: describe(args), exitCode: result.exitCode, elapsedMs, output: result.output, blocks: result.blocks, error: result.error, json: result.json ?? null, ok: result.exitCode === 0, account: result.account ?? null, connection: issued }
       audit.record(args, caller, result)
       if (log) console.log(`API: ${answer.command} → exit code ${answer.exitCode} in ${elapsedMs} ms`)

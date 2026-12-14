@@ -25,6 +25,7 @@ const Connections = lazy(() => import('./screens/Connections.tsx'))
 const Install = lazy(() => import('./screens/Install.tsx'))
 const SignIn = lazy(() => import('./screens/SignIn.tsx'))
 const Me = lazy(() => import('./screens/Me.tsx'))
+const MyAccount = lazy(() => import('./features/account/MyAccount.tsx'))
 // A client's places (docs/fund-app-redesign-plan.md, section 7).
 const Home = lazy(() => import('./features/portfolio/Home.tsx'))
 const Activity = lazy(() => import('./features/portfolio/Activity.tsx'))
@@ -82,6 +83,7 @@ const router = createHashRouter([
       { path: 'install', element: page(<Install />) },
       { path: 'signin', element: page(<SignIn />) },
       { path: 'me', element: page(<Me />) },
+      { path: 'my-account', element: page(<MyAccount />) },
       { path: 'home', element: page(<Home />) },
       { path: 'activity', element: page(<Activity />) },
       { path: 'my-strategies', element: page(<ClientStrategies />) },

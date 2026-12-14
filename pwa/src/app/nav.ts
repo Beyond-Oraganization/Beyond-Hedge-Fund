@@ -19,7 +19,15 @@ const CLIENT: NavSection[] = [
   { id: 'home', label: 'Home', icon: 'home', items: [{ to: '/home', label: 'Home' }] },
   { id: 'strategies', label: 'Strategies', icon: 'strategies', items: [{ to: '/my-strategies', label: 'Strategies' }] },
   { id: 'activity', label: 'Activity', icon: 'orders', items: [{ to: '/activity', label: 'Activity' }] },
-  { id: 'account', label: 'Account', icon: 'account', items: [{ to: '/me', label: 'Your account' }] },
+  {
+    id: 'account',
+    label: 'Account',
+    icon: 'account',
+    items: [
+      { to: '/my-account', label: 'Trading account' },
+      { to: '/me', label: 'Statements and sign-in' },
+    ],
+  },
 ]
 
 const TRADING: NavSection = {
