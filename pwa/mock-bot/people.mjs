@@ -25,7 +25,7 @@ const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders'
 const RANK = { client: 0, staff: 1, owner: 2 }
 const RULES = {
   help: 'client', me: 'client', signin: 'client', signout: 'client', portfolio: 'client', activity: 'client', statement: 'client',
-  'menu list': 'client', 'session strategies': 'client', session: 'client', 'orders close': 'client', 'session system': 'staff', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
+  'menu list': 'client', 'session strategies': 'client', session: 'client', 'orders close': 'client', 'session system': 'staff', 'fund add-account': 'client', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
   'menu add': 'owner', 'menu change': 'owner', 'menu withdraw': 'owner', 'clients limits': 'staff',
   accounts: 'client', use: 'client', balance: 'client', positions: 'client', 'trading status': 'client', 'orders list': 'client',
   status: 'staff', audit: 'staff', login: 'staff', logout: 'staff',
@@ -100,6 +100,20 @@ export function createPeople() {
           } else if (!flags.includes(args[i])) return `A client starts strategies from the fund's menu, with nothing else: ${usage}. '${args[i]}' is not one of those.`
         }
         if (!given) return `A client starts strategies from the fund's menu: ${usage}.`
+      }
+      // A client adds their own account only: --client would reach another's (CommandPolicy's AddAccount).
+      if (person.role === 'client' && k === 'fund add-account') {
+        const usage = 'fund add-account --broker B [--mode Demo|Live] --credential K=V … [--confirm-live]'
+        const values = ['--broker', '--mode', '--credential'], flags = ['--confirm-live', '--json']
+        let given = false
+        for (let i = 2; i < args.length; i++) {
+          const name = args[i].split('=')[0]
+          if (values.includes(name)) {
+            given ||= name === '--broker'
+            if (!args[i].includes('=')) i++
+          } else if (!flags.includes(args[i])) return `A client adds a trading account, with nothing else: ${usage}. '${args[i]}' is not one of those.`
+        }
+        if (!given) return `A client adds a trading account: ${usage}.`
       }
       if (person.role === 'client' && TRUSTED.has(k))
         return person.trusted ? null : `Only the fund's staff, owner and the clients it trusts with its strategies can run '${k}'.`

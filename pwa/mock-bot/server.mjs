@@ -232,6 +232,12 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         menuCheck = expanded.check
       }
       if (args[0] === 'audit') return res.end(JSON.stringify({ command: describe(args), elapsedMs: 1, account: null, connection: null, ...audit.run(args), ok: true }))
+      if (args[0] === 'fund' && args[1] === 'add-account') {
+        const added = clients.addAccount(args, person)
+        // The trading process keeps a managed account open: so does the mock (one simulated broker stands behind every account).
+        if (added.exitCode === 0 && added.json) bot.state.open.set(added.json.login, { login: added.json.login, signedInAt: bot.now() })
+        return reply(added)
+      }
       if (args[0] === 'clients' || (args[0] === 'fund' && ['accounts', 'manage', 'unmanage'].includes(args[1]))) return reply(clients.run(args))
       if (args[0] === 'fund' && args[1] === 'overview')
         return reply(overview(args, { portfolio: createPortfolio(() => bot.now()), clients, sessions: () => [...bot.state.sessions.values()], now: () => bot.now() }))

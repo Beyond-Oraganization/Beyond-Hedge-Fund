@@ -15,34 +15,13 @@ import { toast } from '../components/Toasts.tsx'
 import { Button, Callout, EmptyState, Pill, Section } from '../components/ui.tsx'
 import { fmtMoney } from '../format.ts'
 import { useAccounts } from '../hooks/accounts.ts'
+import { BROKER_NOTE, brokerLabel, brokerOf, FIELDS } from '../features/accounts/brokers.ts'
 
 type Tab = 'signin' | 'register' | 'credentials'
-
-/** The credential fields of each broker (Brokers/BrokerFactory.cs). */
-const FIELDS: Record<Broker, { key: string; label: string; required: boolean; secret: boolean }[]> = {
-  CTrader: [
-    { key: 'CLIENT_ID', label: 'Client ID', required: true, secret: false },
-    { key: 'CLIENT_SECRET', label: 'Client secret', required: true, secret: true },
-    { key: 'ACCESS_TOKEN', label: 'Access token', required: true, secret: true },
-    { key: 'REFRESH_TOKEN', label: 'Refresh token', required: false, secret: true },
-    { key: 'ACCOUNT_ID', label: 'Account ID', required: true, secret: false },
-  ],
-  Bybit: [
-    { key: 'API_KEY', label: 'API key', required: true, secret: false },
-    { key: 'API_SECRET', label: 'API secret', required: true, secret: true },
-  ],
-}
-
-const BROKER_NOTE: Record<Broker, string> = {
-  CTrader: 'A cTrader Open API application (client ID and secret), an access token, and the trader account’s ID.',
-  Bybit: 'USDT perpetuals from a unified trading account, in hedge mode (Position mode: Both Sides). Demo keys come from Bybit’s Demo Trading.',
-}
 
 const LOGIN_RULE = { value: /^[\w.-]{3,64}$/, message: "3 to 64 letters, digits, '.', '_' or '-'." }
 const PASSWORD_RULE = { value: 8, message: 'At least 8 characters.' }
 
-const brokerOf = (name: string | undefined): Broker => (name?.toLowerCase() === 'bybit' ? 'Bybit' : 'CTrader')
-const brokerLabel = (broker: string) => (broker.toLowerCase() === 'bybit' ? 'Bybit' : 'cTrader')
 
 type Failure = { message: string; hint: string | null }
 const failureOf = (error: unknown): Failure =>

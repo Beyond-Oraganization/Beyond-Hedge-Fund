@@ -216,6 +216,23 @@ test('a client sees their trading account as the owner does, and closes a positi
   await expect(page.getByText('Position closed')).toBeVisible()
 })
 
+test('a client adds their own trading account with its keys, and it is theirs at once', async ({ page }) => {
+  await signIn(page, 'carol')
+  await enterCode(page)
+  await expect(page).toHaveURL(/#\/home$/)
+  await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
+
+  const form = page.getByRole('region', { name: 'Add a trading account' })
+  await form.getByRole('radio', { name: 'Bybit' }).check()
+  await form.getByLabel('API key').fill('key-1')
+  await form.getByLabel('API secret').fill('secret-1')
+  await form.getByRole('button', { name: 'Add the account' }).click()
+
+  await expect(page.getByText('Added c1-bybit-1')).toBeVisible()
+  // The new account is one of hers: the picker offers it beside the one the fund linked.
+  await expect(page.getByRole('radio', { name: 'c1-bybit-1' })).toHaveCount(1)
+})
+
 test('a client’s app follows the fund unlinking their account, without signing out', async ({ page }) => {
   await signIn(page, 'carol')
   await enterCode(page)
