@@ -116,6 +116,7 @@
 .k-check{display:flex;align-items:center;gap:var(--k-sp-2);min-height:var(--k-ctl);font:500 var(--k-fs-m)/1.3 var(--f-r)}
 .k-check input{width:20px;height:20px;accent-color:var(--c-fg)}
 .k-secret{margin:0;padding:var(--k-sp-3);border:1px dashed var(--grey-5);background:var(--grey-1);font:600 var(--k-fs-m)/1.4 var(--f-t);letter-spacing:.08em;overflow-wrap:anywhere;user-select:all}
+.k-qr{display:block;max-width:100%;height:auto;border:1px solid var(--grey-4);background:#fff}
 .k-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--k-sp-2) var(--k-sp-5);margin:0}
 .k-facts dt{font:500 var(--k-fs-s)/1.5 var(--f-r);color:var(--grey-7)}
 .k-facts dd{margin:0;font:400 var(--k-fs-m)/1.5 var(--f-r);overflow-wrap:anywhere}

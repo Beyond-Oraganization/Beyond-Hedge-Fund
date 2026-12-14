@@ -2,7 +2,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Badge, Banner, Button, Card, Change, ConfirmWithCode, PageHeader } from './index.ts'
+import { encode } from 'uqr'
+import { Badge, Banner, Button, Card, Change, ConfirmWithCode, PageHeader, QrCode } from './index.ts'
 
 afterEach(cleanup)
 
@@ -148,5 +149,29 @@ describe('ConfirmWithCode', () => {
     expect(button).toBeDisabled()
     await userEvent.keyboard('{Enter}')
     expect(onConfirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('QrCode', () => {
+  const LINK = 'otpauth://totp/Beyond%20Hedge%20Fund:newbie?secret=JBSWY3DPEHPK3PXP&issuer=Beyond%20Hedge%20Fund&algorithm=SHA1&digits=6&period=30'
+
+  it('is a picture named for a screen reader, square, drawn black on white', () => {
+    const { container } = render(<QrCode text={LINK} label="QR code for your code app" />)
+    const code = screen.getByRole('img', { name: 'QR code for your code app' })
+    const [, , width, height] = code.getAttribute('viewBox')!.split(' ').map(Number)
+    expect(width).toBe(height)
+    expect(container.querySelector('rect')).toHaveAttribute('fill', '#fff')
+    expect(container.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h1v1h-1z/)
+  })
+
+  it('leaves four light modules around the code, which scanners need', () => {
+    const qr = encode(LINK, { ecc: 'M', border: 4 })
+    expect(qr.data).toHaveLength(qr.size)
+    const light = (row: boolean[]) => row.every((dark) => !dark)
+    expect([...qr.data.slice(0, 4), ...qr.data.slice(-4)].every(light)).toBe(true)
+    expect(qr.data.every((row) => light([...row.slice(0, 4), ...row.slice(-4)]))).toBe(true)
+    // The drawing uses the same size: its view box is the code with its quiet zone.
+    render(<QrCode text={LINK} label="code" />)
+    expect(screen.getByRole('img', { name: 'code' })).toHaveAttribute('viewBox', `0 0 ${qr.size} ${qr.size}`)
   })
 })

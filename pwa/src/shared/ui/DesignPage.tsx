@@ -13,6 +13,7 @@ import {
   EmptyState,
   KeyFigure,
   PageHeader,
+  QrCode,
   Stat,
   type Column,
 } from './index.ts'
@@ -42,6 +43,7 @@ export default function DesignPage() {
           </EmptyState>
         </Card>
         <Code />
+        <Scan />
       </div>
     </Section>
   )
@@ -219,6 +221,18 @@ function Code() {
         </p>
       </ConfirmWithCode>
       <p className="k-hint">Example: 123456 is accepted, any other code is refused.</p>
+    </Card>
+  )
+}
+
+function Scan() {
+  return (
+    <Card title="A code app's QR code">
+      <QrCode
+        text="otpauth://totp/Beyond%20Hedge%20Fund:newbie?secret=JBSWY3DPEHPK3PXP&issuer=Beyond%20Hedge%20Fund&algorithm=SHA1&digits=6&period=30"
+        label="QR code for your code app: Beyond Hedge Fund, newbie"
+      />
+      <p className="k-hint">The first sign-in's setup link; a phone's code app adds the fund from it.</p>
     </Card>
   )
 }

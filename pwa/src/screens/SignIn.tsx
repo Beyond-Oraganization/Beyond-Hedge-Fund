@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Section } from '../components/ui.tsx'
 import { explain, runCommand } from '../api/client.ts'
-import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
+import { Banner, Button, Card, ConfirmWithCode, PageHeader, QrCode } from '../shared/ui/index.ts'
 import { useConnections, type PersonRole } from '../state/connections.ts'
 
 /** The step a sign-in is at: the bot's answer to the last try (Fund/PersonSignIn in Beyond-Bot-Bybit). */
@@ -15,6 +15,9 @@ type SignInJson = {
   token?: string
   person?: { login: string; name: string; role: PersonRole; device: string | null; trusted?: boolean }
 }
+
+/** Whether the bot's setup link is one a code app reads from a QR code (Fund/Totp.cs SetupLink in Beyond-Bot-Bybit). */
+const scannable = (link: string) => link.startsWith('otpauth://')
 
 /** The fund's server, as the build names it; otherwise the one this device signed in to last. */
 function defaultServer(): string {
@@ -162,15 +165,19 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
               {step.setup ? (
                 <div className="k-demo" style={{ gap: 12 }}>
                   <p>
-                    A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in. On this
-                    phone, open the link; on a computer, type the secret into the app on your phone.
+                    A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in.
+                    {scannable(step.setup.link) ? ' Scan this code with the code app on your phone:' : ''}
                   </p>
+                  {scannable(step.setup.link) ? (
+                    <QrCode text={step.setup.link} label={`QR code for your code app: Beyond Hedge Fund, ${login.trim()}`} />
+                  ) : null}
+                  <p>On this phone? Open it in your code app instead:</p>
                   <p>
                     <a className="k-btn k-btn-secondary" href={step.setup.link}>
                       Open in your code app
                     </a>
                   </p>
-                  <p className="k-label">Secret</p>
+                  <p className="k-label">Or type this secret</p>
                   <p className="k-secret">{step.setup.secret}</p>
                   <p>Then type the code it shows:</p>
                 </div>
