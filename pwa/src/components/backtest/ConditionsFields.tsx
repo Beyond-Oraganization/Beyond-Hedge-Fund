@@ -37,8 +37,8 @@ const COSTS: { key: keyof MarketCosts; label: string; hint: string }[] = [
 
 /**
  * How much like the broker a backtest trades: the market's costs (remembered on this device per market), when a signal
- * fills, whether it holds no more positions than a live budget, and the currency it is measured in. Closed while nothing
- * is set, so the form stays as short as it was.
+ * fills, whether it holds no more positions than a live budget, the leverage positions open at, and the currency it is
+ * measured in. Closed while nothing is set, so the form stays as short as it was.
  */
 export function ConditionsFields({
   form,
@@ -60,6 +60,9 @@ export function ConditionsFields({
   const base = useId()
   const currencyId = `${base}-currency`
   const budgetId = `${base}-budget`
+  const leverageId = `${base}-leverage`
+  const leverageHint =
+    'Exposure ÷ margin, 1 to 1000: 10 for 1:10. A percent or fixed sizing is the margin, so each position is worth that many times more; Kelly stays the position’s worth. Margin is counted, never called: no stop-outs. Empty is 1, as before.'
   const quote = quoteOf(symbol)
   const set = (change: Partial<ConditionsForm>) => onChange({ ...form, ...change })
   // Open once conditions are set (typed, or restored from a saved run) or wrong; closed only by the person.
@@ -129,6 +132,20 @@ export function ConditionsFields({
             holds 3. The signals it skips are counted.
           </p>
         </div>
+        <Field id={leverageId} label="Leverage" hint={leverageHint} error={errors.leverage}>
+          <input
+            id={leverageId}
+            className="mono"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="1"
+            value={form.leverage ?? ''}
+            onChange={(event) => set({ leverage: event.target.value })}
+            aria-invalid={errors.leverage ? true : undefined}
+            aria-describedby={describedBy(leverageId, leverageHint, errors.leverage)}
+          />
+        </Field>
         {withCurrency ? (
           <Field id={currencyId} label="Measured in" hint={routeHint} error={routeError}>
             <select

@@ -205,7 +205,7 @@ test('a client sees their trading account as the owner does, and closes a positi
   await expect(page).toHaveURL(/#\/home$/)
   await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
 
-  await expect(page.getByText('Equity')).toBeVisible()
+  await expect(page.getByText('Equity', { exact: true })).toBeVisible()
   await expect(page.getByText('CTrader answers.')).toBeVisible()
   // The server's own details are the fund's: no System, no Orders screen.
   await expect(page.getByText('System', { exact: true })).toHaveCount(0)
@@ -238,7 +238,7 @@ test('a client’s app follows the fund unlinking their account, without signing
   await enterCode(page)
   await expect(page).toHaveURL(/#\/home$/)
   await shown(page.getByRole('link', { name: /^(Account|Trading account)$/ })).click()
-  await expect(page.getByText('Equity')).toBeVisible()
+  await expect(page.getByText('Equity', { exact: true })).toBeVisible()
 
   // Staff unlink the account (the API key acts as the owner), then the client's app comes back to the front.
   const unlinked = await fetch(BOT, { method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ args: ['clients', 'unlink', '1', '--account', 'demo'] }) })

@@ -57,6 +57,40 @@ describe('the analysis as the page keeps it (2.7.0 on)', () => {
   })
 })
 
+describe('margin and exposure as the page keeps them (2.12.0 on)', () => {
+  const leveraged = () => {
+    const answer = deviceAnswer()
+    answer.trades = answer.trades.map((trade, index) => ({ ...trade, exposure: [5000, 8000][index] ?? 0, margin: [500, 800][index] ?? 0 }))
+    answer.analysis.exposure = { ...answer.analysis.exposure, marginLeverage: 10, maxMarginShare: 0.45 }
+    return answer
+  }
+  const risk = (kept: DeviceRun) => Object.fromEntries(figuresOf(kept).groups.find((group) => group.title === 'Risk')!.rows)
+
+  it('keeps the largest position: its worth and its margin', () => {
+    expect(keep(leveraged()).largestPosition).toEqual({ exposure: 8000, margin: 800 })
+    expect(keep(deviceAnswer()).largestPosition).toBeNull()
+  })
+
+  it('says, at a leverage, how much of the equity the margin tied up and the largest position', () => {
+    const rows = risk(run(leveraged()))
+    expect(rows['Margin']).toBe('at 1:10, the open positions tied up 45.0% of the equity at most')
+    expect(rows['Largest position']).toBe('8,000.00 exposure = 800.00 margin')
+  })
+
+  it('says when the margin went past the equity, where a broker would have stepped in', () => {
+    const answer = leveraged()
+    answer.analysis.exposure = { ...answer.analysis.exposure, maxMarginShare: 1.6 }
+    expect(risk(run(answer))['Margin']).toMatch(/^at 1:10, the open positions tied up 160\.0% of the equity at most: more than the equity, where brokers call margin/)
+  })
+
+  it('says nothing of margin at 1, or from an engine before 2.12.0', () => {
+    expect(risk(run())).not.toHaveProperty('Margin')
+    const answer = leveraged()
+    answer.analysis.exposure = { ...answer.analysis.exposure, marginLeverage: 1, maxMarginShare: 1 }
+    expect(risk(run(answer))).not.toHaveProperty('Margin')
+  })
+})
+
 describe('beta and alpha as the page keeps them', () => {
   it('keeps the figures and each day as a [market, strategy] pair', () => {
     const kept = keep(deviceAnswer())

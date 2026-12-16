@@ -254,7 +254,7 @@ describe('Backtest', () => {
     expect(screen.getByText('3 open signals found no room in the budget')).toBeInTheDocument()
     expect(screen.getByText('spread 0.5, budget 1,000, in EUR (÷ EURUSD)')).toBeInTheDocument()
     expect(screen.getByText(/after 21\.23 EUR of costs/)).toBeInTheDocument()
-    expect(screen.getByText(/^The costs entered, and no margin or stop-outs\./)).toBeInTheDocument()
+    expect(screen.getByText(/^The costs entered, and no margin calls or stop-outs\./)).toBeInTheDocument()
   })
 
   it('makes the alternative histories by Brownian motion when chosen', async () => {

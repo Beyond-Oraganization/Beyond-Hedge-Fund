@@ -169,6 +169,20 @@ test('backtests like the broker with the bot’s engine: costs, the next open, a
   await expect(page.getByLabel('Bid–ask spread')).toHaveValue('0,3')
 })
 
+test('backtests at a leverage with the bot’s engine: the margin it tied up and the largest position', async ({ page }) => {
+  await connected(page)
+  await page.goto('#/backtest')
+  await page.getByText('Costs and conditions').click()
+  await page.getByLabel('Leverage').fill('1:10')
+  await page.getByRole('button', { name: 'Run the backtest' }).click()
+  await page.getByText('All figures').click({ timeout: 60_000 })
+  const figures = page.locator('details', { hasText: 'All figures' })
+  // The engine (2.12.0) sizes percent:50 as margin at 1:10: each position is worth five times the balance.
+  await expect(figures.locator('dd').filter({ hasText: /^at 1:10, the open positions tied up [\d.]+% of the equity at most/ })).toBeVisible()
+  await expect(figures.locator('dd').filter({ hasText: /^[\d,.]+ exposure = [\d,.]+ margin$/ })).toBeVisible()
+  await expect(figures.locator('dd').filter({ hasText: /^leverage 1:10$/ })).toBeVisible()
+})
+
 test('combines several strategies with the bot’s engine: two legs in EUR, their betas per market, how they moved together, and the run kept', async ({ page }) => {
   await connected(page)
   await page.goto('#/backtest')
@@ -221,6 +235,8 @@ test('sweeps a strategy’s parameters with the bot’s engine: 12 trials, the v
   await connected(page)
   await page.goto('#/backtest')
   await page.getByRole('link', { name: 'Parameter sweep' }).click()
+  // The welcome stays 6 s over the bottom of a phone's screen, where this form's checkboxes can be; a test is faster than that.
+  await page.locator('.toast', { hasText: 'Welcome, demo.' }).getByRole('button', { name: 'Dismiss' }).click()
   for (const [name, values] of [['length', '10, 20, 30'], ['spread', '2, 3'], ['lines', '1, 2']] as const) {
     await page.getByRole('checkbox', { name: new RegExp(`^Vary ${name}`) }).check()
     await page.getByRole('radio', { name: 'A list', checked: false }).check()
@@ -270,7 +286,7 @@ test('backtests with a fixed amount, and shows the sizing and this run’s Kelly
   await connected(page)
   await page.goto('#/backtest')
   await page.getByRole('combobox', { name: 'Position sizing' }).selectOption('fixed')
-  await page.getByLabel("Amount each position is worth, in the account's currency").fill('500')
+  await page.getByLabel("Amount each position ties up as margin, in the account's currency").fill('500')
   await page.getByRole('button', { name: 'Run the backtest' }).click()
   await page.getByText('All figures').click({ timeout: 60_000 })
   const figures = page.locator('details', { hasText: 'All figures' })
@@ -311,6 +327,22 @@ test('stops and starts trading, each after a confirmation', async ({ page }) => 
   await page.getByRole('button', { name: 'Start trading' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Start trading' }).click()
   await expect(page.getByRole('heading', { name: '1 strategy trading.' })).toBeVisible()
+})
+
+test('starts a session at a leverage of 5: the confirmation says what each position ties up, and the session and the account show it', async ({ page, isMobile }) => {
+  await connected(page)
+  await page.goto('#/trading')
+  await page.getByLabel('Leverage (optional)').fill('5')
+  await page.getByRole('button', { name: 'Start trading' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('at most 1:5', { exact: true })).toBeVisible()
+  await expect(sheet.getByText(/Leverage 1:5, so each position is [\d,.]+ EUR margin = [\d,.]+ EUR exposure\./)).toBeVisible()
+  await sheet.getByRole('button', { name: 'Start trading' }).click()
+  await expect(page.getByText('at most 1:5', { exact: true })).toBeVisible()
+  await page.goto('#/')
+  await expect(page.getByText('Margin used', { exact: true })).toBeVisible()
+  // A table on a computer; on a phone, each position is a card of labelled values.
+  await expect(isMobile ? page.locator('.cards .k', { hasText: /^Margin$/ }).first() : page.getByRole('columnheader', { name: 'Margin' })).toBeVisible()
 })
 
 test('two named sessions trade one market, and one stops by its name', async ({ page }) => {

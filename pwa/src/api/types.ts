@@ -74,6 +74,13 @@ export type AccountSnapshot = {
   exposure: number
   updatedAt: Iso | null
   error: string | null
+  /**
+   * Bot 2.12.0 on (ADR 0010): the margin the open positions tie up (the broker's figures, or estimated from the account's
+   * leverage), the equity less it, and the equity over it in percent (null without margin). A bot from before sends none.
+   */
+  marginUsed?: number | null
+  freeMargin?: number | null
+  marginLevel?: number | null
 }
 
 export type PositionSnapshot = {
@@ -94,6 +101,11 @@ export type PositionSnapshot = {
    * has not ticked yet), or null (none). A bot from before sends none.
    */
   priceSource?: 'quote' | 'lastClose' | null
+  /** Bot 2.12.0 on: what the position is worth and the margin it ties up, in the account's currency. */
+  exposure?: number | null
+  margin?: number | null
+  /** The margin is worked out from the account's leverage: the broker does not report one per position. */
+  marginEstimated?: boolean
 }
 
 export type SessionStats = {
@@ -203,6 +215,11 @@ export type TradingSessionState = {
   nextTickAt: Iso
   /** What it trades with (bot 2.4.0): none trades the whole balance, with no limit on positions at once. */
   budget?: SessionBudget | null
+  /**
+   * Bot 2.12.0 on: the leverage it sizes at, as `--leverage` took it: "broker" (what the broker gives), a number capping it
+   * ("10" is at most 1:10), or "1" for none (every session started before). A bot from before sends none.
+   */
+  leverage?: string
 }
 
 /** Trading/TradingEvents.cs BudgetView: what a session was given and, once read, what it carries now (null until then). */

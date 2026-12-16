@@ -1,10 +1,27 @@
 import type { CommandResult } from '../../api/types.ts'
+import { LEVERAGE_ERROR, leverageOf } from '../../strategy/leverage.ts'
 
 /**
  * `trading check --json` (Cli/Rendering/SizingViews.cs TradingCheckJson, bot 2.4.0): what a start would trade with, before
  * starting. `wouldStart` is false with the `refusal` a start would give; `text` says it all in a sentence.
+ *
+ * Bot 2.12.0 on (ADR 0010): `leverage` as asked ("broker", or a number), `effectiveLeverage` what the next position opens at,
+ * its `margin` and `exposure` in `currency`, and `warnings` the start should hear (positions worth more than ten times the
+ * balance), which `text` also ends with. A bot from before sends none: null and [].
  */
-export type StartCheck = { wouldStart: boolean; refusal: string | null; text: string; room: number | null; unchecked: string | null }
+export type StartCheck = {
+  wouldStart: boolean
+  refusal: string | null
+  text: string
+  room: number | null
+  unchecked: string | null
+  currency: string | null
+  leverage: string | null
+  effectiveLeverage: number | null
+  margin: number | null
+  exposure: number | null
+  warnings: string[]
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -12,13 +29,34 @@ export function readCheck(result: CommandResult): StartCheck | null {
   const json = result.json
   if (!isObject(json) || typeof json.wouldStart !== 'boolean') return null
   const budget = isObject(json.budget) ? json.budget : null
+  const number = (value: unknown) => (typeof value === 'number' ? value : null)
   return {
     wouldStart: json.wouldStart,
     refusal: typeof json.refusal === 'string' ? json.refusal : null,
     text: typeof json.text === 'string' ? json.text : '',
     room: budget && typeof budget.room === 'number' ? budget.room : null,
     unchecked: typeof json.unchecked === 'string' ? json.unchecked : null,
+    currency: typeof json.currency === 'string' ? json.currency : null,
+    leverage: typeof json.leverage === 'string' ? json.leverage : null,
+    effectiveLeverage: number(json.effectiveLeverage),
+    margin: number(json.margin),
+    exposure: number(json.exposure),
+    warnings: Array.isArray(json.warnings) ? json.warnings.filter((warning): warning is string => typeof warning === 'string') : [],
   }
+}
+
+/** The check's text without its warnings, for a screen that shows them apart: the bot ends the text with "⚠ <warning>" each. */
+export const textWithoutWarnings = (check: StartCheck) => check.warnings.reduce((text, warning) => text.replace(`⚠ ${warning}`, ''), check.text).replace(/\s{2,}/g, ' ').trim()
+
+/**
+ * A session's leverage as typed: empty or "broker" leaves `--leverage` out, so the bot takes the broker's (its default, and
+ * the only way for a bot from before 2.12.0); a number from 1 to 1000 ("10", "1:10") caps it.
+ */
+export function readLeverage(text: string): { arg: string | null; error: string | null } {
+  const trimmed = text.trim()
+  if (!trimmed || /^broker('s|’s)?$/i.test(trimmed)) return { arg: null, error: null }
+  const value = leverageOf(trimmed)
+  return value == null ? { arg: null, error: `“broker”, or ${LEVERAGE_ERROR.charAt(0).toLowerCase()}${LEVERAGE_ERROR.slice(1)}` } : { arg: String(value), error: null }
 }
 
 /** A budget as typed: an amount above 0 ("4,000" and "4000.50" are fine), or why not; empty means none. */

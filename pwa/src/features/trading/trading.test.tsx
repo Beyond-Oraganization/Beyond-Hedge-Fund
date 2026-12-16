@@ -11,7 +11,7 @@ import { ACCOUNT_HEADER } from '../../api/client.ts'
 import type { CommandResult } from '../../api/types.ts'
 import Trading from '../../screens/Trading.tsx'
 import { useConnections } from '../../state/connections.ts'
-import { readBudget, readCheck } from './check.ts'
+import { readBudget, readCheck, readLeverage, textWithoutWarnings } from './check.ts'
 
 /**
  * Trading's step 13 (docs/fund-app-redesign-plan.md): a session's budget, checked with `trading check` before it starts,
@@ -118,6 +118,58 @@ describe('A budget for a new session', () => {
   })
 })
 
+describe('A leverage for a new session (bot 2.12.0)', () => {
+  it('left empty takes the broker’s: no --leverage is sent, and the confirmation warns apart from the check', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(sent.find((args) => args[1] === 'check')).not.toContain('--leverage')
+    expect(within(sheet).getByText('the broker’s, 1:30 here')).toBeInTheDocument()
+    // The mock's default, percent:50 at the broker's 1:30, is fifteen times the balance in each position.
+    expect(within(sheet).getByText('Above ten times the balance')).toBeInTheDocument()
+    expect(within(sheet).getByText(/^Each position is worth [\d,.]+ EUR in exposure: 15× the [\d,.]+ EUR balance\.$/)).toBeInTheDocument()
+    expect(within(sheet).getByText(/Leverage the broker's: 1:30 here, so each position is [\d,.]+ EUR margin = [\d,.]+ EUR exposure\.$/)).toBeInTheDocument()
+    expect(within(sheet).queryByText(/⚠/)).not.toBeInTheDocument()
+
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent.find((args) => args[1] === 'start')).not.toContain('--leverage')
+  })
+
+  it('a number caps it: the check and the start send it, and the running session shows it', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.type(await screen.findByLabelText('Leverage (optional)'), '1:5')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(sent.find((args) => args[1] === 'check')).toEqual(expect.arrayContaining(['--leverage', '5']))
+    expect(within(sheet).getByText('at most 1:5')).toBeInTheDocument()
+    expect(within(sheet).queryByText('Above ten times the balance')).not.toBeInTheDocument()
+
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent.find((args) => args[1] === 'start')).toEqual(expect.arrayContaining(['--leverage', '5']))
+    await queryClient.invalidateQueries()
+    expect(await screen.findByText('at most 1:5')).toBeInTheDocument()
+  })
+
+  it('that is not one is said at the field, and nothing is sent', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.type(await screen.findByLabelText('Leverage (optional)'), '2000')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    expect(await screen.findByText(/“broker”, or a number from 1 to 1000/)).toBeInTheDocument()
+    expect(sent.some((args) => args[1] === 'check' || args[1] === 'start')).toBe(false)
+  })
+})
+
 describe('Every session of every account', () => {
   const session = (name: string, symbol: string, extra: Record<string, unknown> = {}) => ({
     name, market: { symbol, interval: 'Hour1' }, strategy: 'sample', parameters: {}, startedAt: '2026-11-15T08:00:00Z', ticks: 3, trades: 2,
@@ -126,7 +178,7 @@ describe('Every session of every account', () => {
 
   it('shows each account’s sessions in one table, with their budgets and a failed tick as an error', async () => {
     perAccount = {
-      'client-a': [session('gold', 'XAUUSD', { budget: { amount: 4000, currency: 'EUR', since: '2026-11-15T08:00:00Z', money: 4084.1, room: 4, open: 1 } })],
+      'client-a': [session('gold', 'XAUUSD', { leverage: 'broker', budget: { amount: 4000, currency: 'EUR', since: '2026-11-15T08:00:00Z', money: 4084.1, room: 4, open: 1 } })],
       'client-b': [session('euro', 'EURPLN', { lastTick: { market: { symbol: 'EURPLN', interval: 'Hour1' }, strategy: 'sample', time: '2026-11-15T18:00:02Z', outcome: 'Failed', candle: null, insight: null, candlesAdded: 0, trade: null, elapsed: '00:00:00.1', nextTickAt: '2026-11-15T19:00:00Z', error: 'Market data is 3 hours old.' } })],
     }
     show()
@@ -138,6 +190,7 @@ describe('Every session of every account', () => {
     expect(within(table).getAllByText('Whole balance').length).toBeGreaterThan(0)
     expect(within(table).getAllByText('Failed 18:00').length).toBeGreaterThan(0)
     expect(within(table).getAllByText('Market data is 3 hours old.').length).toBeGreaterThan(0)
+    expect(within(table).getAllByText('the broker’s').length).toBeGreaterThan(0)
     expect(sent.filter((args) => args[0] === 'session' && args[1] === 'strategies')).toHaveLength(2)
   })
 
@@ -163,7 +216,37 @@ describe('reading a budget and a check', () => {
   })
 
   it('reads the check, and nothing from an answer without one', () => {
-    expect(readCheck({ json: { wouldStart: false, refusal: 'No.', text: 'No.', budget: { room: 0 }, unchecked: null } } as CommandResult)).toEqual({ wouldStart: false, refusal: 'No.', text: 'No.', room: 0, unchecked: null })
+    expect(readCheck({ json: { wouldStart: false, refusal: 'No.', text: 'No.', budget: { room: 0 }, unchecked: null } } as CommandResult)).toEqual({
+      wouldStart: false, refusal: 'No.', text: 'No.', room: 0, unchecked: null,
+      // A bot from before 2.12.0 says nothing of leverage.
+      currency: null, leverage: null, effectiveLeverage: null, margin: null, exposure: null, warnings: [],
+    })
     expect(readCheck({ json: null } as CommandResult)).toBeNull()
+  })
+
+  it('reads the leverage, margin, exposure and warnings of a check from 2.12.0, and its text without the warnings', () => {
+    const check = readCheck({
+      json: {
+        wouldStart: true, refusal: null, unchecked: null, currency: 'EUR', leverage: 'broker', effectiveLeverage: 30, margin: 500, exposure: 15000,
+        warnings: ['Each position is worth 15,000.00 EUR in exposure: 15× the 1,000.00 EUR balance.'],
+        text: 'Position sizing: 50% of the balance. Leverage the broker’s: 1:30 here. ⚠ Each position is worth 15,000.00 EUR in exposure: 15× the 1,000.00 EUR balance. ✓ It would start.',
+      },
+    } as CommandResult)!
+    expect(check).toMatchObject({ currency: 'EUR', leverage: 'broker', effectiveLeverage: 30, margin: 500, exposure: 15000 })
+    expect(textWithoutWarnings(check)).toBe('Position sizing: 50% of the balance. Leverage the broker’s: 1:30 here. ✓ It would start.')
+  })
+
+  it.each([
+    ['', null, null],
+    ['broker', null, null],
+    ['Broker’s', null, null],
+    ['10', '10', null],
+    ['1:30', '30', null],
+    ['1', '1', null],
+    ['0.5', null, '“broker”, or a number from 1 to 1000: 10 for 1:10, 1 for none.'],
+    ['1001', null, '“broker”, or a number from 1 to 1000: 10 for 1:10, 1 for none.'],
+    ['lots', null, '“broker”, or a number from 1 to 1000: 10 for 1:10, 1 for none.'],
+  ])('leverage “%s”', (text, arg, error) => {
+    expect(readLeverage(text)).toEqual({ arg, error })
   })
 })
