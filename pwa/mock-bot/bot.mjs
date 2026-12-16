@@ -56,12 +56,12 @@ const SIZING = {
   default: 'percent:50',
   syntax: 'percent:N | fixed:AMOUNT | kelly[:N]',
   methods: [
-    { name: 'percent', title: 'Percentage of the balance', description: 'Each position is worth this percent of the balance when it opens.', value: { name: 'percent', description: 'Percent of the balance each position is worth', default: 50, minimum: 0.01, maximum: 100, wholeNumber: false } },
-    { name: 'fixed', title: 'Fixed amount', description: "Each position is worth this amount of the account's currency when it opens, whatever the balance.", value: { name: 'amount', description: "Amount each position is worth, in the account's currency", default: 100, minimum: 0.01, maximum: 1000000000, wholeNumber: false } },
+    { name: 'percent', title: 'Percentage of the balance', description: 'Each position ties up this percent of the balance as margin when it opens, and is worth that times the leverage.', value: { name: 'percent', description: 'Percent of the balance each position ties up as margin', default: 50, minimum: 0.01, maximum: 100, wholeNumber: false } },
+    { name: 'fixed', title: 'Fixed amount', description: "Each position ties up this amount of the account's currency as margin, whatever the balance, and is worth that times the leverage.", value: { name: 'amount', description: "Amount each position ties up as margin, in the account's currency", default: 100, minimum: 0.01, maximum: 1000000000, wholeNumber: false } },
     {
       name: 'kelly',
       title: 'Kelly criterion',
-      description: 'Each position is worth the Kelly percent of the balance, (b·p − q) / b, from the newest full-history backtest of the same setup (run once when there is none): p is the share of trades won, q the share lost, b the average win over the average loss. The value is how much of Kelly to use: 100 is full Kelly, 50 half. It refuses to start without an edge or with fewer than 20 closed trades.',
+      description: 'Each position is worth the Kelly percent of the balance, whatever the leverage: (b·p − q) / b, from the newest full-history backtest of the same setup (run once when there is none). p is the share of trades won, q the share lost, b the average win over the average loss. The value is how much of Kelly to use: 100 is full Kelly, 50 half. It refuses to start without an edge or with fewer than 20 closed trades.',
       value: { name: 'share', description: 'Percent of the Kelly percent to use', default: 100, minimum: 1, maximum: 100, wholeNumber: false },
     },
   ],
@@ -481,12 +481,16 @@ export function createBot(options = {}) {
       const current = quote(p.symbol)
       const raw = profitOf(p, current)
       const converted = toAccount(raw, symbolInfo(p.symbol).quote)
+      // What the broker holds for it (bot 2.12.0): its worth over the account's leverage, as cTrader works it out.
+      const worth = toAccount(p.quantity * current, symbolInfo(p.symbol).quote).value
       return {
         id: p.orderId, symbol: p.symbol, side: p.side, quantity: p.quantity, entryPrice: p.price, currentPrice: current,
         unrealizedProfit: round(converted.ok ? converted.value : raw, 2), profitCurrency: converted.ok ? s.account.currency : symbolInfo(p.symbol).quote,
         inAccountCurrency: converted.ok, isConverted: converted.converted, isPending: false, openedAt: new Date(p.createdAt).toISOString(), priceSource: 'quote',
+        exposure: worth == null ? null : round(worth, 2), margin: worth == null ? null : round(worth / (s.account.leverage ?? 1), 2), marginEstimated: false,
       }
     })
+    const marginUsed = round(positions.reduce((sum, p) => sum + (p.margin ?? 0), 0), 2)
     const unrealized = round(positions.filter((p) => p.inAccountCurrency).reduce((sum, p) => sum + p.unrealizedProfit, 0), 2)
     const exposure = round(s.positions.reduce((sum, p) => sum + (toAccount(p.quantity * quote(p.symbol), symbolInfo(p.symbol).quote).value ?? 0), 0), 2)
     const change = s.stats.startBalance == null ? null : round(s.account.balance - s.stats.startBalance, 2)
@@ -502,6 +506,7 @@ export function createBot(options = {}) {
         equity: round(s.account.balance + unrealized, 2), equityIsComplete: positions.every((p) => p.inAccountCurrency), unrealizedProfit: unrealized,
         changeSinceStart: change, changeSinceStartPercent: change == null || !s.stats.startBalance ? null : round((change / s.stats.startBalance) * 100, 4),
         leverage: s.account.leverage, exposure, updatedAt: new Date(t - 2000).toISOString(), error: null,
+        marginUsed, freeMargin: round(s.account.balance + unrealized - marginUsed, 2), marginLevel: marginUsed > 0 ? round(((s.account.balance + unrealized) / marginUsed) * 100, 2) : null,
       },
       positions,
       stats: {
@@ -513,7 +518,8 @@ export function createBot(options = {}) {
         return {
           name: x.name, market: { symbol: m.symbol, interval: m.interval.name }, strategy: 'sample', parameters: x.params, rules: x.rules.map((r) => r.text), sizing: x.sizing, startedAt: new Date(x.startedAt).toISOString(),
           ticks: x.ticks, trades: x.trades, lastTick: x.lastTick, lastError: x.lastError, lastErrorAt: x.lastErrorAt, nextTickAt: new Date(nextBoundary(m.interval.ms)).toISOString(),
-          budget: x.budget ? budgetView(x.budget, x.sizing, m.symbol, x.positions.length) : null,
+          budget: x.budget ? budgetView(x.budget, x.sizing, m.symbol, x.positions.length, effectiveLeverage(x.leverage === 'broker' ? 'broker' : Number(x.leverage ?? 1))) : null,
+          leverage: x.leverage ?? '1',
         }
       }),
       system: {
@@ -530,13 +536,18 @@ export function createBot(options = {}) {
 
   // ---------- session budgets (Core/Sizing/SessionBudget.cs, TradingSupervisor.CheckAsync) ----------
   const money2 = (value) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  /** What a budget carries: the size of the next position, its quantity, and how many fit at once (results are not followed here). */
-  function budgetView(budget, sizing, symbol, open = 0) {
-    const size = sizing.method === 'Fixed' ? sizing.value : (budget.amount * sizing.value) / 100
+  /**
+   * What a budget carries: the size of the next position (its exposure), its quantity, and how many fit at once, counted by
+   * margin at `leverage` (ADR 0010; results are not followed here).
+   */
+  function budgetView(budget, sizing, symbol, open = 0, leverage = 1) {
+    const margin = marginOf(sizing, budget.amount, leverage)
+    const size = margin * leverage
     const price = quote(symbol)
     const quantity = Math.max(0, Math.round((size / price) * 100) / 100)
-    const room = size > 0 ? Math.floor(budget.amount / size + 1e-9) : 0
-    const sizeWords = sizing.method === 'Fixed' ? `${money2(size)} ${budget.currency} per position` : `${round(sizing.value, 2)}% of it is ${money2(size)} ${budget.currency} per position`
+    const room = margin > 0 ? Math.floor(budget.amount / margin + 1e-9) : 0
+    const each = leverage > 1 ? `${money2(margin)} ${budget.currency} margin = ${money2(size)} ${budget.currency} exposure` : `${money2(size)} ${budget.currency}`
+    const sizeWords = sizing.method === 'Fixed' ? `${each} per position` : `${round(sizing.value, 2)}% of it is ${each} per position`
     const text = room > 0
       ? `Budget ${money2(budget.amount)} ${budget.currency}. ${sizeWords}, ${quantity} ${symbol}: room for ${room === 1 ? '1 position' : `${room} positions`} at once${open ? `, ${open} open` : ''}, each reaching the smallest order.`
       : `Budget ${money2(budget.amount)} ${budget.currency}. ${sizeWords}: no position opens. ${sizing.method} is more than the ${money2(budget.amount)} ${budget.currency} budget, so no position fits.`
@@ -550,6 +561,29 @@ export function createBot(options = {}) {
   /** TradingSupervisor.OverBalance's words. */
   const overBalance = (amount, unassigned, others) =>
     `A budget of ${money2(amount)} ${s.account.currency} does not fit: ${money2(Math.max(0, unassigned))} ${s.account.currency} of the ${money2(s.account.balance)} ${s.account.currency} balance is not held by another session (${others.map((o) => `'${o.session}' ${money2(o.money)}`).join(', ')}). Choose --budget ${Math.max(0, Math.floor(unassigned * 100) / 100)} or less, or stop a session.`
+  // ---------- leverage (Core/Sizing/LeverageChoice.cs, PositionSizing.MarginOf, StartCheck.Warnings; bot 2.12.0) ----------
+  /** `--leverage` as the bot reads it: 'broker' (the default), or a number from 1 to 1000 ("10", "1:10"). */
+  const readLeverage = (text) => {
+    if (text == null || String(text).trim().toLowerCase() === 'broker') return 'broker'
+    const match = /^(?:1:)?(\d+(?:\.\d+)?)$/.exec(String(text).trim())
+    const value = match ? Number(match[1]) : NaN
+    if (!(value >= 1 && value <= 1000)) throw new Exit(1, `--leverage is broker or 1 to 1000 (10 for 1:10); '${text}' is neither.`)
+    return value
+  }
+  /** What the next position opens at: the broker's (the account's, for this mock), capped by a number. */
+  const effectiveLeverage = (choice) => Math.min(choice === 'broker' ? Infinity : choice, s.account.leverage ?? 1)
+  /** A percent or fixed sizing is the margin; Kelly is the exposure, so its margin is that ÷ the leverage. */
+  const marginOf = (sizing, balance, leverage) =>
+    sizing.method === 'Fixed' ? sizing.value : sizing.method === 'Kelly' ? (balance * sizing.value) / 100 / leverage : (balance * sizing.value) / 100
+  const leverageDescribe = (choice) => (choice === 'broker' ? "the broker's" : choice === 1 ? 'none' : `1:${choice}`)
+  /** StartCheck.Warnings: a position, or a budget's room once full, worth more than ten times the balance. */
+  function leverageWarnings(exposure, room, balance, currency) {
+    const full = room == null ? exposure : room * exposure
+    if (!(balance > 0) || full <= 10 * balance) return []
+    const times = (Math.round((full / balance) * 10) / 10).toString()
+    return [`${room == null ? 'Each position is worth' : 'Full, this session holds up to'} ${money2(full)} ${currency} in exposure: ${times}× the ${money2(balance)} ${currency} balance.`]
+  }
+
   const readBudget = (text) => {
     if (text == null) return null
     const amount = Number(String(text).replace(/,/g, ''))
@@ -1051,9 +1085,10 @@ export function createBot(options = {}) {
       for (const b of list) o.text(`#${b.id}: ${b.setup}`)
     },
     'trading start': (o, argv) => {
-      const input = strategyInput(argv, { '--live': {}, '--name': { alias: '-n', value: true }, '--sizing': { value: true }, '--budget': { value: true } })
+      const input = strategyInput(argv, { '--live': {}, '--name': { alias: '-n', value: true }, '--sizing': { value: true }, '--budget': { value: true }, '--leverage': { value: true } })
       const choice = parseSizing(input.opt.sizing ?? SIZING.default)
       const amount = readBudget(input.opt.budget)
+      const leverage = readLeverage(input.opt.leverage)
       requireLogin()
       if (users.get(s.user.toLowerCase())?.mode === 'Live' && !input.opt.live)
         throw new Exit(1, `'${s.user}' is a LIVE ${users.get(s.user.toLowerCase()).broker} account: this strategy trades real money. Start it? Pass --live to confirm without being asked.`)
@@ -1076,28 +1111,41 @@ export function createBot(options = {}) {
       }
       if (replacing) s.sessions.delete(replacing)
       const budget = amount == null ? null : { amount, currency: s.account.currency, since: now() }
-      const session = { name, key, params: input.params, rules: input.rules, sizing, budget, startedAt: now(), ticks: 0, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [], nextTickAt: nextBoundary(market.interval.ms) }
+      const session = { name, key, params: input.params, rules: input.rules, sizing, budget, leverage: String(leverage), startedAt: now(), ticks: 0, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [], nextTickAt: nextBoundary(market.interval.ms) }
       const preview = tick(session, true)
       s.sessions.set(name, session)
       insightPanel(o, market, preview)
       o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${market.symbol} ${market.interval.code} with sample on cTrader DEMO (${describeParams(input.params, input.rules)}).`)
       o.text(`  Position sizing: ${sizingWords(sizing)}${sizing.kelly ? `, from ${kellyBasisWords(sizing.kelly)}` : ''}.`)
-      if (budget) o.text(`  ${budgetView(budget, sizing, market.symbol).text}`)
+      o.text(`  Leverage: ${leverageDescribe(leverage)}.`)
+      if (budget) o.text(`  ${budgetView(budget, sizing, market.symbol, 0, effectiveLeverage(leverage)).text}`)
       o.text(`  The newest candle was only previewed; the first trade can come at the next close, ${F.hhmm(session.nextTickAt)} UTC. Each tick prints a line here.`)
     },
     'trading check': (o, argv) => {
-      const input = strategyInput(argv, { '--name': { alias: '-n', value: true }, '--sizing': { value: true }, '--budget': { value: true }, '--json': {} })
+      const input = strategyInput(argv, { '--name': { alias: '-n', value: true }, '--sizing': { value: true }, '--budget': { value: true }, '--leverage': { value: true }, '--json': {} })
       const choice = parseSizing(input.opt.sizing ?? SIZING.default)
       const amount = readBudget(input.opt.budget)
+      const leverage = readLeverage(input.opt.leverage)
       requireLogin()
       const market = marketOrFail(input.symbol, input.interval)
       const sizing = resolveSizing(choice, market, input.params, input.rules)
       const { others, unassigned } = holders(input.opt.name?.trim())
-      const view = amount == null ? null : budgetView({ amount, currency: s.account.currency, since: now() }, sizing, market.symbol)
+      const at = effectiveLeverage(leverage)
+      const view = amount == null ? null : budgetView({ amount, currency: s.account.currency, since: now() }, sizing, market.symbol, 0, at)
       const refusal = amount == null ? null : amount > unassigned ? overBalance(amount, unassigned, others) : view.room === 0 ? view.text.slice(view.text.indexOf('no position opens. ') + 19) : null
-      const text = view ? (refusal && amount > unassigned ? refusal : view.text) : `${sizingWords(sizing)} of the ${money2(s.account.balance)} ${s.account.currency} balance, no limit on positions at once.`
-      const json = { strategy: 'sample', market: `${market.symbol} ${market.interval.code}`, sizing, currency: s.account.currency, balance: s.account.balance, unassigned: amount == null ? null : unassigned,
-        others, smallestOrder: null, budget: view, wouldStart: refusal == null, refusal, unchecked: null, text }
+      const cur = s.account.currency
+      const margin = round(marginOf(sizing, amount ?? s.account.balance, at), 2)
+      const exposure = round(margin * at, 2)
+      const warnings = leverageWarnings(exposure, view ? view.room : null, s.account.balance, cur)
+      const leverageLine = leverage === 1 && at === 1 ? null : `Leverage ${leverageDescribe(leverage)}${leverage === at ? '' : `: 1:${at} here`}, so each position is ${money2(margin)} ${cur} margin = ${money2(exposure)} ${cur} exposure.`
+      const text = [
+        view ? (refusal && amount > unassigned ? refusal : view.text) : `${sizingWords(sizing)} of the ${money2(s.account.balance)} ${cur} balance, no limit on positions at once.`,
+        leverageLine,
+        ...warnings.map((warning) => `⚠ ${warning}`),
+      ].filter(Boolean).join(' ')
+      const json = { strategy: 'sample', market: `${market.symbol} ${market.interval.code}`, sizing, currency: cur, balance: s.account.balance, unassigned: amount == null ? null : unassigned,
+        others, smallestOrder: null, budget: view, wouldStart: refusal == null, refusal, unchecked: null, text,
+        leverage: String(leverage), effectiveLeverage: at, margin, exposure, warnings }
       if (input.opt.json) {
         o.text(JSON.stringify(json, null, 2))
         return { json }

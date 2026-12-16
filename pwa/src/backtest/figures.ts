@@ -1,4 +1,4 @@
-import { arrow, fmtCount, fmtElapsed, fmtMoney, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
+import { arrow, fmtCount, fmtElapsed, fmtMoney, fmtNumber, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
 import { kellyBasisWords, sizingWords } from '../words.ts'
 import { isDeviceRun, type DeviceResult, type SavedRun } from './runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from './verdict.ts'
@@ -124,7 +124,25 @@ function riskRows(r: DeviceResult, cur: string): [label: string, value: string][
       `${fmtPercent(episode.depthPercent)} from ${fmtTime(Date.parse(episode.peak))}, ${episode.recovered ? `back after ${fmtCount(episode.underwaterDays)} days` : `not back after ${fmtCount(episode.underwaterDays)} days`}`,
     ]),
     ['Held at once', `${fmtCount(exposure.mostOpenAtOnce)} positions at most; ${exposure.maxLeverage.toFixed(2)}× the equity at most, ${exposure.averageLeverage.toFixed(2)}× on average`],
+    ...marginRows(r, cur),
   ]
+}
+
+/**
+ * At a leverage above 1 (engine 2.12.0 on, ADR 0010): the most margin the open positions tied up over the equity, and the
+ * largest position's worth and margin. Nothing at 1, where the margin is the position's worth.
+ */
+function marginRows(r: DeviceResult, cur: string): [label: string, value: string][] {
+  const { marginLeverage, maxMarginShare } = r.analysis!.exposure
+  if (marginLeverage == null || marginLeverage <= 1) return []
+  const rows: [string, string][] = [
+    [
+      'Margin',
+      `at 1:${fmtNumber(marginLeverage)}, the open positions tied up ${maxMarginShare == null ? '–' : fmtPercent(maxMarginShare * 100, 1)} of the equity at most${maxMarginShare != null && maxMarginShare > 1 ? ': more than the equity, where brokers call margin and start closing positions (stop-outs), which the backtest does not do' : ''}`,
+    ],
+  ]
+  if (r.largestPosition) rows.push(['Largest position', `${fmtMoney(r.largestPosition.exposure, cur)} exposure = ${fmtMoney(r.largestPosition.margin, cur)} margin`])
+  return rows
 }
 
 /** What the closed trades say beyond the win rate. */

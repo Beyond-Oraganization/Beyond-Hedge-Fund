@@ -32,6 +32,8 @@ export type DeviceResult = Omit<
   equityDays?: [number, number][]
   /** Each day's [time in ms, percent below the peak]; from 2.7.0 on. */
   underwater?: [number, number][]
+  /** The closed trade worth the most when it opened, and the margin it tied up; from 2.12.0 on, null without trades. */
+  largestPosition?: { exposure: number; margin: number } | null
 }
 
 /** What a Monte Carlo keeps beyond its summary: every scenario's balance path, and the price paths drawn. */
@@ -103,7 +105,16 @@ export function keep(answer: DeviceBacktest): DeviceResult {
     overlappingTrades: trades.filter((trade) => trade.overlapped).length,
     curve: equityCurve.map((point) => [Date.parse(point.time), point.balance]),
     dayDots: dailyReturns.map((day) => [day.asset, day.strategy]),
+    largestPosition: largestPosition(trades),
   }
+}
+
+/** The trade worth the most when it opened (engine 2.12.0 on); null without trades, or from an engine that does not say. */
+function largestPosition(trades: DeviceBacktest['trades']): DeviceResult['largestPosition'] {
+  let largest: { exposure: number; margin: number } | null = null
+  for (const trade of trades)
+    if (trade.exposure != null && trade.margin != null && (largest == null || trade.exposure > largest.exposure)) largest = { exposure: trade.exposure, margin: trade.margin }
+  return largest
 }
 
 /** A day the engine writes as "2025-01-06", in milliseconds (its UTC midnight). */

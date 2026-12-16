@@ -87,6 +87,10 @@ export const SessionSchema = z.object({
     exposure: num,
     updatedAt: strOrNull,
     error: strOrNull,
+    // The margin the open positions tie up, what is left, and the margin level (bot 2.12.0); a bot from before sends none.
+    marginUsed: numOrNull.optional(),
+    freeMargin: numOrNull.optional(),
+    marginLevel: numOrNull.optional(),
   }),
   positions: z.array(
     z.object({
@@ -104,6 +108,10 @@ export const SessionSchema = z.object({
       priceSource: z.enum(['quote', 'lastClose']).nullish(),
       isPending: z.boolean(),
       openedAt: str,
+      // What it is worth and the margin it ties up, estimated when the broker does not say (bot 2.12.0); none from before.
+      exposure: numOrNull.optional(),
+      margin: numOrNull.optional(),
+      marginEstimated: z.boolean().optional(),
     }),
   ),
   stats: z.object({
@@ -135,6 +143,8 @@ export const SessionSchema = z.object({
       lastErrorAt: strOrNull,
       nextTickAt: str,
       budget: budget.nullish(),
+      // The leverage it sizes at, as --leverage took it ("broker", "10", "1"; bot 2.12.0); a bot from before sends none.
+      leverage: str.optional(),
     }),
   ),
   system: z.object({

@@ -26,7 +26,8 @@ import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { clockOffset, useSessionData } from '../hooks/session.ts'
 import { type TickEntry, useLogs, useTicks } from '../state/logs.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
-import { readBudget, readCheck, type StartCheck } from '../features/trading/check.ts'
+import { readBudget, readCheck, readLeverage, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
+import { leverageWords } from '../strategy/leverage.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
 
 function SessionCard({ session, offset, onStop }: { session: TradingSessionState; offset: number; onStop: () => void }) {
@@ -78,6 +79,12 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
           {sizingWords(session.sizing)}
           {kellyBasisWords(session.sizing) ? <span className="mute"> · from {kellyBasisWords(session.sizing)}</span> : null}
         </dd>
+        {leverageWords(session.leverage) ? (
+          <>
+            <dt>Leverage</dt>
+            <dd>{leverageWords(session.leverage)}</dd>
+          </>
+        ) : null}
         <dt>Last signal</dt>
         <dd>{lastSignalWords(tick)}</dd>
         {tick?.insight ? (
@@ -103,6 +110,12 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
       ) : null}
     </li>
   )
+}
+
+/** "the broker’s, 1:30 here", "at most 1:50, 1:30 here", "at most 1:5": what was asked, and what it comes to when that differs. */
+function leverageLine(asked: string, effective: number | null) {
+  const words = leverageWords(asked) ?? asked
+  return effective != null && effective !== Number(asked) ? `${words}, 1:${fmtNumber(effective)} here` : words
 }
 
 function TickLine({ entry }: { entry: TickEntry }) {
@@ -160,10 +173,13 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const [name, setName] = useState('')
   // A budget (bot 2.4.0): the session trades with this amount plus its results; checked with `trading check` before starting.
   const [budgetText, setBudgetText] = useState('')
+  // A leverage (bot 2.12.0): empty takes the broker's; a number caps it. Checked with the budget before starting.
+  const [leverageText, setLeverageText] = useState('')
   const [check, setCheck] = useState<StartCheck | null>(null)
   const [checking, setChecking] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const budget = readBudget(budgetText)
+  const leverage = readLeverage(leverageText)
   const named = running.some((s) => s.name != null)
   const typedName = name.trim()
   const nameError = typedName && !SESSION_NAME.test(typedName) ? "1 to 40 letters, digits, spaces, '.', '_' or '-'." : null
@@ -203,12 +219,12 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
     setFailure(null)
     setCheck(null)
     try {
-      const reading = readCheck(await run(cmd.tradingCheck(input, sessionArg, budget.amount)))
+      const reading = readCheck(await run(cmd.tradingCheck(input, sessionArg, budget.amount, leverage.arg)))
       if (reading && !reading.wouldStart) return setRefusal(reading.refusal ?? reading.text)
       setCheck(reading)
       setConfirming(true)
     } catch (error) {
-      if (error instanceof CommandFailure && /unknown command 'check'/i.test(error.message) && budget.amount == null) setConfirming(true)
+      if (error instanceof CommandFailure && /unknown command 'check'/i.test(error.message) && budget.amount == null && leverage.arg == null) setConfirming(true)
       else setFailure(error instanceof CommandFailure ? { message: error.message, hint: error.hint } : { message: String(error), hint: null })
     } finally {
       setChecking(false)
@@ -222,7 +238,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       onSubmit={(event) => {
         event.preventDefault()
         setTouched(true)
-        if (valid && !nameError && !budget.error) void checkThenConfirm()
+        if (valid && !nameError && !budget.error && !leverage.error) void checkThenConfirm()
       }}
     >
       <StrategyForm definitions={definitions} markets={marketRows} config={draft} onChange={(next) => {
@@ -244,6 +260,13 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
         registration={{ name: 'budget', value: budgetText, inputMode: 'decimal', onChange: (event: ChangeEvent<HTMLInputElement>) => { setBudgetText(event.target.value); setRefusal(null) } }}
         error={touched ? (budget.error ?? undefined) : undefined}
         hint="In the account’s currency, e.g. 4000. The session trades with this amount plus the results of the positions it closes, and holds no more positions at once than it carries. Left empty, it trades the whole balance."
+      />
+      <TextField
+        id="t-leverage"
+        label="Leverage (optional)"
+        registration={{ name: 'leverage', value: leverageText, inputMode: 'decimal', placeholder: 'broker', onChange: (event: ChangeEvent<HTMLInputElement>) => { setLeverageText(event.target.value); setRefusal(null) } }}
+        error={touched ? (leverage.error ?? undefined) : undefined}
+        hint="Left empty, each position takes the leverage the broker gives on this market. A number caps it: 10 for at most 1:10, 1 for none. A percent or fixed sizing is the margin, so each position is worth that many times more; Kelly is the position’s worth and stays as it is."
       />
       {refusal ? (
         <Callout label="It would not start" tone="error">
@@ -278,9 +301,22 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
         onClose={() => setConfirming(false)}
         title={live ? `Trade ${draft.market} with real money?` : replacing ? `Replace ${draft.market}?` : `Start trading ${draft.market}?`}
         intro={
-          live
-            ? `${current?.login} is a LIVE account: this strategy places real orders with real money. The bot previews the newest candle and trades from the next close on.`
-            : 'The bot previews the newest candle and trades from the next close on; it keeps trading until you stop it or it logs out.'
+          <>
+            {live
+              ? `${current?.login} is a LIVE account: this strategy places real orders with real money. The bot previews the newest candle and trades from the next close on.`
+              : 'The bot previews the newest candle and trades from the next close on; it keeps trading until you stop it or it logs out.'}
+            {/* Above the review, so it is read before Start: the bot warns of positions worth over ten times the balance and never refuses them. */}
+            {check?.warnings.length ? (
+              <div style={{ marginTop: 16 }}>
+                <Callout label="Above ten times the balance" tone="warn">
+                  {check.warnings.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                  <p className="hint">It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.</p>
+                </Callout>
+              </div>
+            ) : null}
+          </>
         }
         danger={live}
         review={[
@@ -291,13 +327,14 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           ['Parameters', describeParams(input)],
           ['Position sizing', describeSizing(input.sizing, definition?.sizing ?? null)],
           ...(budget.amount != null ? [['Budget', fmtMoney(budget.amount, current?.currency ?? '')] as [string, string]] : []),
-          ...(check?.text ? [['Before starting', check.text] as [string, string]] : []),
+          ...(check?.leverage != null || leverage.arg != null ? [['Leverage', leverageLine(leverage.arg ?? check?.leverage ?? 'broker', check?.effectiveLeverage ?? null)] as [string, string]] : []),
+          ...(check?.text ? [['Before starting', textWithoutWarnings(check)] as [string, string]] : []),
           ...(input.rules?.length ? [['Rules, in order', <ol key="rules" className="rule-list mono">{input.rules.map((rule, index) => <li key={index}>{rule}</li>)}</ol>] as [string, ReactNode]] : []),
           ...(replacing ? [['Replaces', named ? `“${sessionName(replaced)}”` : 'the session trading this market now'] as [string, string]] : []),
         ]}
         confirmLabel={live ? 'Start with real money' : replacing ? 'Replace and start' : 'Start trading'}
         onConfirm={async () => {
-          const answer = await run(cmd.tradingStart(input, live, sessionArg, budget.amount), { invalidate: ['markets'] })
+          const answer = await run(cmd.tradingStart(input, live, sessionArg, budget.amount, leverage.arg), { invalidate: ['markets'] })
           const { done } = notices(answer)
           toast.success('Trading', done[0] ?? `${draft.market} with ${draft.strategy}`)
           const reading = parseSignal(answer)

@@ -568,9 +568,9 @@ export default function Backtest() {
             <Callout label="What a backtest leaves out">
               <p>
                 {device?.result.analysis?.costs
-                  ? 'The costs entered, and no margin or stop-outs.'
+                  ? 'The costs entered, and no margin calls or stop-outs.'
                   : device?.result.analysis?.conditions != null
-                    ? 'No costs unless entered under Costs and conditions; no margin or stop-outs.'
+                    ? 'No costs unless entered under Costs and conditions; no margin calls or stop-outs.'
                     : 'No fees, spread or margin.'}{' '}
                 {device?.result.analysis
                   ? 'Positions still open at the end are in the final equity and the marked drawdown, not in the balance.'

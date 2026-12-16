@@ -7,7 +7,7 @@ import { DataTable } from '../../components/DataTable.tsx'
 import { ConfirmSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toasts.tsx'
 import { Button, ButtonLink, EmptyState, MoreLink, Pill, Section } from '../../components/ui.tsx'
-import { fmtNumber, fmtPrice, fmtTime, tone } from '../../format.ts'
+import { fmtMoney, fmtNumber, fmtPrice, fmtTime, tone } from '../../format.ts'
 import { signedMoney } from './money.ts'
 
 /** A broker that keeps one position per symbol and side (Bybit's hedge mode): closing one closes every trade on that side. */
@@ -25,6 +25,10 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
   const converted = snapshot.positions.some((p) => p.isConverted)
   const unconverted = snapshot.positions.some((p) => !p.inAccountCurrency && !p.isPending)
   const atClose = snapshot.positions.some((p) => p.priceSource === 'lastClose')
+  // Bot 2.12.0 on: what each position is worth and the margin it ties up; a bot from before sends neither, and the columns stay out.
+  const margins = snapshot.positions.some((p) => p.exposure != null || p.margin != null)
+  const estimated = snapshot.positions.some((p) => p.marginEstimated && p.margin != null)
+  const currency = snapshot.account.currency
   return (
     <Section label="Open positions">
       <div className="section-title">
@@ -63,6 +67,18 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
                     </span>
                   ),
               },
+              ...(margins
+                ? [
+                    { key: 'exposure', header: 'Exposure', align: 'right' as const, render: (p: PositionSnapshot) => fmtMoney(p.exposure, currency) },
+                    {
+                      key: 'margin',
+                      header: 'Margin',
+                      align: 'right' as const,
+                      render: (p: PositionSnapshot) =>
+                        p.marginEstimated && p.margin != null ? <span title="Worked out from the account’s leverage">≈ {fmtMoney(p.margin, currency)}</span> : fmtMoney(p.margin, currency),
+                    },
+                  ]
+                : []),
               { key: 'opened', header: 'Opened (UTC)', render: (p) => fmtTime(parseIso(p.openedAt)) },
               { key: 'id', header: 'Id', render: (p) => p.id },
             ]}
@@ -76,9 +92,14 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
                 : undefined
             }
           />
-          {converted || unconverted || atClose ? (
+          {converted || unconverted || atClose || estimated ? (
             <p className="hint" style={{ marginTop: 12 }}>
-              {[atClose && '† last close: the market is closed or has not ticked yet, so these positions are valued at their last price', converted && '≈ converted from the quote currency at current prices', unconverted && '* in the symbol’s quote currency (no conversion available), not included in equity']
+              {[
+                atClose && '† last close: the market is closed or has not ticked yet, so these positions are valued at their last price',
+                converted && '≈ converted from the quote currency at current prices',
+                estimated && `≈ before a margin: worked out from the account’s leverage, since ${snapshot.account.broker} does not report it per position`,
+                unconverted && '* in the symbol’s quote currency (no conversion available), not included in equity',
+              ]
                 .filter(Boolean)
                 .join('; ')}
             </p>
@@ -104,6 +125,7 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
                 ['Size', fmtNumber(closing.quantity)],
                 ['Entry', fmtPrice(closing.entryPrice)],
                 ['Unrealized', signedMoney(closing.unrealizedProfit, closing.profitCurrency)],
+                ...(closing.margin != null ? [['Margin it frees', `${closing.marginEstimated ? '≈ ' : ''}${fmtMoney(closing.margin, currency)}`] as [string, string]] : []),
               ]
             : []
         }

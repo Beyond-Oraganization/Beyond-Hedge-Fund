@@ -60,6 +60,8 @@ export type EngineRequest = {
   budget?: number | null
   /** The currency to measure in and the markets that convert into it, whose candles go in the conversion columns. */
   conversion?: { currency: string; hops: ConversionHop[] } | null
+  /** Engine 2.12.0 on (ADR 0010): exposure ÷ margin the positions open at, 1 to 1000; 1 when left out. */
+  leverage?: number
 }
 
 /** How a Monte Carlo makes its alternative price histories (the bot's Core/Backtesting/PricePaths.cs). */
@@ -82,6 +84,9 @@ export type DeviceTrade = {
   /** Engine 2.8.0 on: what its costs took, and its return before them. */
   costs?: number
   grossReturn?: number
+  /** Engine 2.12.0 on: what it was worth when it opened, and the margin that tied up (its worth ÷ the run's leverage). */
+  exposure?: number
+  margin?: number
 }
 
 /**
@@ -259,7 +264,17 @@ export type DrawdownEpisode = { peak: Iso; trough: Iso; recovered: Iso | null; d
 /** The equity's falls below its peak, marked at every candle, open losses included. */
 export type DrawdownSummary = { maxDrawdown: number; maxDrawdownPercent: number; deepest: DrawdownEpisode[]; longest: DrawdownEpisode | null }
 
-export type ExposureSummary = { mostOpenAtOnce: number; averageLeverage: number; maxLeverage: number; averageOpenWhenInMarket: number; inMarketPercent: number }
+export type ExposureSummary = {
+  mostOpenAtOnce: number
+  /** What the open positions were worth over the equity, on average and at most. */
+  averageLeverage: number
+  maxLeverage: number
+  averageOpenWhenInMarket: number
+  inMarketPercent: number
+  /** Engine 2.12.0 on: the leverage positions opened at (1 before), and the most margin they tied up over the equity. */
+  marginLeverage?: number
+  maxMarginShare?: number
+}
 
 /** Everything a backtest is measured by after its replay (Core/Backtesting/BacktestAnalysis.cs, engine 2.7.0 on). */
 export type BacktestAnalysis = {

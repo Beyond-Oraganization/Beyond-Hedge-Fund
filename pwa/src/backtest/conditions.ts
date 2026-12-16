@@ -1,10 +1,12 @@
 import type { MarketRow } from '../api/parse/markets.ts'
 import type { ConversionHop, ConversionPlanStep, CostsRequest, FillAt } from '../engine/types.ts'
+import { LEVERAGE_ERROR, leverageOf } from '../strategy/leverage.ts'
 
 /**
  * How much like the broker a backtest trades (the bot's ADR 0006, engine 2.8.0 on): the market's costs, when a signal
- * fills, whether it holds no more positions than a live budget would, and the currency it is measured in. The form keeps
- * what was typed; {@link conditionsRequest} turns it into the engine's request fields.
+ * fills, whether it holds no more positions than a live budget would, the currency it is measured in, and (engine 2.12.0
+ * on, ADR 0010) the leverage positions open at. The form keeps what was typed; {@link conditionsRequest} turns it into the
+ * engine's request fields.
  */
 export type ConditionsForm = {
   /** In the market's price units (0.30 for gold). */
@@ -20,6 +22,11 @@ export type ConditionsForm = {
   budgeted: boolean
   /** The currency to measure in; '' for the market's own. */
   currency: string
+  /**
+   * Exposure ÷ margin, as typed ("10" or "1:10"); '' is 1, as before 2.12.0. Runs saved before it have none. A percent or
+   * fixed sizing is the margin, so each position is worth this many times more; Kelly stays the position's worth.
+   */
+  leverage?: string
 }
 
 /** A market's costs as this device remembers them, typed as they were. */
@@ -28,12 +35,12 @@ export type MarketCosts = Pick<ConditionsForm, 'spread' | 'slippage' | 'commissi
 export const NO_COSTS: MarketCosts = { spread: '', slippage: '', commission: '', swapLong: '', swapShort: '' }
 
 /** No conditions: how every backtest ran before engine 2.8.0, and gives the same figures. */
-export const NO_CONDITIONS: ConditionsForm = { ...NO_COSTS, fill: 'Close', budgeted: false, currency: '' }
+export const NO_CONDITIONS: ConditionsForm = { ...NO_COSTS, fill: 'Close', budgeted: false, currency: '', leverage: '' }
 
 /** The currencies a run can be measured in, besides the market's own. */
 export const CURRENCIES = ['EUR', 'USD', 'PLN', 'GBP', 'CHF'] as const
 
-export type ConditionErrors = Partial<Record<keyof MarketCosts, string>>
+export type ConditionErrors = Partial<Record<keyof MarketCosts | 'leverage', string>>
 
 /**
  * A number as people type it: a decimal comma or point, spaces between thousands, a minus sign or the typographic one.
@@ -46,8 +53,14 @@ export function readNumber(text: string): number | null {
   return Number(cleaned)
 }
 
-/** What is wrong with the costs typed, in the bot's words and ranges (Core/Backtesting/TradingCosts.cs). */
-export function conditionErrors(form: MarketCosts): ConditionErrors {
+/** The leverage typed, or null when it is not one; empty (or none, in a run saved before 2.12.0) is 1. */
+export const leverageNumber = (text: string | undefined): number | null => (text?.trim() ? leverageOf(text) : 1)
+
+/**
+ * What is wrong with the costs typed, in the bot's words and ranges (Core/Backtesting/TradingCosts.cs), and with the
+ * leverage when the form has one (1 to 1000, Core/Sizing/PositionSizing.cs).
+ */
+export function conditionErrors(form: MarketCosts & { leverage?: string }): ConditionErrors {
   const errors: ConditionErrors = {}
   const check = (key: keyof MarketCosts, ok: (value: number) => boolean, message: string) => {
     const value = readNumber(form[key])
@@ -59,6 +72,7 @@ export function conditionErrors(form: MarketCosts): ConditionErrors {
   check('commission', (value) => value >= 0 && value <= 10, 'The commission is a percent of the notional on each side, from 0 to 10.')
   check('swapLong', (value) => value >= -100 && value <= 100, 'A swap is a percent a year, from −100 to 100.')
   check('swapShort', (value) => value >= -100 && value <= 100, 'A swap is a percent a year, from −100 to 100.')
+  if (leverageNumber(form.leverage) == null) errors.leverage = LEVERAGE_ERROR
   return errors
 }
 
@@ -79,19 +93,22 @@ export const costsPart = ({ spread, slippage, commission, swapLong, swapShort }:
 
 /**
  * The request fields of the conditions, only those that are not the default: a request without conditions is exactly
- * a 2.7.0 request. `budget` is the starting balance when the run trades like a budget.
+ * a 2.7.0 request, and one at leverage 1 a 2.11.0 one. `budget` is the starting balance when the run trades like a budget.
  */
-export function conditionsRequest(form: ConditionsForm, balance: number): { costs?: CostsRequest; fill?: FillAt; budget?: number } {
+export function conditionsRequest(form: ConditionsForm, balance: number): { costs?: CostsRequest; fill?: FillAt; budget?: number; leverage?: number } {
   const costs = costsOf(form)
+  const leverage = leverageNumber(form.leverage) ?? 1
   return {
     ...(costs ? { costs } : {}),
     ...(form.fill === 'NextOpen' ? { fill: 'NextOpen' as const } : {}),
     ...(form.budgeted ? { budget: balance } : {}),
+    ...(leverage !== 1 ? { leverage } : {}),
   }
 }
 
 /** True when the form changes nothing about how the run trades. */
-export const isPlain = (form: ConditionsForm) => !costsOf(form) && form.fill === 'Close' && !form.budgeted && !form.currency
+export const isPlain = (form: ConditionsForm) =>
+  !costsOf(form) && form.fill === 'Close' && !form.budgeted && !form.currency && (leverageNumber(form.leverage) ?? 1) === 1
 
 /**
  * The currency a symbol is priced in, as its name spells it: six letters split three and three (XAUUSD is USD, EURPLN is

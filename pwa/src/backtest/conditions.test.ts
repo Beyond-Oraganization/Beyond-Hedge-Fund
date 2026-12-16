@@ -66,6 +66,28 @@ describe('the request', () => {
   })
 })
 
+describe('the leverage (engine 2.12.0)', () => {
+  it('is 1 when left empty, or in a run saved before it: the request stays as it was', () => {
+    expect(conditionsRequest({ ...NO_CONDITIONS, leverage: '' }, 1000)).toEqual({})
+    const saved = { ...NO_CONDITIONS }
+    delete saved.leverage
+    expect(conditionsRequest(saved, 1000)).toEqual({})
+    expect(isPlain(saved)).toBe(true)
+    expect(conditionErrors(saved)).toEqual({})
+  })
+
+  it('is sent as a number when above 1, and makes the run one with conditions', () => {
+    expect(conditionsRequest({ ...NO_CONDITIONS, leverage: '1:10' }, 1000)).toEqual({ leverage: 10 })
+    expect(isPlain({ ...NO_CONDITIONS, leverage: '10' })).toBe(false)
+    expect(isPlain({ ...NO_CONDITIONS, leverage: '1' })).toBe(true)
+  })
+
+  it('outside 1 to 1000 is refused at the field', () => {
+    expect(conditionErrors({ ...NO_CONDITIONS, leverage: '0.5' })).toEqual({ leverage: 'A number from 1 to 1000: 10 for 1:10, 1 for none.' })
+    expect(conditionErrors({ ...NO_CONDITIONS, leverage: 'lots' })).toEqual({ leverage: 'A number from 1 to 1000: 10 for 1:10, 1 for none.' })
+  })
+})
+
 describe('currencies', () => {
   it.each([
     ['XAUUSD', 'USD'],

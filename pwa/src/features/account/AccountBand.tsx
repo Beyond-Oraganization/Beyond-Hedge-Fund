@@ -1,11 +1,12 @@
 import type { SessionSnapshot } from '../../api/types.ts'
 import { Callout, Figure, Pill, Section } from '../../components/ui.tsx'
-import { fmtClock, fmtDuration, fmtMoney, fmtNumber, fmtSignedPercent, tone } from '../../format.ts'
+import { fmtClock, fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtSignedPercent, tone } from '../../format.ts'
 import { useNow } from '../../hooks/env.ts'
 import { signedMoney } from './money.ts'
 
 /**
- * The account at a glance: equity, balance, unrealized result, change, leverage and exposure, and whether the broker answers.
+ * The account at a glance: equity, balance, unrealized result, change, leverage and exposure, the margin its positions tie up
+ * (bot 2.12.0 on), and whether the broker answers.
  * The owner's Account page (screens/Session.tsx) and a client's Trading account (MyAccount.tsx) open with it; `kicker` and
  * `title` name it on each.
  */
@@ -42,6 +43,13 @@ export function AccountBand({ snapshot, updatedAt, kicker = 'Session', title = '
         <Figure label="Leverage" value={a.leverage ? `1:${fmtNumber(a.leverage)}` : '–'} />
         <Figure label="Exposure" value={fmtMoney(a.exposure, a.currency)} />
       </div>
+      {a.marginUsed != null ? (
+        <div className="figures" style={{ marginTop: 28 }}>
+          <Figure label="Margin used" value={fmtMoney(a.marginUsed, a.currency)} />
+          <Figure label="Free margin" value={fmtMoney(a.freeMargin, a.currency)} sub="Equity less the margin used" />
+          <Figure label="Margin level" value={a.marginLevel != null ? fmtPercent(a.marginLevel, 0) : '–'} sub={a.marginLevel != null ? 'Equity over the margin used' : 'No margin in use'} />
+        </div>
+      ) : null}
       {a.error ? (
         <div style={{ marginTop: 24 }}>
           <Callout label="The broker" tone="error">

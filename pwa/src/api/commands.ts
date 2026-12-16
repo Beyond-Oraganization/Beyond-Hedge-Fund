@@ -50,6 +50,12 @@ const strategyArgs = ({ strategy, symbol, interval, params, rules = [] }: Strate
 /** `--sizing` for the commands that size positions (backtest, trading start); `signal` has no such option. */
 const sizingArgs = ({ sizing }: StrategyInput) => (sizing ? ['--sizing', sizing] : [])
 
+/**
+ * `--leverage` (bot 2.12.0 on): a number capping the leverage; none leaves the bot's default, the broker's, so the command
+ * also runs on a bot from before.
+ */
+const leverageArgs = (leverage: string | null | undefined) => (leverage ? ['--leverage', leverage] : [])
+
 const credentialArgs = (credentials: [string, string][]) => credentials.flatMap(([key, value]) => ['--credential', `${key}=${value}`])
 
 export const cmd = {
@@ -153,26 +159,28 @@ export const cmd = {
    * session of that name is replaced); without one the bot names it after the strategy. On a live account, `live`
    * confirms trading real money (--live) after the app's own confirmation.
    */
-  tradingStart: (input: StrategyInput, live = false, name?: string | null, budget?: number | null) => [
+  tradingStart: (input: StrategyInput, live = false, name?: string | null, budget?: number | null, leverage?: string | null) => [
     'trading',
     'start',
     ...strategyArgs(input),
     ...sizingArgs(input),
     ...(name ? ['--name', name] : []),
     ...(budget != null ? ['--budget', plainNumber(budget)] : []),
+    ...leverageArgs(leverage),
     ...(live ? ['--live'] : []),
   ],
   /**
    * What a start would trade with, without starting (bot 2.4.0): with a budget, its room and whether the balance carries it.
    * `name` is the session a start would replace, whose budget is not counted.
    */
-  tradingCheck: (input: StrategyInput, name?: string | null, budget?: number | null) => [
+  tradingCheck: (input: StrategyInput, name?: string | null, budget?: number | null, leverage?: string | null) => [
     'trading',
     'check',
     ...strategyArgs(input),
     ...sizingArgs(input),
     ...(name ? ['--name', name] : []),
     ...(budget != null ? ['--budget', plainNumber(budget)] : []),
+    ...leverageArgs(leverage),
     '--json',
   ],
   tradingStop: (symbol?: string, interval?: string) => ['trading', 'stop', ...(symbol ? [symbol] : []), ...(symbol && interval ? [interval] : [])],

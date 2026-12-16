@@ -7,6 +7,7 @@ import type { TradingSessionState } from '../../api/types.ts'
 import { Section, Skeleton } from '../../components/ui.tsx'
 import { fmtMoney } from '../../format.ts'
 import { useAccounts } from '../../hooks/accounts.ts'
+import { leverageWords } from '../../strategy/leverage.ts'
 import { outcomeWords } from '../../words.ts'
 import { Badge, Banner, Card, DataTable, type Column } from '../../shared/ui/index.ts'
 
@@ -72,6 +73,8 @@ export function AllSessions() {
     { key: 'name', header: 'Session', card: 'title', render: (row) => sessionName(row) },
     { key: 'market', header: 'Market', render: (row) => `${marketLabel(row.market)} · ${row.strategy}` },
     { key: 'budget', header: 'Trades with', wrap: true, render: budgetWords },
+    // Bot 2.12.0 on: what each session sizes at; a bot from before sends none, and the column stays out.
+    ...(rows.some((row) => row.leverage != null) ? [{ key: 'leverage', header: 'Leverage', render: (row: Row) => leverageWords(row.leverage) ?? '–' }] : []),
     { key: 'trades', header: 'Trades', align: 'right', render: (row) => String(row.trades) },
     { key: 'last', header: 'Last tick (UTC)', wrap: true, render: lastTick },
     { key: 'next', header: 'Next', align: 'right', render: (row) => hhmm(row.nextTickAt) },

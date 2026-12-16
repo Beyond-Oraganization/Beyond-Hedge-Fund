@@ -22,6 +22,8 @@ const KEY = 'k'.repeat(40)
 let bot: MockBot
 let sent: { args: string[]; account: string | null }[] = []
 let accounts: string[] = ['demo']
+/** Marks every position's margin as worked out from the account's leverage, as for a broker that does not report it. */
+let estimated = false
 
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
@@ -33,6 +35,7 @@ const server = setupServer(
       return HttpResponse.json({ command: args.join(' '), exitCode: 0, ok: true, elapsedMs: 1, output: '', blocks: [], error: null, json } satisfies CommandResult)
     }
     const result = await bot.run(args)
+    if (estimated && args[0] === 'session') for (const position of (result.json as { positions: { marginEstimated: boolean }[] }).positions) position.marginEstimated = true
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 7, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
 )
@@ -53,6 +56,7 @@ beforeEach(() => {
   bot = createBot({ ticking: false, seed: 3 })
   sent = []
   accounts = ['demo']
+  estimated = false
 })
 afterEach(() => {
   cleanup()
@@ -108,6 +112,29 @@ describe('a client’s Trading account', () => {
     accounts = []
     show(<MyAccount />)
     expect(await screen.findByText('No trading account is linked to you yet')).toBeInTheDocument()
+  })
+
+  it('shows the margin used, the free margin and the margin level, and each position’s exposure and margin (bot 2.12.0)', async () => {
+    show(<MyAccount />)
+
+    expect(await screen.findByText('Margin used')).toBeInTheDocument()
+    expect(screen.getByText('Free margin')).toBeInTheDocument()
+    expect(screen.getByText('Margin level')).toBeInTheDocument()
+    const table = within(screen.getByRole('table', { name: /Open positions/ }))
+    expect(table.getByRole('columnheader', { name: 'Exposure' })).toBeInTheDocument()
+    expect(table.getByRole('columnheader', { name: 'Margin' })).toBeInTheDocument()
+    // The mock's gold position: about 4,900 EUR at the account's 1:30.
+    expect(table.getByText(/^1\d\d\.\d\d EUR$/)).toBeInTheDocument()
+    expect(screen.queryByText(/≈ before a margin/)).toBeNull()
+  })
+
+  it('marks a margin worked out from the account’s leverage, and says why', async () => {
+    estimated = true
+    show(<MyAccount />)
+
+    const table = within(await screen.findByRole('table', { name: /Open positions/ }))
+    expect(table.getByText(/^≈ 1\d\d\.\d\d EUR$/)).toBeInTheDocument()
+    expect(screen.getByText(/≈ before a margin: worked out from the account’s leverage, since cTrader does not report it per position/)).toBeInTheDocument()
   })
 
   it('shows staff a client’s account without Close', async () => {

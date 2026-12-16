@@ -305,6 +305,7 @@ export default function CombinedBacktest() {
                           leg.conditions.commission && `commission ${leg.conditions.commission}%`,
                           leg.conditions.fill === 'NextOpen' && 'next open',
                           leg.conditions.budgeted && 'budget room',
+                          leg.conditions.leverage?.trim() && `leverage ${leg.conditions.leverage.trim()}`,
                         ]
                         return costs.filter(Boolean).join(', ') || 'none'
                       },
