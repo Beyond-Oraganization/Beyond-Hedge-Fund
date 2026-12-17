@@ -15,7 +15,10 @@ import { toast } from '../components/Toasts.tsx'
 import { Button, Callout, EmptyState, Pill, Section } from '../components/ui.tsx'
 import { fmtCount, fmtDuration, fmtElapsed, fmtTime } from '../format.ts'
 import { useNow, useWakeLock } from '../hooks/env.ts'
+import { useAccounts } from '../hooks/accounts.ts'
 import { useMarkets } from '../hooks/data.ts'
+import { brokerLabel } from '../features/accounts/brokers.ts'
+import { symbolMeant, useDataSources, useSymbols } from '../features/accounts/sources.ts'
 
 const SUGGESTED = ['XAUUSD', 'XAGUSD', 'EURUSD', 'EURPLN', 'GBPUSD', 'USDJPY']
 type Download = { symbol: string; interval: string; started: number; estimate: number; state: 'running' | 'done' | 'failed' | 'cancelled'; message?: string; hint?: string | null }
@@ -80,8 +83,23 @@ function DownloadPanel({ download, onCancel, onResume }: { download: Download; o
   )
 }
 
+/**
+ * What can be added on the current account: the symbols of the broker its candles come from, which is its data source's when it
+ * has one (bot 2.13.0, ADR 0011). None when this device does not reach that account, or the bot is from before.
+ */
+function useAddable() {
+  const { accounts, current } = useAccounts()
+  const sources = useDataSources()
+  const from = sources.data?.parsed.ok ? (sources.data.parsed.value.find((s) => s.login === current?.login)?.from ?? null) : null
+  const feed = from ?? current?.login ?? null
+  const reached = accounts.find((account) => account.login === feed) ?? null
+  const symbols = useSymbols(reached?.login ?? null)
+  return { symbols: symbols.data?.parsed.ok ? symbols.data.parsed.value : [], broker: reached ? brokerLabel(reached.broker) : null, from }
+}
+
 function AddMarket({ onClose }: { onClose: () => void }) {
   const run = useAction()
+  const { symbols, broker, from } = useAddable()
   const [params] = useSearchParams()
   const symbolId = useId()
   const [symbol, setSymbol] = useState((params.get('add') ?? 'XAUUSD').toUpperCase())
@@ -91,7 +109,8 @@ function AddMarket({ onClose }: { onClose: () => void }) {
   const controller = useRef<AbortController | null>(null)
 
   const start = async (resume = false) => {
-    const clean = symbol.trim().toUpperCase()
+    const clean = symbolMeant(symbol, symbols)
+    setSymbol(clean)
     if (!/^[A-Z0-9._-]{2,20}$/.test(clean)) return setError('Enter a symbol, like XAUUSD.')
     setError(null)
     const info = parseInterval(interval)!
@@ -119,7 +138,7 @@ function AddMarket({ onClose }: { onClose: () => void }) {
           void start()
         }}
       >
-        <Field id={symbolId} label="Symbol" error={error} hint="As your broker names it. cTrader Demo offers XAUUSD, EURUSD and EURPLN, among others.">
+        <Field id={symbolId} label="Symbol" error={error} hint={symbols.length && broker ? `${fmtCount(symbols.length)} to choose from at ${broker}${from ? ', where this account’s signals come from' : ''}. Type a name, or an instrument such as EUR/USD.` : 'As your broker names it. cTrader Demo offers XAUUSD, EURUSD and EURPLN, among others.'}>
           <input
             id={symbolId}
             className="mono"
@@ -132,9 +151,7 @@ function AddMarket({ onClose }: { onClose: () => void }) {
             aria-describedby={describedBy(symbolId, 'hint', error)}
           />
           <datalist id={`${symbolId}-list`}>
-            {SUGGESTED.map((s) => (
-              <option key={s} value={s} />
-            ))}
+            {symbols.length ? symbols.map((s) => <option key={s.symbol} value={s.symbol} label={s.instrument} />) : SUGGESTED.map((s) => <option key={s} value={s} />)}
           </datalist>
         </Field>
         <Segmented name="add-interval" legend="Candle interval" value={interval} onChange={setInterval} options={CTRADER_INTERVALS.map((i) => ({ value: i.code, label: i.code }))} hint="cTrader’s intervals. 1m is a minute, 1M a month." />
@@ -227,6 +244,7 @@ export default function Markets() {
                       ),
                   },
                   { key: 'state', header: 'State', card: 'sub', render: (row) => (row.trading ? <Pill tone="solid">Trading</Pill> : stale(row) ? <Pill tone="accent">Stale</Pill> : <Pill>Stored</Pill>) },
+                  ...(value.some((row) => row.feed) ? [{ key: 'feed', header: 'From', render: (row: MarketRow) => (row.feed ? brokerLabel(row.feed) : '–') }] : []),
                   { key: 'candles', header: 'Candles', align: 'right', render: (row) => fmtCount(row.candles) },
                   { key: 'first', header: 'First (UTC)', render: (row) => fmtTime(row.first) },
                   { key: 'newest', header: 'Newest (UTC)', render: (row) => fmtTime(row.newest) },

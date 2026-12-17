@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createAudit, type MockAudit } from '../../../mock-bot/audit.mjs'
 import { createClients, type MockClients } from '../../../mock-bot/clients.mjs'
+import { createDataSources, type MockDataSources } from '../../../mock-bot/data-sources.mjs'
 import { createPeople, type MockPeople } from '../../../mock-bot/people.mjs'
 import { queryClient } from '../../api/bot.ts'
 import type { CommandResult } from '../../api/types.ts'
@@ -25,13 +26,18 @@ const BOT_URL = 'https://fund.test:8443'
 let people: MockPeople
 let clients: MockClients
 let audit: MockAudit
+let sources: MockDataSources | null
 let sent: string[][] = []
 
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
     const { args } = (await request.json()) as { args: string[] }
     sent.push(args)
-    const answer = args[0] === 'people' ? people.manage(args) : args[0] === 'audit' ? audit.run(args) : clients.run(args)
+    const answer =
+      args[0] === 'people' ? people.manage(args)
+      : args[0] === 'audit' ? audit.run(args)
+      : args[0] === 'data-source' ? (sources?.run(args) ?? { exitCode: 2, output: '', blocks: [], error: { message: "Unknown command 'data-source'.", hint: null }, json: null })
+      : clients.run(args)
     audit.record(args, { kind: 'apiKey' }, answer)
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 3, ok: answer.exitCode === 0, account: null, connection: null, ...answer } satisfies CommandResult)
   }),
@@ -54,6 +60,7 @@ beforeEach(() => {
   people = createPeople()
   clients = createClients(people.roleOf)
   audit = createAudit()
+  sources = null
   sent = []
 })
 afterEach(() => {
@@ -267,5 +274,87 @@ describe('words and passwords', () => {
     const made = new Set(Array.from({ length: 50 }, () => temporaryPassword()))
     expect(made.size).toBe(50)
     for (const password of made) expect(password).toMatch(/^[a-km-zA-HJ-NP-Z2-9]{14}$/)
+  })
+})
+
+describe('Where the signals come from (bot 2.13.0, ADR 0011)', () => {
+  /** The fund's cTrader account demo, and a client's Bybit account beside it. */
+  const withBybit = () => {
+    clients.addAccount(['fund', 'add-account', '--broker', 'Bybit', '--credential', 'API_KEY=k', '--client', '1', '--json'], null)
+    sources = createDataSources(() => clients.managed(), () => [{ account: 'c1-bybit-1', name: 'gold', data: null }])
+  }
+  const signalsOf = async (login: string) => (await screen.findAllByRole('combobox', { name: `Signals of ${login} come from` }))[0]!
+
+  it('lets the owner point an account at another one’s candles and back, and names the sessions still on the earlier source', async () => {
+    const user = userEvent.setup()
+    withBybit()
+    show(<Managed />)
+
+    expect(await signalsOf('c1-bybit-1')).toHaveValue('')
+    await user.selectOptions(await signalsOf('c1-bybit-1'), 'demo (cTrader)')
+
+    expect(await screen.findByText(/^The strategies c1-bybit-1 starts from now on read demo's candles, and trade c1-bybit-1's own symbols\./)).toBeInTheDocument()
+    expect(sent).toContainEqual(['data-source', 'set', 'c1-bybit-1', '--from', 'demo'])
+    await waitFor(async () => expect(await signalsOf('c1-bybit-1')).toHaveValue('demo'))
+    const table = within(screen.getByRole('table', { name: 'Where each account’s signals come from' }))
+    expect(table.getByRole('row', { name: /c1-bybit-1/ })).toHaveTextContent('gold')
+
+    await user.selectOptions(await signalsOf('c1-bybit-1'), 'Its own broker')
+    await waitFor(() => expect(sent).toContainEqual(['data-source', 'set', 'c1-bybit-1', '--own']))
+  })
+
+  it('links two symbols for an account with a source, and takes the link away', async () => {
+    const user = userEvent.setup()
+    withBybit()
+    sources!.run(['data-source', 'set', 'c1-bybit-1', '--from', 'demo'])
+    show(<Managed />)
+
+    await user.type(await screen.findByLabelText('On the signals of'), 'xauusd')
+    await user.type(screen.getByLabelText('It trades'), 'xautusdt')
+    await user.click(screen.getByRole('button', { name: 'Link the symbols' }))
+
+    expect(await screen.findByText('On the signals of XAUUSD, c1-bybit-1 trades XAUTUSDT from the next start on.')).toBeInTheDocument()
+    expect(sent).toContainEqual(['data-source', 'map', 'c1-bybit-1', 'XAUUSD', 'XAUTUSDT'])
+    await user.click((await screen.findAllByRole('button', { name: 'Remove the link XAUUSD to XAUTUSDT of c1-bybit-1' }))[0]!)
+    await waitFor(() => expect(sent).toContainEqual(['data-source', 'unmap', 'c1-bybit-1', 'XAUUSD']))
+  })
+
+  it('shows the bot’s reason when a symbol is not one of the broker’s', async () => {
+    const user = userEvent.setup()
+    withBybit()
+    sources!.run(['data-source', 'set', 'c1-bybit-1', '--from', 'demo'])
+    show(<Managed />)
+
+    await user.type(await screen.findByLabelText('On the signals of'), 'XAUUSD')
+    await user.type(screen.getByLabelText('It trades'), 'GOLD')
+    await user.click(screen.getByRole('button', { name: 'Link the symbols' }))
+
+    expect(await screen.findByText('Unknown Bybit symbol: GOLD')).toBeInTheDocument()
+    expect(screen.getByLabelText('It trades')).toHaveValue('GOLD')
+  })
+
+  it('is read only for staff', async () => {
+    withBybit()
+    sources!.run(['data-source', 'set', 'c1-bybit-1', '--from', 'demo'])
+    show(<Managed />, 'staff')
+
+    expect(await screen.findAllByText('demo (cTrader)')).not.toHaveLength(0)
+    expect(screen.queryByRole('combobox', { name: /^Signals of/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('It trades')).not.toBeInTheDocument()
+  })
+
+  it('stays out for a bot from before data sources, and with a single account', async () => {
+    show(<Managed />)
+    expect(await screen.findAllByText('demo')).not.toHaveLength(0)
+    await waitFor(() => expect(sent).toContainEqual(['data-source', 'list', '--json']))
+    expect(screen.queryByText('Where the signals come from')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Unknown command/)).not.toBeInTheDocument()
+
+    cleanup()
+    queryClient.clear()
+    sources = createDataSources(() => clients.managed())
+    show(<Managed />)
+    expect(await screen.findAllByText('demo')).not.toHaveLength(0)
+    expect(screen.queryByText('Where the signals come from')).not.toBeInTheDocument()
   })
 })

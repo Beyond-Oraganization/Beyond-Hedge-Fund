@@ -26,8 +26,9 @@ import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { clockOffset, useSessionData } from '../hooks/session.ts'
 import { type TickEntry, useLogs, useTicks } from '../state/logs.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
-import { readBudget, readCheck, readLeverage, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
+import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
 import { leverageWords } from '../strategy/leverage.ts'
+import { signalMarket, signalWords } from '../strategy/signals.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
 
 function SessionCard({ session, offset, onStop }: { session: TradingSessionState; offset: number; onStop: () => void }) {
@@ -37,6 +38,8 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
   const errorAt = parseIso(session.lastErrorAt)
   const tickAt = parseIso(tick?.time)
   const errorIsOld = errorAt != null && tickAt != null && errorAt < tickAt
+  // The chart is of the candles it reads: the traded symbol's own may not be stored.
+  const chart = signalMarket(session)
   return (
     <li className="box stack-sm">
       <div className="spread">
@@ -45,7 +48,7 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
           <p className="h2">{marketLabel(session.market)}</p>
         </div>
         <div className="btn-row">
-          <Link className="btn btn-ghost btn-compact" to={`/markets/${session.market.symbol}/${encodeURIComponent(marketLabel(session.market).split(' ')[1] ?? '')}`}>
+          <Link className="btn btn-ghost btn-compact" to={`/markets/${chart.symbol}/${encodeURIComponent(marketLabel(chart).split(' ')[1] ?? '')}`}>
             Chart
           </Link>
           <Button compact variant="danger" icon="stop" onClick={onStop}>
@@ -68,6 +71,12 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
         </ol>
       ) : null}
       <dl className="dl">
+        {session.data ? (
+          <>
+            <dt>Signals</dt>
+            <dd>{signalWords(session.data)}</dd>
+          </>
+        ) : null}
         <dt>Next tick</dt>
         <dd>{next ? `${fmtClock(next)} UTC (${fmtRelative(next, now)})` : '–'}</dd>
         <dt>Running</dt>
@@ -183,7 +192,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const named = running.some((s) => s.name != null)
   const typedName = name.trim()
   const nameError = typedName && !SESSION_NAME.test(typedName) ? "1 to 40 letters, digits, spaces, '.', '_' or '-'." : null
-  const sameMarket = draft ? running.filter((s) => marketLabel(s.market) === draft.market) : []
+  const sameMarket = draft ? running.filter((s) => marketLabel(signalMarket(s)) === draft.market) : []
   const replaced = named ? running.find((s) => typedName && sessionName(s).toLowerCase() === typedName.toLowerCase()) : sameMarket[0]
   const replacing = replaced != null
   // A LIVE account trades real money: the bot starts it only with --live, sent after this confirmation.
@@ -208,6 +217,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
     }
   }
 
+  // With a data source the market picked is where the signals come from; the bot says which symbol the orders would go to.
+  const trades = check?.data && check.tradedSymbol ? `${check.tradedSymbol} ${marketLabel(check.data.market).split(' ')[1]}` : draft.market
   const input = toInput(draft, definition)
   const sessionArg = named ? typedName || null : null
 
@@ -299,17 +310,26 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       <ConfirmSheet
         open={confirming}
         onClose={() => setConfirming(false)}
-        title={live ? `Trade ${draft.market} with real money?` : replacing ? `Replace ${draft.market}?` : `Start trading ${draft.market}?`}
+        title={live ? `Trade ${trades} with real money?` : replacing ? `Replace ${trades}?` : `Start trading ${trades}?`}
         intro={
           <>
             {live
               ? `${current?.login} is a LIVE account: this strategy places real orders with real money. The bot previews the newest candle and trades from the next close on.`
               : 'The bot previews the newest candle and trades from the next close on; it keeps trading until you stop it or it logs out.'}
             {/* Above the review, so it is read before Start: the bot warns of positions worth over ten times the balance and never refuses them. */}
-            {check?.warnings.length ? (
+            {check && signalWarnings(check).length ? (
+              <div style={{ marginTop: 16 }}>
+                <Callout label="Signals at another price" tone="warn">
+                  {signalWarnings(check).map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </Callout>
+              </div>
+            ) : null}
+            {check && exposureWarnings(check).length ? (
               <div style={{ marginTop: 16 }}>
                 <Callout label="Above ten times the balance" tone="warn">
-                  {check.warnings.map((warning) => (
+                  {exposureWarnings(check).map((warning) => (
                     <p key={warning}>{warning}</p>
                   ))}
                   <p className="hint">It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.</p>
@@ -323,7 +343,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           ...(named ? [['Session', typedName || 'named by the bot'] as [string, string]] : []),
           ...(current ? [['Account', `${current.login}, ${current.broker.toLowerCase() === 'bybit' ? 'Bybit' : 'cTrader'} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
           ['Strategy', `${definition?.name} – ${definition?.title}`],
-          ['Market', draft.market],
+          ['Market', trades],
+          ...(check?.data ? [['Signals', signalWords(check.data)] as [string, string]] : []),
           ['Parameters', describeParams(input)],
           ['Position sizing', describeSizing(input.sizing, definition?.sizing ?? null)],
           ...(budget.amount != null ? [['Budget', fmtMoney(budget.amount, current?.currency ?? '')] as [string, string]] : []),
@@ -336,7 +357,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
         onConfirm={async () => {
           const answer = await run(cmd.tradingStart(input, live, sessionArg, budget.amount, leverage.arg), { invalidate: ['markets'] })
           const { done } = notices(answer)
-          toast.success('Trading', done[0] ?? `${draft.market} with ${draft.strategy}`)
+          toast.success('Trading', done[0] ?? `${trades} with ${draft.strategy}`)
           const reading = parseSignal(answer)
           if (reading.ok) setPreview(reading.value)
         }}

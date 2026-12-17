@@ -12,9 +12,11 @@ export type MarketRow = {
   /** Seconds since the newest candle closed. */
   age: number | null
   trading: boolean
+  /** The broker the candles come from (bot 2.13.0); none from a bot before, or before one claimed the symbol. */
+  feed?: string
 }
 
-/** `market list`: table Symbol, Interval, Candles, First, Newest, Age, Trading (Cli/Commands/MarketCommands.cs). */
+/** `market list`: table Symbol, Interval, Candles, First, Newest, Age, Trading, Feed (Cli/Commands/MarketCommands.cs). */
 export function parseMarketList(result: CommandResult): Parsed<MarketRow[]> {
   const table = findTable(result.blocks, ['Symbol', 'Interval', 'Candles', 'Newest'])
   if (!table) return topLines(result.blocks).some((line) => line.startsWith('No markets yet')) ? parsed([]) : unreadable('No market table in the answer.')
@@ -27,6 +29,7 @@ export function parseMarketList(result: CommandResult): Parsed<MarketRow[]> {
       newest: parseTime(row.Newest),
       age: parseDuration(row.Age),
       trading: row.Trading === 'yes',
+      ...(row.Feed ? { feed: row.Feed } : {}),
     })),
   )
 }

@@ -1,4 +1,4 @@
-import type { CommandResult } from '../../api/types.ts'
+import type { CommandResult, MarketIdJson, SessionData } from '../../api/types.ts'
 import { LEVERAGE_ERROR, leverageOf } from '../../strategy/leverage.ts'
 
 /**
@@ -8,6 +8,9 @@ import { LEVERAGE_ERROR, leverageOf } from '../../strategy/leverage.ts'
  * Bot 2.12.0 on (ADR 0010): `leverage` as asked ("broker", or a number), `effectiveLeverage` what the next position opens at,
  * its `margin` and `exposure` in `currency`, and `warnings` the start should hear (positions worth more than ten times the
  * balance), which `text` also ends with. A bot from before sends none: null and [].
+ *
+ * With a data source (ADR 0011), `data` is where the signals would come from and `tradedSymbol` where the orders would go; a
+ * warning says when the two are not the same instrument. Null without one, and from a bot before them.
  */
 export type StartCheck = {
   wouldStart: boolean
@@ -21,9 +24,16 @@ export type StartCheck = {
   margin: number | null
   exposure: number | null
   warnings: string[]
+  tradedSymbol: string | null
+  data: SessionData | null
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+function readData(value: unknown): SessionData | null {
+  if (!isObject(value) || !isObject(value.market) || typeof value.market.symbol !== 'string' || typeof value.market.interval !== 'string') return null
+  return { from: typeof value.from === 'string' ? value.from : '', broker: typeof value.broker === 'string' ? value.broker : '', market: value.market as MarketIdJson }
+}
 
 export function readCheck(result: CommandResult): StartCheck | null {
   const json = result.json
@@ -42,8 +52,14 @@ export function readCheck(result: CommandResult): StartCheck | null {
     margin: number(json.margin),
     exposure: number(json.exposure),
     warnings: Array.isArray(json.warnings) ? json.warnings.filter((warning): warning is string => typeof warning === 'string') : [],
+    tradedSymbol: typeof json.tradedSymbol === 'string' ? json.tradedSymbol : null,
+    data: readData(json.data),
   }
 }
+
+/** The warnings about size (ADR 0010: more than ten times the balance), apart from those about where the signals come from. */
+export const exposureWarnings = (check: StartCheck) => check.warnings.filter((warning) => / in exposure: /.test(warning))
+export const signalWarnings = (check: StartCheck) => check.warnings.filter((warning) => !/ in exposure: /.test(warning))
 
 /** The check's text without its warnings, for a screen that shows them apart: the bot ends the text with "⚠ <warning>" each. */
 export const textWithoutWarnings = (check: StartCheck) => check.warnings.reduce((text, warning) => text.replace(`⚠ ${warning}`, ''), check.text).replace(/\s{2,}/g, ' ').trim()

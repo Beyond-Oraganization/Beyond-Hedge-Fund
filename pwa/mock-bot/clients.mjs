@@ -1,5 +1,5 @@
 // The mock bot's clients (Fund/Clients.cs, Cli/Commands/ClientCommands.cs and FundCommands.cs in Beyond-Bot-Bybit):
-// `clients list|add|link|unlink` and `fund accounts`, with the real bot's rules and messages. One client to start with:
+// `clients list|add|link|unlink` and `fund accounts|manage|unmanage|add-account`, with the real bot's rules and messages. One client to start with:
 // "Carol Example", whom carol signs in for, holding the managed account "demo".
 
 const option = (args, name) => {
@@ -52,6 +52,9 @@ export function createClients(roleOf, now = () => Date.now()) {
   }
 
   return {
+    /** The managed accounts as they stand (for data-sources.mjs). */
+    managed: () => MANAGED,
+
     /** The client a person signs in for, or null. */
     clientOf: (login) => clients.find((c) => c.people.includes(login))?.id ?? null,
 

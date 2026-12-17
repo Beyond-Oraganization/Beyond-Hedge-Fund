@@ -105,7 +105,16 @@ export const cmd = {
     ...credentialArgs(credentials),
   ],
 
+  /** Whose candles each account's strategies read (bot's ADR 0011); `from` null is the account's own broker's. */
+  dataSourceList: () => ['data-source', 'list', '--json'],
+  dataSourceSet: (login: string, from: string | null) => ['data-source', 'set', login, ...(from ? ['--from', from] : ['--own'])],
+  /** On the signals of `data`, a symbol of its data source, the account trades its own `traded`. */
+  dataSourceMap: (login: string, data: string, traded: string) => ['data-source', 'map', login, data, traded],
+  dataSourceUnmap: (login: string, data: string) => ['data-source', 'unmap', login, data],
+
   marketList: () => ['market', 'list'],
+  /** What the account's broker trades (bot 2.13.0). */
+  marketSymbols: () => ['market', 'symbols', '--json'],
   marketAdd: (symbol: string, interval: string) => ['market', 'add', symbol, interval],
   marketSync: (symbol?: string, interval?: string) => (symbol && interval ? ['market', 'sync', symbol, interval] : ['market', 'sync']),
   marketRemove: (symbol: string, interval?: string | null) => ['market', 'remove', symbol, ...(interval ? [interval] : []), '--yes'],

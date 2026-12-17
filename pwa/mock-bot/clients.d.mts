@@ -3,6 +3,7 @@ import type { CommandResult } from '../src/api/types.ts'
 type Answer = Omit<CommandResult, 'command' | 'elapsedMs' | 'ok' | 'account' | 'connection'>
 
 export type MockClients = {
+  managed(): { login: string; managedAt: string; open: boolean; broker: string; mode: string; sessions: number }[]
   accountsOf(login: string): string[]
   reachOf(person: { login: string; role: string }): string[]
   clientOf(login: string): number | null

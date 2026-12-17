@@ -21,7 +21,7 @@ const PEOPLE = () => [
 ]
 
 // The real bot's table: each command's lowest role (client < staff < owner); one it does not know is the owner's alone.
-const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders', 'people', 'fund', 'clients', 'cashflows', 'menu', 'published'])
+const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders', 'people', 'fund', 'clients', 'cashflows', 'menu', 'published', 'data-source'])
 const RANK = { client: 0, staff: 1, owner: 2 }
 const RULES = {
   help: 'client', me: 'client', signin: 'client', signout: 'client', portfolio: 'client', activity: 'client', statement: 'client',
@@ -33,11 +33,12 @@ const RULES = {
   'indicators show': 'staff', strategies: 'staff', signal: 'staff', backtest: 'staff', backtests: 'staff', kelly: 'staff',
   'trading minimum': 'staff', 'orders place': 'staff',
   'fund accounts': 'staff', 'fund overview': 'staff', 'cashflows list': 'staff', 'cashflows add': 'staff', 'clients list': 'staff', 'clients add': 'staff', 'clients link': 'staff', 'clients unlink': 'staff',
+  'market symbols': 'staff', 'data-source list': 'staff', 'data-source set': 'owner', 'data-source map': 'owner', 'data-source unmap': 'owner',
   register: 'owner', credentials: 'owner', 'market remove': 'owner', 'orders clear': 'owner', 'fund manage': 'owner', 'fund unmanage': 'owner',
   'strategies bundle': 'staff', 'published list': 'client', 'published add': 'staff', 'published update': 'staff', 'published delete': 'staff',
 }
 // Staff commands a client the owner trusts (people trust) may run too: the strategy pack and what a backtest on a device reads.
-const TRUSTED = new Set(['strategies', 'strategies bundle', 'market list', 'candles show', 'candles export', 'candles oldest'])
+const TRUSTED = new Set(['strategies', 'strategies bundle', 'market list', 'market symbols', 'candles show', 'candles export', 'candles oldest'])
 /** Whether the person sees how a strategy trades (PersonRoles.SeesStrategies): staff, the owner, a client the fund trusts. */
 export const seesStrategies = (person) => !person || person.role !== 'client' || Boolean(person.trusted)
 const PEOPLE_COMMANDS = ['list', 'add', 'role', 'trust', 'change', 'delete', 'disable', 'enable', 'reset-code', 'reset-password']
