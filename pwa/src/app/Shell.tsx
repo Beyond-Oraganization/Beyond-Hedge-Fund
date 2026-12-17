@@ -1,5 +1,5 @@
 import { LockBot } from '../components/LockBot.tsx'
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { reachKey, restoreCache, useBot, useBotHealth, useBusy } from '../api/bot.ts'
@@ -9,23 +9,24 @@ import { describedBy, Field } from '../components/Field.tsx'
 import { BotMark, Icon } from '../components/Icon.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Toasts } from '../components/Toasts.tsx'
-import { Button, IconButton, cx } from '../components/ui.tsx'
+import { Button, IconButton, Skeleton, cx } from '../components/ui.tsx'
 import { fmtClock, fmtElapsed } from '../format.ts'
 import { useNow, useOnline } from '../hooks/env.ts'
-import { useSessionRuntime } from '../hooks/session.ts'
-import { InstallHelp } from '../install/InstallHelp.tsx'
 import { useInstall } from '../install/install.ts'
-import { useConnections } from '../state/connections.ts'
+import { useConnections, type Connection } from '../state/connections.ts'
 import { useSettings } from '../state/settings.ts'
 import { useUi } from '../state/ui.ts'
 import { WrongPassphrase } from '../state/vault.ts'
 import { useTheme } from '../theme.ts'
-import { useSnapshotAlerts } from './alerts.ts'
 import { itemAt, sectionsFor, type NavSection, type Role } from './nav.ts'
 import { useReachWatch } from './reach.ts'
 import { BottomNav, SectionTabs, SideNav } from './Navigation.tsx'
 import { StrategyPackLoader } from '../engine/usePack.ts'
 import { CommandPalette } from './Palette.tsx'
+
+// What the sign-in does not need comes on demand: a first visit downloads only what it shows.
+const Runtime = lazy(() => import('./Runtime.tsx'))
+const InstallHelp = lazy(() => import('../install/InstallHelp.tsx').then((module) => ({ default: module.InstallHelp })))
 
 function ConnectionChip() {
   const { connection } = useBot()
@@ -300,15 +301,20 @@ function useShortcuts(sections: NavSection[]) {
   }, [navigate, ui, sections])
 }
 
-function Runtime() {
-  const query = useSessionRuntime()
-  useSnapshotAlerts(query.data?.parsed.ok ? query.data.parsed.value : null)
-  return null
-}
-
 // /design is the kit's page, in development builds only (App.tsx).
 const OPEN_WITHOUT_BOT = ['/signin', '/connect', '/connections', '/install', '/settings', '/design']
 
+/** Where the app sends this device instead of `pathname`, which is not its to see; null when it may stay. */
+function elsewhere(pathname: string, connection: Connection | null, ready: boolean, sections: NavSection[]): string | null {
+  if (OPEN_WITHOUT_BOT.some((path) => pathname.startsWith(path))) return null
+  if (!connection) return '/signin'
+  const person = connection.person
+  // A person's sign-in kept for one visit only is gone after a reload: they sign in again.
+  if (person && !ready && connection.storage === 'session') return `/signin?login=${encodeURIComponent(person.login)}`
+  // A client stays in their own places (the others would only be refused by the bot).
+  if (person?.role === 'client' && !itemAt(sections, pathname)) return sections[0]!.items[0]!.to
+  return null
+}
 
 export function Shell() {
   const { connection, ready } = useBot()
@@ -328,15 +334,10 @@ export function Shell() {
     // A person's remembered answers come back only if they were read under the accounts they reach now (app/reach.ts).
     if (connection) void restoreCache(connection.id, reachKey(connection))
   }, [connection])
+  const redirect = loaded ? elsewhere(location.pathname, connection, ready, sections) : null
   useEffect(() => {
-    const open = OPEN_WITHOUT_BOT.some((path) => location.pathname.startsWith(path))
-    if (loaded && !connection && !open) navigate('/signin', { replace: true })
-    // A person's sign-in kept for one visit only is gone after a reload: they sign in again.
-    else if (loaded && connection?.person && !ready && connection.storage === 'session' && !open)
-      navigate(`/signin?login=${encodeURIComponent(connection.person.login)}`, { replace: true })
-    // A client stays in their own places (the others would only be refused by the bot).
-    else if (connection?.person?.role === 'client' && !open && !itemAt(sections, location.pathname)) navigate(sections[0]!.items[0]!.to, { replace: true })
-  }, [loaded, connection, ready, sections, location.pathname, navigate])
+    if (redirect) navigate(redirect, { replace: true })
+  }, [redirect, location.pathname, navigate])
   useEffect(() => {
     document.getElementById('main')?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
@@ -355,17 +356,24 @@ export function Shell() {
       <div className="frame">
         <SideNav sections={sections} />
         <main id="main" tabIndex={-1} className="main">
-          <SectionTabs sections={sections} />
-          {!loaded ? null : connection && !ready && !open ? <Unlock /> : <Outlet />}
+          {/* Nothing while the device's sign-in is read or about to move: a screen started here would be fetched for nothing. */}
+          {!loaded || redirect ? null : (
+            <>
+              <SectionTabs sections={sections} />
+              {connection && !ready && !open ? <Unlock /> : <Outlet />}
+            </>
+          )}
         </main>
       </div>
       <BottomNav sections={sections} />
       <Sheet open={ui.installOpen} onClose={() => ui.set({ installOpen: false })} title="Install Beyond Bot">
-        <InstallHelp />
+        <Suspense fallback={<Skeleton />}>
+          <InstallHelp />
+        </Suspense>
       </Sheet>
       <CommandPalette />
       <Toasts />
-      {ready && role !== 'client' ? <Runtime /> : null}
+      <Suspense fallback={null}>{ready && role !== 'client' ? <Runtime /> : null}</Suspense>
       <StrategyPackLoader />
     </div>
   )

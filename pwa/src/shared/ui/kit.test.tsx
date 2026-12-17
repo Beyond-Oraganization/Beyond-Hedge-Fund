@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encode } from 'uqr'
-import { Badge, Banner, Button, Card, Change, ConfirmWithCode, PageHeader, QrCode } from './index.ts'
+import { Badge, Banner, Button, Card, Change, ConfirmWithCode, PageHeader } from './index.ts'
+import { QrCode } from './QrCode.tsx'
 
 afterEach(cleanup)
 

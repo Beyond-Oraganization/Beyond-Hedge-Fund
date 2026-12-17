@@ -1,9 +1,21 @@
-import { useId, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Section } from '../components/ui.tsx'
+import { Section, Skeleton } from '../components/ui.tsx'
 import { explain, runCommand } from '../api/client.ts'
-import { Banner, Button, Card, ConfirmWithCode, PageHeader, QrCode } from '../shared/ui/index.ts'
+import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
+import type { QrCode } from '../shared/ui/QrCode.tsx'
 import { useConnections, type PersonRole } from '../state/connections.ts'
+
+/** In place of the QR code when its chunk did not arrive: the link and the secret under it still add the fund. */
+const NoQrCode: typeof QrCode = () => <p className="k-hint">The code could not be loaded. Use one of the ways below.</p>
+
+/** Only a first sign-in draws a QR code, so its library loads at that step instead of with the app. */
+const SetupQrCode = lazy(() =>
+  import('../shared/ui/QrCode.tsx').then(
+    (module) => ({ default: module.QrCode }),
+    () => ({ default: NoQrCode }),
+  ),
+)
 
 /** The step a sign-in is at: the bot's answer to the last try (Fund/PersonSignIn in Beyond-Bot-Bybit). */
 type Step = { kind: 'password' } | { kind: 'newPassword' } | { kind: 'code'; setup: { secret: string; link: string } | null }
@@ -169,7 +181,9 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
                     {scannable(step.setup.link) ? ' Scan this code with the code app on your phone:' : ''}
                   </p>
                   {scannable(step.setup.link) ? (
-                    <QrCode text={step.setup.link} label={`QR code for your code app: Beyond Hedge Fund, ${login.trim()}`} />
+                    <Suspense fallback={<Skeleton lines={6} />}>
+                      <SetupQrCode text={step.setup.link} label={`QR code for your code app: Beyond Hedge Fund, ${login.trim()}`} />
+                    </Suspense>
                   ) : null}
                   <p>On this phone? Open it in your code app instead:</p>
                   <p>

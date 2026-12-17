@@ -13,10 +13,10 @@ import {
   EmptyState,
   KeyFigure,
   PageHeader,
-  QrCode,
   Stat,
   type Column,
 } from './index.ts'
+import { QrCode } from './QrCode.tsx'
 
 /**
  * Every piece of the kit with example data, at `#/design` in development builds only (App.tsx leaves the route

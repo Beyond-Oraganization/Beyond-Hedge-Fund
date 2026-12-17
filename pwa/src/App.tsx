@@ -6,6 +6,8 @@ import { queryClient } from './api/bot.ts'
 import { Shell } from './app/Shell.tsx'
 import { Skeleton } from './components/ui.tsx'
 import { Crashed, NotFound } from './screens/NotFound.tsx'
+// With the app, not on demand: it is what a first visit shows, and a second round trip would only delay it.
+import SignIn from './screens/SignIn.tsx'
 
 const Session = lazy(() => import('./screens/Session.tsx'))
 const Trading = lazy(() => import('./screens/Trading.tsx'))
@@ -23,7 +25,6 @@ const Account = lazy(() => import('./screens/Account.tsx'))
 const Connect = lazy(() => import('./screens/Connect.tsx'))
 const Connections = lazy(() => import('./screens/Connections.tsx'))
 const Install = lazy(() => import('./screens/Install.tsx'))
-const SignIn = lazy(() => import('./screens/SignIn.tsx'))
 const Me = lazy(() => import('./screens/Me.tsx'))
 const MyAccount = lazy(() => import('./features/account/MyAccount.tsx'))
 // A client's places (docs/fund-app-redesign-plan.md, section 7).
@@ -81,7 +82,7 @@ const router = createHashRouter([
       { path: 'connect', element: page(<Connect />) },
       { path: 'connections', element: page(<Connections />) },
       { path: 'install', element: page(<Install />) },
-      { path: 'signin', element: page(<SignIn />) },
+      { path: 'signin', element: <SignIn /> },
       { path: 'me', element: page(<Me />) },
       { path: 'my-account', element: page(<MyAccount />) },
       { path: 'home', element: page(<Home />) },
