@@ -87,6 +87,7 @@ export const SessionSchema = z.object({
     marginUsed: numOrNull.optional(),
     freeMargin: numOrNull.optional(),
     marginLevel: numOrNull.optional(),
+    note: strOrNull.optional(),
   }),
   positions: z.array(
     z.object({

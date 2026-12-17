@@ -37,6 +37,13 @@ export function AccountBand({ snapshot, updatedAt, kicker = 'Session', title = '
       <div className="figures" style={{ marginTop: 8 }}>
         <Figure label="Equity" big value={fmtMoney(a.equity, a.currency)} sub={a.equityIsComplete ? `Balance ${fmtMoney(a.balance, a.currency)}` : 'Excludes positions in another currency'} />
       </div>
+      {a.note ? (
+        <div style={{ marginTop: 24 }}>
+          <Callout label="About this balance" tone="warn">
+            <p>{a.note}</p>
+          </Callout>
+        </div>
+      ) : null}
       <div className="figures" style={{ marginTop: 28 }}>
         <Figure label="Unrealized P/L" value={signedMoney(a.unrealizedProfit, a.currency)} tone={tone(a.unrealizedProfit)} />
         <Figure label={since} value={signedMoney(a.changeSinceStart, a.currency)} sub={fmtSignedPercent(a.changeSinceStartPercent)} tone={tone(a.changeSinceStart)} />

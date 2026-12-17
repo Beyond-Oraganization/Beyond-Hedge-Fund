@@ -24,6 +24,8 @@ let sent: { args: string[]; account: string | null }[] = []
 let accounts: string[] = ['demo']
 /** Marks every position's margin as worked out from the account's leverage, as for a broker that does not report it. */
 let estimated = false
+/** What the bot says to know about the balance, as for a Bybit account holding other coins. */
+let note: string | null = null
 
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
@@ -35,6 +37,7 @@ const server = setupServer(
       return HttpResponse.json({ command: args.join(' '), exitCode: 0, ok: true, elapsedMs: 1, output: '', blocks: [], error: null, json } satisfies CommandResult)
     }
     const result = await bot.run(args)
+    if (args[0] === 'session') (result.json as { account: { note: string | null } }).account.note = note
     if (estimated && args[0] === 'session') for (const position of (result.json as { positions: { marginEstimated: boolean }[] }).positions) position.marginEstimated = true
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 7, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
@@ -57,6 +60,7 @@ beforeEach(() => {
   sent = []
   accounts = ['demo']
   estimated = false
+  note = null
 })
 afterEach(() => {
   cleanup()
@@ -73,6 +77,18 @@ describe('a client’s Trading account', () => {
     expect(screen.getByRole('heading', { name: 'Open positions' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Since the server opened this account' })).toBeInTheDocument()
     expect(sent.find((request) => request.args[0] === 'session')?.account).toBe('demo')
+  })
+
+  it('says what the balance leaves out, when the bot does, and nothing otherwise', async () => {
+    show(<MyAccount />)
+    await screen.findByText('Equity')
+    expect(screen.queryByText('About this balance')).toBeNull()
+
+    cleanup()
+    queryClient.clear()
+    note = 'This account also holds 400 USDC, which is not counted.'
+    show(<MyAccount />)
+    expect(await screen.findByText('This account also holds 400 USDC, which is not counted.')).toBeInTheDocument()
   })
 
   it('leaves out what is the fund’s: placing orders, the Orders screen, the server’s health', async () => {

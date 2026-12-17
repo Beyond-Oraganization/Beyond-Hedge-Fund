@@ -81,6 +81,8 @@ export type AccountSnapshot = {
   marginUsed?: number | null
   freeMargin?: number | null
   marginLevel?: number | null
+  /** What to know about the balance, e.g. other coins there that the bot does not count (bot 2.13.0); null for nothing. */
+  note?: string | null
 }
 
 export type PositionSnapshot = {
