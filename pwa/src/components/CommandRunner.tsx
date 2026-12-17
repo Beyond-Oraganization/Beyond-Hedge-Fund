@@ -14,16 +14,16 @@ import { Button, Pill } from './ui.tsx'
 /** Every command, for the suggestions list (Cli/CommandLine.cs). */
 export const KNOWN_COMMANDS = [
   'help', 'status', 'session', 'session --json', 'session account', 'session positions', 'session stats', 'session strategies', 'session system',
-  'balance', 'positions', 'market list', 'market add XAUUSD 1h', 'market sync', 'market remove', 'candles show XAUUSD 1h --last 20',
+  'balance', 'positions', 'market list', 'market symbols --search eurusd', 'market add XAUUSD 1h', 'market sync', 'market remove', 'candles show XAUUSD 1h --last 20',
   'candles oldest XAUUSD 1h', 'strategies', 'signal sample -d', 'backtest sample -d', 'trading status',
   'trading start sample -d', 'trading stop', 'orders list', 'orders list --broker', 'orders place XAUUSD buy 1', 'orders close',
-  'orders clear', 'login', 'logout', 'register', 'credentials', 'market --help', 'trading --help', 'orders --help',
+  'orders clear', 'data-source list', 'login', 'logout', 'register', 'credentials', 'market --help', 'trading --help', 'orders --help',
 ]
 
 type Entry = { id: number; command: string; at: number; outcome: Outcome }
 let nextId = 1
 
-const READS = /^(help|--help|status|session|balance|positions|market list|candles|indicators|strategies|signal|backtest|trading status|orders list)\b/
+const READS = /^(help|--help|status|session|balance|positions|market list|market symbols|data-source list|candles|indicators|strategies|signal|backtest|trading status|orders list)\b/
 
 /**
  * Runs any command, as the TUI's ":" command bar does, and shows its answer as the bot structured it.

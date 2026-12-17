@@ -174,3 +174,20 @@ describe('the position sizing', () => {
     expect(screen.queryByRole('combobox', { name: 'Position sizing' })).not.toBeInTheDocument()
   })
 })
+
+describe('the market picker', () => {
+  const options = (rows: MarketRow[]) => {
+    const config = initialConfig([SAMPLE], rows)!
+    render(<StrategyForm definitions={[SAMPLE]} markets={rows} config={config} errors={{}} onChange={() => {}} />)
+    return within(screen.getByLabelText('Market')).getAllByRole('option').map((option) => option.textContent)
+  }
+  const row = (symbol: string, feed?: string): MarketRow => ({ ...markets[0]!, symbol, ...(feed ? { feed } : {}) })
+
+  it('says whose candles each market is once they come from more than one broker', () => {
+    expect(options([row('XAUUSD', 'cTrader'), row('BTCUSDT', 'Bybit')])).toEqual(['XAUUSD 1h (cTrader)', 'BTCUSDT 1h (Bybit)'])
+  })
+
+  it('and leaves it out for one broker’s, or a bot that does not say', () => {
+    expect(options([row('XAUUSD', 'cTrader'), row('EURUSD')])).toEqual(['XAUUSD 1h', 'EURUSD 1h'])
+  })
+})

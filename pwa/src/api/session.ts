@@ -141,6 +141,8 @@ export const SessionSchema = z.object({
       budget: budget.nullish(),
       // The leverage it sizes at, as --leverage took it ("broker", "10", "1"; bot 2.12.0); a bot from before sends none.
       leverage: str.optional(),
+      // Where its signals come from when that is another account's broker (bot 2.13.0); none from a bot before.
+      data: z.object({ from: str, broker: str, market }).nullish(),
     }),
   ),
   system: z.object({

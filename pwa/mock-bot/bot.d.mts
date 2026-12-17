@@ -19,4 +19,6 @@ export function createBot(options?: {
   addDelayMs?: number
   history?: number
   ticking?: boolean
+  /** The data sources (data-sources.mjs), read at each start and check; none means every account reads its own broker. */
+  dataSources?: () => import('./data-sources.mjs').MockDataSources
 }): MockBot

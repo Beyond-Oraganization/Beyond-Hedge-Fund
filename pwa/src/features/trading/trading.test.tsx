@@ -6,12 +6,13 @@ import { setupServer } from 'msw/node'
 import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createBot, type MockBot } from '../../../mock-bot/bot.mjs'
+import { createDataSources } from '../../../mock-bot/data-sources.mjs'
 import { queryClient } from '../../api/bot.ts'
 import { ACCOUNT_HEADER } from '../../api/client.ts'
 import type { CommandResult } from '../../api/types.ts'
 import Trading from '../../screens/Trading.tsx'
 import { useConnections } from '../../state/connections.ts'
-import { readBudget, readCheck, readLeverage, textWithoutWarnings } from './check.ts'
+import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings } from './check.ts'
 
 /**
  * Trading's step 13 (docs/fund-app-redesign-plan.md): a session's budget, checked with `trading check` before it starts,
@@ -220,6 +221,8 @@ describe('reading a budget and a check', () => {
       wouldStart: false, refusal: 'No.', text: 'No.', room: 0, unchecked: null,
       // A bot from before 2.12.0 says nothing of leverage.
       currency: null, leverage: null, effectiveLeverage: null, margin: null, exposure: null, warnings: [],
+      // Nor one from before 2.13.0 of where the signals come from.
+      tradedSymbol: null, data: null,
     })
     expect(readCheck({ json: null } as CommandResult)).toBeNull()
   })
@@ -248,5 +251,86 @@ describe('reading a budget and a check', () => {
     ['lots', null, '“broker”, or a number from 1 to 1000: 10 for 1:10, 1 for none.'],
   ])('leverage “%s”', (text, arg, error) => {
     expect(readLeverage(text)).toEqual({ arg, error })
+  })
+})
+
+describe('Signals from another account’s broker (bot 2.13.0, ADR 0011)', () => {
+  /** demo is Bybit's here and reads the candles of gold-demo, cTrader's: it trades XAUUSDT on XAUUSD. */
+  const onGoldsCandles = () => {
+    const accounts = [{ login: 'demo', broker: 'Bybit', open: true }, { login: 'gold-demo', broker: 'CTrader', open: true }]
+    const sources = createDataSources(() => accounts)
+    sources.run(['data-source', 'set', 'demo', '--from', 'gold-demo'])
+    bot = createBot({ ticking: false, seed: 3, trading: false, dataSources: () => sources })
+  }
+
+  it('the confirmation names the symbol it trades, where its signals come from and that the prices differ; the session shows both', async () => {
+    const user = userEvent.setup()
+    onGoldsCandles()
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Start trading XAUUSDT 1h?' })
+    expect(within(sheet).getByText('XAUUSD 1h at cTrader, through gold-demo')).toBeInTheDocument()
+    expect(within(sheet).getByText('Signals at another price')).toBeInTheDocument()
+    expect(within(sheet).getByText(/^The signals come from XAUUSD \(XAU\/USD\) at cTrader, the orders go to XAUUSDT \(XAU\/USDT\) at Bybit/)).toBeInTheDocument()
+    // The warning about size stays apart, under its own heading.
+    expect(within(sheet).getByText('Above ten times the balance')).toBeInTheDocument()
+
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+    const card = (await screen.findByText('XAUUSDT 1h', { selector: '.h2' })).closest('li')!
+    expect(within(card).getByText('XAUUSD 1h at cTrader, through gold-demo')).toBeInTheDocument()
+    // Bybit's own XAUUSDT candles are not stored: the chart is of the ones it reads.
+    expect(within(card).getByRole('link', { name: 'Chart' })).toHaveAttribute('href', '/markets/XAUUSD/1h')
+  })
+
+  it('a start the bot cannot match to a symbol is refused with its reason', async () => {
+    const user = userEvent.setup()
+    const accounts = [{ login: 'demo', broker: 'Bybit', open: true }, { login: 'gold-demo', broker: 'CTrader', open: true }]
+    const sources = createDataSources(() => accounts)
+    sources.run(['data-source', 'set', 'demo', '--from', 'gold-demo'])
+    bot = createBot({ ticking: false, seed: 3, trading: false, dataSources: () => sources })
+    show()
+
+    await user.selectOptions(await screen.findByLabelText('Market'), 'EURUSD 4h')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    expect(await screen.findByText(/^Bybit has no symbol that matches EURUSD \(EUR\/USD\) at cTrader\. Name the one to trade: data-source map demo EURUSD <SYMBOL>\.$/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('another session on the same signals counts as trading the market already', async () => {
+    const user = userEvent.setup()
+    onGoldsCandles()
+    await bot.run(['trading', 'start', 'sample', '-d', '--symbol', 'XAUUSD', '--interval', '1h'])
+    show()
+
+    expect(await screen.findByText(/XAUUSD 1h is already traded by “sample”/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('dialog', { name: 'Stop “sample”?' })).toHaveTextContent('XAUUSDT 1h')
+  })
+
+  it('every account’s table says where a session’s signals come from, and nothing for its own candles', async () => {
+    onGoldsCandles()
+    await bot.run(['trading', 'start', 'sample', '-d', '--symbol', 'XAUUSD', '--interval', '1h'])
+    const [session] = (await bot.run(['session', 'strategies', '--json'])).json as Record<string, unknown>[]
+    perAccount = { 'client-a': [session], 'client-b': [{ ...session, name: 'own', data: null }] }
+    show()
+
+    const table = within(await screen.findByRole('table', { name: 'Strategy sessions' }))
+    expect(await table.findByText('Signals: XAUUSD 1h at cTrader, through gold-demo')).toBeInTheDocument()
+    expect(table.getAllByText(/^Signals:/)).toHaveLength(1)
+  })
+
+  it('a check from a bot before data sources reads as none, and the two kinds of warning are told apart', () => {
+    const result = (json: object) => ({ json: { wouldStart: true, ...json } }) as unknown as CommandResult
+    const before = readCheck(result({}))!
+    const after = readCheck(result({ tradedSymbol: 'XAUUSDT', data: { from: '', broker: 'cTrader', market: { symbol: 'XAUUSD', interval: 'OneHour' } },
+      warnings: ['The signals come from XAUUSD (XAU/USD) at cTrader, the orders go to XAUUSDT (XAU/USDT) at Bybit: their prices are not the same.', 'Each position is worth 5,000.00 EUR in exposure: 15× the 300.00 EUR balance.'] }))!
+
+    expect([before.data, before.tradedSymbol]).toEqual([null, null])
+    expect(after.data).toEqual({ from: '', broker: 'cTrader', market: { symbol: 'XAUUSD', interval: 'OneHour' } })
+    expect([signalWarnings(after).length, exposureWarnings(after).length]).toEqual([1, 1])
+    expect(exposureWarnings(after)[0]).toMatch(/^Each position/)
   })
 })

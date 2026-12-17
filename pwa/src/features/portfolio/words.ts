@@ -7,7 +7,10 @@ import type { TradingSessionState } from '../../api/types.ts'
  */
 const MARKETS: Record<string, string> = {
   XAUUSD: 'Gold',
+  XAUUSDT: 'Gold',
+  XAUTUSDT: 'Gold',
   XAGUSD: 'Silver',
+  XAGUSDT: 'Silver',
   EURUSD: 'Euro / US dollar',
   GBPUSD: 'Pound / US dollar',
   USDJPY: 'US dollar / yen',

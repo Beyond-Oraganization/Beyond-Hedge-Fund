@@ -220,7 +220,15 @@ export type TradingSessionState = {
    * ("10" is at most 1:10), or "1" for none (every session started before). A bot from before sends none.
    */
   leverage?: string
+  /**
+   * Where its strategy's candles come from when that is another account's broker (bot 2.13.0, ADR 0011); null when they are the
+   * traded market's own. `market` is then only where its orders go: use `signalMarket` for the one it reads.
+   */
+  data?: SessionData | null
 }
+
+/** Trading/SessionData.cs: the account (empty for a client), its broker and the market there that a session's strategy reads. */
+export type SessionData = { from: string; broker: string; market: MarketIdJson }
 
 /** Trading/TradingEvents.cs BudgetView: what a session was given and, once read, what it carries now (null until then). */
 export type SessionBudget = {

@@ -18,6 +18,7 @@ import {
   type StrategyConfig,
 } from '../strategy/config.ts'
 import { MAX_SETUP_NAME, findSetup, useSetups } from '../strategy/setups.ts'
+import { brokerLabel } from '../features/accounts/brokers.ts'
 import { describedBy, Field } from './Field.tsx'
 import { RuleEditor } from './RuleEditor.tsx'
 import { toast } from './Toasts.tsx'
@@ -180,6 +181,11 @@ export function StrategyForm({
   const marketId = useId()
   const definition = definitions.find((d) => d.name === config.strategy)
   const stored = useMemo(() => storedMarkets(markets), [markets])
+  // Whose candles each market is, once there is more than one broker's: an account reads its own broker's, or its data source's.
+  const feeds = useMemo(() => {
+    const known = new Map(markets.flatMap((m) => (m.interval && m.feed ? [[`${m.symbol} ${m.interval}`, brokerLabel(m.feed)] as const] : [])))
+    return new Set(known.values()).size > 1 ? known : new Map<string, string>()
+  }, [markets])
   const grammar = grammarOf(definition)
   const ruleErrors = useMemo(() => Object.fromEntries(config.rules.map((_, index) => [index, errors[ruleKey(index)]])), [config.rules, errors])
 
@@ -207,7 +213,7 @@ export function StrategyForm({
             {stored.length ? null : <option value="">No stored market</option>}
             {stored.map((market) => (
               <option key={market} value={market}>
-                {market}
+                {feeds.has(market) ? `${market} (${feeds.get(market)})` : market}
               </option>
             ))}
           </select>

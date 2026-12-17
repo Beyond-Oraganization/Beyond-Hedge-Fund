@@ -6,7 +6,7 @@
 // without X-BeyondBot-Connection reaches no account; the login that creates a connection answers with its token in
 // `connection`; an unknown token, or an X-BeyondBot-Account the connection does not hold, is 403. People (people.mjs):
 // signin needs no key; a person's token (bbp_…) is a bearer too, runs what their role may (403 otherwise), and acts on a
-// connection of their own holding the accounts they reach. Portfolios (portfolio.mjs): `portfolio` and `activity`. Clients (clients.mjs): `clients …` and `fund accounts|manage|unmanage`. The audit log (audit.mjs): each change, refused ones too.
+// connection of their own holding the accounts they reach. Portfolios (portfolio.mjs): `portfolio` and `activity`. Clients (clients.mjs): `clients …` and `fund accounts|manage|unmanage`. Data sources (data-sources.mjs): `data-source …`. The audit log (audit.mjs): each change, refused ones too.
 //
 //   node mock-bot/server.mjs [--port 8443] [--speed 60] [--signed-out] [--ordering-bug] [--add-delay 3500]
 //   MOCK_BOT_KEY (default below), MOCK_BOT_ORIGINS ("*" = any localhost origin, or a comma list)
@@ -20,6 +20,7 @@ import { createPeople, seesStrategies } from './people.mjs'
 import { createPublished } from './published.mjs'
 import { createPortfolio } from './portfolio.mjs'
 import { createClients } from './clients.mjs'
+import { createDataSources } from './data-sources.mjs'
 import { overview } from './overview.mjs'
 import { createAudit } from './audit.mjs'
 import { createMenu } from './menu.mjs'
@@ -69,12 +70,16 @@ export function describe(args) {
 const refused = (command, error) => ({ command, exitCode: 2, elapsedMs: 0, output: '', blocks: [], error, json: null, ok: false })
 
 export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', control = false, log = false, botOptions = {} } = {}) {
-  let bot = createBot(botOptions)
+  // Set once the clients are (below); the bot reads it only when a command runs.
+  let sources
+  const dataSources = () => sources
+  let bot = createBot({ ...botOptions, dataSources })
   let gate = Promise.resolve()
   // Token → { accounts, current }: each app's connection and the accounts it signed in to.
   let connections = new Map()
   let people = createPeople()
   let clients = createClients((login) => people.roleOf(login))
+  sources = createDataSources(() => clients.managed(), () => [...bot.state.sessions.values()])
   let audit = createAudit()
   let menu = createMenu({ clientOf: (login) => clients.clientOf(login), sees: seesStrategies })
   let published = createPublished({ setupOf: (id) => menu.setup(id), sees: seesStrategies })
@@ -101,6 +106,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         connections = new Map()
         people = createPeople()
         clients = createClients((login) => people.roleOf(login))
+        sources = createDataSources(() => clients.managed(), () => [...bot.state.sessions.values()])
         audit = createAudit()
         menu = createMenu({ clientOf: (login) => clients.clientOf(login), sees: seesStrategies })
         published = createPublished({ setupOf: (id) => menu.setup(id), sees: seesStrategies })
@@ -110,6 +116,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         const number = (name) => (name in given ? Number(given[name]) : botOptions[name])
         bot = createBot({
           ...botOptions,
+          dataSources,
           signedIn: flag('signedIn') ?? true,
           trading: flag('trading') ?? true,
           orderingBug: flag('orderingBug') ?? false,
@@ -238,6 +245,11 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         if (added.exitCode === 0 && added.json) bot.state.open.set(added.json.login, { login: added.json.login, signedInAt: bot.now() })
         return reply(added)
       }
+      if (args[0] === 'data-source') return reply(sources.run(args))
+      if (args[0] === 'fund' && args[1] === 'unmanage') {
+        const read = sources.readersOf(args[2]?.toLowerCase())
+        if (read) return reply({ exitCode: 1, output: read, blocks: [], error: { message: read, hint: null }, json: null })
+      }
       if (args[0] === 'clients' || (args[0] === 'fund' && ['accounts', 'manage', 'unmanage'].includes(args[1]))) return reply(clients.run(args))
       if (args[0] === 'fund' && args[1] === 'overview')
         return reply(overview(args, { portfolio: createPortfolio(() => bot.now()), clients, sessions: () => [...bot.state.sessions.values()], now: () => bot.now() }))
@@ -303,6 +315,13 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       // A client's session leaves out the server's own details (Fund/SealedViews.ForClient).
       if (person?.role === 'client' && args[0] === 'session' && result.json && typeof result.json === 'object' && result.json.system)
         result.json.system = { ...result.json.system, version: '', processUptime: '00:00:00', database: null, databaseCheckedAt: null, managedMemoryBytes: 0, workingSetBytes: 0, logPath: null }
+      // Nor is a client told whose account their signals come through (SealedViews.ForClient): only the broker and the market.
+      if (person?.role === 'client' && result.json && typeof result.json === 'object') {
+        const hidden = (holder) => (holder?.data ? { ...holder, data: { ...holder.data, from: '' } } : holder)
+        if (args[0] === 'session' && Array.isArray(result.json)) result.json = result.json.map(hidden)
+        else if (args[0] === 'session' && Array.isArray(result.json.strategies)) result.json.strategies = result.json.strategies.map(hidden)
+        else if (args[0] === 'trading' && result.json.data) result.json = { ...hidden(result.json), text: result.json.text.replace(` (through ${result.json.data.from})`, '') }
+      }
       const answer = { command: describe(args), exitCode: result.exitCode, elapsedMs, output: result.output, blocks: result.blocks, error: result.error, json: result.json ?? null, ok: result.exitCode === 0, account: result.account ?? null, connection: issued }
       audit.record(args, caller, result)
       if (log) console.log(`API: ${answer.command} → exit code ${answer.exitCode} in ${elapsedMs} ms`)

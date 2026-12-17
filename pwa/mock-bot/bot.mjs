@@ -33,6 +33,14 @@ const SYMBOLS = {
   GBPUSD: { price: 1.2714, vol: 0.0012, quote: 'USD' },
   USDJPY: { price: 151.2, vol: 0.0013, quote: 'JPY' },
 }
+// What a Bybit account trades (data-sources.mjs lists them); the mock's own candles are all cTrader's.
+const BYBIT_SYMBOLS = {
+  XAUUSDT: { price: 2652, vol: 0.0032, quote: 'USDT' },
+  XAUTUSDT: { price: 2648, vol: 0.0033, quote: 'USDT' },
+  XAGUSDT: { price: 31.3, vol: 0.006, quote: 'USDT' },
+  BTCUSDT: { price: 97000, vol: 0.006, quote: 'USDT' },
+  ETHUSDT: { price: 3600, vol: 0.008, quote: 'USDT' },
+}
 // The made-up sample strategy (Samples/SamplePack in Beyond-Bot-Bybit), the one the development bot runs and hands out as its
 // strategy pack (sample-pack/): none of the fund's strategies is in this public repository.
 const SAMPLE = {
@@ -377,7 +385,7 @@ export function createBot(options = {}) {
     signal.action === 'Open' ? `open ${positionSide(signal.side)}` : signal.action === 'Close' ? `close ${positionSide(signal.side)}` : 'none'
 
   // ---------- account ----------
-  const symbolInfo = (symbol) => SYMBOLS[symbol] ?? { price: 100, quote: 'USD' }
+  const symbolInfo = (symbol) => SYMBOLS[symbol] ?? BYBIT_SYMBOLS[symbol] ?? { price: 100, quote: 'USD' }
   const lastClose = (symbol) => {
     const markets = [...s.markets.values()].filter((m) => m.symbol === symbol && m.candles.length)
     return markets.length ? markets.sort((a, b) => a.interval.ms - b.interval.ms)[0].candles.at(-1).close : symbolInfo(symbol).price
@@ -389,7 +397,7 @@ export function createBot(options = {}) {
   }
   const toAccount = (amount, currency) => {
     if (currency === s.account.currency) return { value: amount, converted: false, ok: true }
-    if (currency === 'USD') return { value: amount / quote('EURUSD'), converted: true, ok: true }
+    if (currency === 'USD' || currency === 'USDT') return { value: amount / quote('EURUSD'), converted: true, ok: true }
     if (currency === 'PLN') return { value: amount / quote('EURPLN'), converted: true, ok: true }
     return { value: null, converted: false, ok: false }
   }
@@ -423,7 +431,9 @@ export function createBot(options = {}) {
   function tick(session, preview = false) {
     const market = s.markets.get(session.key)
     const started = now()
-    const base = { market: { symbol: market.symbol, interval: market.interval.name }, strategy: 'sample', time: new Date(started).toISOString(), trade: null, error: null }
+    // The traded market; its candles may be another account's broker's (the session's `data`, ADR 0011).
+    const traded = session.traded ?? market.symbol
+    const base = { market: { symbol: traded, interval: market.interval.name }, strategy: 'sample', time: new Date(started).toISOString(), trade: null, error: null }
     if (!preview && WEEKEND.has(market.symbol) && isWeekend(started)) {
       return (session.lastTick = { ...base, outcome: 'MarketClosed', candle: null, insight: null, candlesAdded: 0, elapsed: F.span(1), nextTickAt: new Date(nextBoundary(market.interval.ms)).toISOString() })
     }
@@ -439,8 +449,8 @@ export function createBot(options = {}) {
     const insight = explain(market.candles, i, session.params, session.rules)
     let trade = null
     if (!preview && insight.signal.action === 'Open') {
-      const quantity = round(sizedQuantity(session.sizing, s.account.balance, candle.close) / 10, 2)
-      const order = open(market.symbol, insight.signal.side, Math.max(quantity, 0.01), 'sample')
+      const quantity = round(sizedQuantity(session.sizing, s.account.balance, session.traded ? quote(traded) : candle.close) / 10, 2)
+      const order = open(traded, insight.signal.side, Math.max(quantity, 0.01), 'sample')
       session.positions.push(order.orderId)
       trade = { market: base.market, strategy: 'sample', action: 'Opened', order: orderJson(order), time: base.time }
       session.trades++
@@ -516,10 +526,11 @@ export function createBot(options = {}) {
       strategies: [...s.sessions.values()].sort((a, b) => a.key.localeCompare(b.key) || a.startedAt - b.startedAt).map((x) => {
         const m = s.markets.get(x.key)
         return {
-          name: x.name, market: { symbol: m.symbol, interval: m.interval.name }, strategy: 'sample', parameters: x.params, rules: x.rules.map((r) => r.text), sizing: x.sizing, startedAt: new Date(x.startedAt).toISOString(),
+          name: x.name, market: { symbol: x.traded ?? m.symbol, interval: m.interval.name }, strategy: 'sample', parameters: x.params, rules: x.rules.map((r) => r.text), sizing: x.sizing, startedAt: new Date(x.startedAt).toISOString(),
           ticks: x.ticks, trades: x.trades, lastTick: x.lastTick, lastError: x.lastError, lastErrorAt: x.lastErrorAt, nextTickAt: new Date(nextBoundary(m.interval.ms)).toISOString(),
-          budget: x.budget ? budgetView(x.budget, x.sizing, m.symbol, x.positions.length, effectiveLeverage(x.leverage === 'broker' ? 'broker' : Number(x.leverage ?? 1))) : null,
+          budget: x.budget ? budgetView(x.budget, x.sizing, x.traded ?? m.symbol, x.positions.length, effectiveLeverage(x.leverage === 'broker' ? 'broker' : Number(x.leverage ?? 1))) : null,
           leverage: x.leverage ?? '1',
+          data: x.data ?? null,
         }
       }),
       system: {
@@ -583,6 +594,18 @@ export function createBot(options = {}) {
     const times = (Math.round((full / balance) * 10) / 10).toString()
     return [`${room == null ? 'Each position is worth' : 'Full, this session holds up to'} ${money2(full)} ${currency} in exposure: ${times}× the ${money2(balance)} ${currency} balance.`]
   }
+
+  // ---------- data sources (Trading/AccountFeed.cs, bot's ADR 0011) ----------
+  /** The symbol the current account trades for this start and where its signals come from, or null on its own broker's candles. */
+  function routedMarket(input) {
+    try {
+      const routed = options.dataSources?.().marketsOf(s.user, input.symbol)
+      return routed && { ...routed, data: { ...routed.data, market: { symbol: input.symbol, interval: input.interval.name } } }
+    } catch (refusal) {
+      throw new Exit(1, refusal.message)
+    }
+  }
+  const signalsFrom = (data) => `${data.market.symbol} ${parseInterval(data.market.interval).code} at ${data.broker}${data.from ? ` (through ${data.from})` : ''}`
 
   const readBudget = (text) => {
     if (text == null) return null
@@ -702,8 +725,9 @@ export function createBot(options = {}) {
   const describeAccount = (login, current) => {
     const user = users.get(login.toLowerCase())
     const open = s.open.get(login.toLowerCase())
+    const made = user ? null : options.dataSources?.().accountOf(login)
     return {
-      login: open?.login ?? login, broker: user?.broker ?? 'CTrader', mode: user?.mode ?? 'Demo', current, connected: true,
+      login: open?.login ?? login, broker: user?.broker ?? made?.broker ?? 'CTrader', mode: user?.mode ?? made?.mode ?? 'Demo', current, connected: true,
       accountId: s.account.accountId, balance: s.account.balance, currency: s.account.currency, strategies: s.sessions.size,
       signedInAt: new Date(open?.signedInAt ?? now()).toISOString(), error: null,
     }
@@ -862,10 +886,22 @@ export function createBot(options = {}) {
     'market list': (o) => {
       if (!s.markets.size) return o.text('No markets yet. Add one with: market add XAUUSD 1h')
       const t = now()
-      o.table(['Symbol', 'Interval', 'Candles', 'First', 'Newest', 'Age', 'Trading'], [...s.markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.interval.ms - b.interval.ms).map((m) => [
+      o.table(['Symbol', 'Interval', 'Candles', 'First', 'Newest', 'Age', 'Trading', 'Feed'], [...s.markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.interval.ms - b.interval.ms).map((m) => [
         m.symbol, m.interval.code, F.count(m.candles.length), F.time(m.candles[0]?.openTime), F.time(m.candles.at(-1)?.openTime),
-        m.candles.length ? F.duration((t - m.candles.at(-1).closeTime) / 1000) : '–', [...s.sessions.values()].some((x) => x.key === keyOf(m.symbol, m.interval.code)) ? 'yes' : '',
+        m.candles.length ? F.duration((t - m.candles.at(-1).closeTime) / 1000) : '–', [...s.sessions.values()].some((x) => x.key === keyOf(m.symbol, m.interval.code)) ? 'yes' : '', 'cTrader',
       ]))
+    },
+    // What the current account's broker trades (MarketSymbolsCommand, bot 2.13.0).
+    'market symbols': (o, argv) => {
+      const { opt } = readArgs(argv, { '--json': {}, '--search': { alias: '-s', value: true } })
+      requireLogin()
+      const plain = (text) => text.replace(/[^a-z0-9]/gi, '').toUpperCase()
+      const list = (options.dataSources?.().symbolsOf(s.user) ?? []).filter((x) => !opt.search || plain(x.symbol).includes(plain(opt.search)) || plain(x.instrument).includes(plain(opt.search)))
+      if (opt.json) {
+        o.text(JSON.stringify(list))
+        return { json: list }
+      }
+      o.table(['Symbol', 'Instrument', 'Kind'], list.map((x) => [x.symbol, x.instrument, x.kind.toLowerCase()]))
     },
     'market add': async (o, argv, _, signal) => {
       const { pos } = readArgs(argv)
@@ -1092,7 +1128,9 @@ export function createBot(options = {}) {
       requireLogin()
       if (users.get(s.user.toLowerCase())?.mode === 'Live' && !input.opt.live)
         throw new Exit(1, `'${s.user}' is a LIVE ${users.get(s.user.toLowerCase()).broker} account: this strategy trades real money. Start it? Pass --live to confirm without being asked.`)
+      const routed = routedMarket(input)
       const market = marketOrFail(input.symbol, input.interval)
+      const traded = routed?.traded ?? market.symbol
       o.text(`Starting sample on ${market.symbol} ${market.interval.code}…`)
       const key = keyOf(market.symbol, market.interval.code)
       // Sessions by name (TradingSupervisor): the same name replaces; none gives sample, sample 2, …
@@ -1111,14 +1149,15 @@ export function createBot(options = {}) {
       }
       if (replacing) s.sessions.delete(replacing)
       const budget = amount == null ? null : { amount, currency: s.account.currency, since: now() }
-      const session = { name, key, params: input.params, rules: input.rules, sizing, budget, leverage: String(leverage), startedAt: now(), ticks: 0, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [], nextTickAt: nextBoundary(market.interval.ms) }
+      const session = { name, key, account: s.user.toLowerCase(), traded: routed?.traded, data: routed?.data ?? null, params: input.params, rules: input.rules, sizing, budget, leverage: String(leverage), startedAt: now(), ticks: 0, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [], nextTickAt: nextBoundary(market.interval.ms) }
       const preview = tick(session, true)
       s.sessions.set(name, session)
       insightPanel(o, market, preview)
-      o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${market.symbol} ${market.interval.code} with sample on cTrader DEMO (${describeParams(input.params, input.rules)}).`)
+      o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${traded} ${market.interval.code} with sample on cTrader DEMO (${describeParams(input.params, input.rules)}).`)
+      if (routed) o.text(`  Signals: ${signalsFrom(routed.data)}.`)
       o.text(`  Position sizing: ${sizingWords(sizing)}${sizing.kelly ? `, from ${kellyBasisWords(sizing.kelly)}` : ''}.`)
       o.text(`  Leverage: ${leverageDescribe(leverage)}.`)
-      if (budget) o.text(`  ${budgetView(budget, sizing, market.symbol, 0, effectiveLeverage(leverage)).text}`)
+      if (budget) o.text(`  ${budgetView(budget, sizing, traded, 0, effectiveLeverage(leverage)).text}`)
       o.text(`  The newest candle was only previewed; the first trade can come at the next close, ${F.hhmm(session.nextTickAt)} UTC. Each tick prints a line here.`)
     },
     'trading check': (o, argv) => {
@@ -1127,25 +1166,28 @@ export function createBot(options = {}) {
       const amount = readBudget(input.opt.budget)
       const leverage = readLeverage(input.opt.leverage)
       requireLogin()
+      const routed = routedMarket(input)
       const market = marketOrFail(input.symbol, input.interval)
+      const traded = routed?.traded ?? market.symbol
       const sizing = resolveSizing(choice, market, input.params, input.rules)
       const { others, unassigned } = holders(input.opt.name?.trim())
       const at = effectiveLeverage(leverage)
-      const view = amount == null ? null : budgetView({ amount, currency: s.account.currency, since: now() }, sizing, market.symbol, 0, at)
+      const view = amount == null ? null : budgetView({ amount, currency: s.account.currency, since: now() }, sizing, traded, 0, at)
       const refusal = amount == null ? null : amount > unassigned ? overBalance(amount, unassigned, others) : view.room === 0 ? view.text.slice(view.text.indexOf('no position opens. ') + 19) : null
       const cur = s.account.currency
       const margin = round(marginOf(sizing, amount ?? s.account.balance, at), 2)
       const exposure = round(margin * at, 2)
-      const warnings = leverageWarnings(exposure, view ? view.room : null, s.account.balance, cur)
+      const warnings = [...(routed?.warning ? [routed.warning] : []), ...leverageWarnings(exposure, view ? view.room : null, s.account.balance, cur)]
       const leverageLine = leverage === 1 && at === 1 ? null : `Leverage ${leverageDescribe(leverage)}${leverage === at ? '' : `: 1:${at} here`}, so each position is ${money2(margin)} ${cur} margin = ${money2(exposure)} ${cur} exposure.`
       const text = [
+        routed ? `Trades ${traded} on the signals of ${signalsFrom(routed.data)}.` : null,
         view ? (refusal && amount > unassigned ? refusal : view.text) : `${sizingWords(sizing)} of the ${money2(s.account.balance)} ${cur} balance, no limit on positions at once.`,
         leverageLine,
         ...warnings.map((warning) => `⚠ ${warning}`),
       ].filter(Boolean).join(' ')
       const json = { strategy: 'sample', market: `${market.symbol} ${market.interval.code}`, sizing, currency: cur, balance: s.account.balance, unassigned: amount == null ? null : unassigned,
         others, smallestOrder: null, budget: view, wouldStart: refusal == null, refusal, unchecked: null, text,
-        leverage: String(leverage), effectiveLeverage: at, margin, exposure, warnings }
+        leverage: String(leverage), effectiveLeverage: at, margin, exposure, warnings, tradedSymbol: traded, data: routed?.data ?? null }
       if (input.opt.json) {
         o.text(JSON.stringify(json, null, 2))
         return { json }
@@ -1158,7 +1200,7 @@ export function createBot(options = {}) {
       const symbol = pos[0]?.toUpperCase()
       const interval = pos[1] ? parseInterval(pos[1]) : null
       const matching = [...s.sessions.values()].filter((x) => (!opt.name || x.name.toLowerCase() === opt.name.trim().toLowerCase())
-        && (!symbol || x.key.startsWith(`${symbol} `)) && (!interval || x.key.endsWith(` ${interval.code}`)))
+        && (!symbol || x.key.startsWith(`${symbol} `) || x.traded === symbol) && (!interval || x.key.endsWith(` ${interval.code}`)))
       if (!matching.length) {
         o.text('No matching strategy is trading.')
         return 1
@@ -1324,7 +1366,7 @@ export function createBot(options = {}) {
     s.records.unshift({ orderId: '812301', symbol: 'XAUUSD', quantity: 2, price: round(xau.candles.at(-90).close, 2), status: 'None', type: 'Market', side: 'Buy', createdAt: xau.candles.at(-90).closeTime })
     if (options.trading !== false) {
       const startParams = params()
-      const session = { name: 'sample', key: 'XAUUSD 1h', params: startParams, rules: rulesOf([], startParams), sizing: DEFAULT_SIZING, startedAt: now() - 5 * 3600e3 - 12 * 60e3, ticks: 5, trades: 1, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [position.orderId], nextTickAt: nextBoundary(3600e3) }
+      const session = { name: 'sample', account: 'demo', key: 'XAUUSD 1h', params: startParams, rules: rulesOf([], startParams), sizing: DEFAULT_SIZING, startedAt: now() - 5 * 3600e3 - 12 * 60e3, ticks: 5, trades: 1, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [position.orderId], nextTickAt: nextBoundary(3600e3) }
       tick(session, true)
       session.lastTick = { ...session.lastTick, outcome: 'Evaluated' }
       s.sessions.set('sample', session)

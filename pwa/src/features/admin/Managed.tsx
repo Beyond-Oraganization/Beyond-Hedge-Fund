@@ -4,6 +4,7 @@ import { Section } from '../../components/ui.tsx'
 import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, type Column } from '../../shared/ui/index.ts'
 import { useClients, useManaged, type ManagedAccount } from '../clients/clients.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
+import { SignalSources } from './SignalSources.tsx'
 
 /**
  * The managed accounts (ADR 0003): trading accounts the trading process keeps open for good and reopens after every
@@ -26,7 +27,7 @@ export default function Managed() {
     setBusy(key)
     setOutcome(null)
     try {
-      const result = await run(args, { invalidate: ['managed', 'clients', 'overview'] })
+      const result = await run(args, { invalidate: ['managed', 'clients', 'overview', 'data-sources'] })
       setOutcome({ tone: 'ok', text: result.output.trim().split('\n')[0] ?? 'Done.' })
       return true
     } catch (failure) {
@@ -86,6 +87,7 @@ export default function Managed() {
             )
           }
         </ClientRead>
+        <SignalSources owner={owner} busy={busy} act={act} />
         {owner ? (
           <Card title="Manage an account">
             <form className="k-form" onSubmit={manage} noValidate>
