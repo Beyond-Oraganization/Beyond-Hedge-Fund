@@ -24,6 +24,7 @@ export function DataTable<T>({
   caption,
   mode = 'cards',
   actions,
+  pinActions = false,
   maxHeight,
   surface,
 }: {
@@ -33,6 +34,8 @@ export function DataTable<T>({
   caption?: string
   mode?: 'cards' | 'scroll'
   actions?: (row: T) => ReactNode
+  /** Keeps the actions in sight at the right edge while a wide table scrolls under them: for a few short buttons. */
+  pinActions?: boolean
   maxHeight?: boolean
   /** `paper`: the redesign's look (src/styles/kit.css), a paper surface with 2 px rules. */
   surface?: 'paper'
@@ -54,7 +57,7 @@ export function DataTable<T>({
                 </th>
               ))}
               {actions ? (
-                <th scope="col">
+                <th scope="col" className={cx(pinActions && 'pinned')}>
                   <span className="vh">Actions</span>
                 </th>
               ) : null}
@@ -68,7 +71,7 @@ export function DataTable<T>({
                     {column.render(row)}
                   </td>
                 ))}
-                {actions ? <td className="nowrap">{actions(row)}</td> : null}
+                {actions ? <td className={cx('nowrap', pinActions && 'pinned')}>{actions(row)}</td> : null}
               </tr>
             ))}
           </tbody>

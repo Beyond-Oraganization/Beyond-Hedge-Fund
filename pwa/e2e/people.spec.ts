@@ -141,6 +141,27 @@ test('staff open a client, see what the client sees, and link and unlink their a
   await expect(page.getByText('Your portfolio')).toBeVisible()
 })
 
+test('the owner renames a client from the list, then deletes it after being asked', async ({ page }) => {
+  await signIn(page, 'olga')
+  await enterCode(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await page.goto('#/clients')
+
+  await shown(page.getByRole('button', { name: 'Edit Carol Example' })).click()
+  await expect(page.getByLabel('Client’s name')).toBeFocused()
+  await expect(page.getByLabel('Client’s name')).toBeInViewport()
+  await page.getByLabel('Client’s name').fill('Carol & Sons')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(shown(page.getByRole('link', { name: 'Carol & Sons' }))).toBeVisible()
+
+  await shown(page.getByRole('button', { name: 'Delete Carol & Sons' })).click()
+  const asked = shown(page.getByRole('group', { name: 'Delete Carol & Sons?' }))
+  await expect(asked.getByText(/demo and its strategies keep running\./)).toBeVisible()
+  await asked.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(page.getByText(/^Deleted client 1, Carol & Sons\./)).toBeVisible()
+  await expect(page.getByText('No client yet')).toBeVisible()
+})
+
 test('the owner adds a person, hands over the temporary password, and sees it in the audit log', async ({ page }) => {
   await signIn(page, 'olga')
   await enterCode(page)

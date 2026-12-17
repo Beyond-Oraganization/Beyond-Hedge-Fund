@@ -37,9 +37,9 @@ const server = setupServer(
 )
 
 let n = 0
-function show(path: string) {
+function show(path: string, role?: 'staff') {
   const id = `clients-${++n}`
-  useConnections.setState({ loaded: true, connections: [{ id, name: 'Fund', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0 }], activeId: id, keys: { [id]: 'k'.repeat(40) } })
+  useConnections.setState({ loaded: true, connections: [{ id, name: 'Fund', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0, ...(role ? { person: { login: 'sam', name: 'Sam Example', role, device: null } } : {}) }], activeId: id, keys: { [id]: 'k'.repeat(40) } })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
@@ -95,6 +95,67 @@ describe('Clients', () => {
 
     expect(screen.getByText('Give the client a name.')).toBeInTheDocument()
     expect(sent.some((args) => args[1] === 'add')).toBe(false)
+  })
+})
+
+describe('Editing and deleting a client from the list', () => {
+  // The list is drawn as a table and, for phones, as cards.
+  const press = async (user: ReturnType<typeof userEvent.setup>, name: string) => user.click((await screen.findAllByRole('button', { name }))[0]!)
+
+  it('renames a client: the form starts in the name, and the list shows the new one', async () => {
+    const user = userEvent.setup()
+    show('/clients')
+
+    await press(user, 'Edit Carol Example')
+    const form = within(screen.getByRole('region', { name: 'Edit Carol Example' }))
+    expect(form.getByLabelText('Client’s name')).toHaveFocus()
+    expect(form.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.clear(form.getByLabelText('Client’s name'))
+    await user.type(form.getByLabelText('Client’s name'), ' Carol & Sons ')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Client 1 is now Carol & Sons.')).toBeInTheDocument()
+    expect(sent).toContainEqual(['clients', 'rename', '1', 'Carol & Sons'])
+    expect((await screen.findAllByRole('link', { name: 'Carol & Sons' }))[0]).toHaveAttribute('href', '/clients/1')
+    expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the form and what was typed when the bot refuses the name', async () => {
+    const user = userEvent.setup()
+    show('/clients')
+    await press(user, 'Edit Carol Example')
+    clients.run(['clients', 'delete', '1', '--yes'])
+
+    await user.type(screen.getByLabelText('Client’s name'), ' Smith')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText("No client 1. 'clients list' shows them.")).toBeInTheDocument()
+    expect(screen.getByLabelText('Client’s name')).toHaveValue('Carol Example Smith')
+  })
+
+  it('deletes only after asking in place, saying what stays; Keep changes nothing', async () => {
+    const user = userEvent.setup()
+    show('/clients')
+    const asked = () => within(screen.getAllByRole('group', { name: 'Delete Carol Example?' })[0]!)
+
+    await press(user, 'Delete Carol Example')
+    expect(asked().getByText('Deletes the client and its limits for good. carol can still sign in, but will see no account. demo and its strategies keep running.')).toBeInTheDocument()
+    await user.click(asked().getByRole('button', { name: 'Keep' }))
+    expect(sent.some((args) => args[1] === 'delete')).toBe(false)
+
+    await press(user, 'Delete Carol Example')
+    await user.click(asked().getByRole('button', { name: 'Delete for good' }))
+
+    expect(await screen.findByText(/^Deleted client 1, Carol Example\./)).toBeInTheDocument()
+    expect(sent).toContainEqual(['clients', 'delete', '1', '--yes'])
+    expect(await screen.findByText('No client yet')).toBeInTheDocument()
+  })
+
+  it('lets staff edit, not delete', async () => {
+    show('/clients', 'staff')
+
+    expect(await screen.findAllByRole('button', { name: 'Edit Carol Example' })).not.toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Delete Carol Example' })).not.toBeInTheDocument()
   })
 })
 

@@ -32,7 +32,7 @@ const RULES = {
   'market list': 'staff', 'market add': 'staff', 'market sync': 'staff', 'candles show': 'staff', 'candles export': 'staff', 'candles oldest': 'staff',
   'indicators show': 'staff', strategies: 'staff', signal: 'staff', backtest: 'staff', backtests: 'staff', kelly: 'staff',
   'trading minimum': 'staff', 'orders place': 'staff',
-  'fund accounts': 'staff', 'fund overview': 'staff', 'cashflows list': 'staff', 'cashflows add': 'staff', 'clients list': 'staff', 'clients add': 'staff', 'clients link': 'staff', 'clients unlink': 'staff',
+  'fund accounts': 'staff', 'fund overview': 'staff', 'cashflows list': 'staff', 'cashflows add': 'staff', 'clients list': 'staff', 'clients add': 'staff', 'clients rename': 'staff', 'clients delete': 'owner', 'clients link': 'staff', 'clients unlink': 'staff',
   'market symbols': 'staff', 'data-source list': 'staff', 'data-source set': 'owner', 'data-source map': 'owner', 'data-source unmap': 'owner',
   register: 'owner', credentials: 'owner', 'market remove': 'owner', 'orders clear': 'owner', 'fund manage': 'owner', 'fund unmanage': 'owner',
   'strategies bundle': 'staff', 'published list': 'client', 'published add': 'staff', 'published update': 'staff', 'published delete': 'staff',

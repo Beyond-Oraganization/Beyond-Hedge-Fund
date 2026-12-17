@@ -94,6 +94,11 @@
 .k-table .tbl td{border-top:1px solid var(--grey-3)}
 .k-table .tbl .r{font-family:var(--f-t)}
 .k-table .tbl tbody tr:hover{background:var(--grey-1)}
+.k-table .tbl .pinned{position:sticky;right:0;border-left:1px solid var(--grey-3)}
+.k-table .tbl td.pinned{background:var(--paper)}
+.k-table .tbl tbody tr:hover .pinned{background:var(--grey-1)}
+.k-table .tbl .pinned .k-row:not([role=group]){flex-wrap:nowrap}
+.k-table .tbl .pinned .k-hint{max-width:280px;white-space:normal}
 .k-table .tbl .gain{color:var(--gain-5)}
 .k-table .tbl .loss{color:var(--loss-5)}
 

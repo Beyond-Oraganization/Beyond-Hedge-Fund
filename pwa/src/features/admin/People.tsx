@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useAction, useBot } from '../../api/bot.ts'
 import { Section } from '../../components/ui.tsx'
-import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, type Column } from '../../shared/ui/index.ts'
+import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, useOpenedForm, type Column } from '../../shared/ui/index.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
 import { signInWords, temporaryPassword, usePeople, type Person } from './admin.ts'
 
@@ -51,16 +51,7 @@ function EditPerson({ person, change, busy, onClose }: { person: Person; change:
   const id = useId()
   const [name, setName] = useState(person.name)
   const [email, setEmail] = useState(person.email ?? '')
-  const place = useRef<HTMLDivElement>(null)
-  const nameInput = useRef<HTMLInputElement>(null)
-
-  // The form opens below the table, mostly off the screen, so Edit looked like it did nothing: bring it into view and
-  // start in the name.
-  useEffect(() => {
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true
-    place.current?.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' })
-    nameInput.current?.focus({ preventScroll: true })
-  }, [])
+  const { place, first } = useOpenedForm()
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -75,7 +66,7 @@ function EditPerson({ person, change, busy, onClose }: { person: Person; change:
         <form className="k-form" onSubmit={save}>
           <div className="k-field">
             <label htmlFor={`${id}-name`}>Name</label>
-            <input ref={nameInput} id={`${id}-name`} className="k-input" value={name} maxLength={100} required onChange={(event) => setName(event.target.value)} />
+            <input ref={first} id={`${id}-name`} className="k-input" value={name} maxLength={100} required onChange={(event) => setName(event.target.value)} />
           </div>
           <div className="k-field">
             <label htmlFor={`${id}-email`}>E-mail (optional)</label>

@@ -1,5 +1,5 @@
 // The mock bot's clients (Fund/Clients.cs, Cli/Commands/ClientCommands.cs and FundCommands.cs in Beyond-Bot-Bybit):
-// `clients list|add|link|unlink` and `fund accounts|manage|unmanage|add-account`, with the real bot's rules and messages. One client to start with:
+// `clients list|add|rename|delete|link|unlink` and `fund accounts|manage|unmanage|add-account`, with the real bot's rules and messages. One client to start with:
 // "Carol Example", whom carol signs in for, holding the managed account "demo".
 
 const option = (args, name) => {
@@ -131,6 +131,21 @@ export function createClients(roleOf, now = () => Date.now()) {
           const client = { id: next++, name, createdAt: new Date(now()).toISOString().replace('.000Z', 'Z'), people: [], accounts: [] }
           clients.push(client)
           return answer(view(client), `Added client ${client.id}: ${name}.`, asJson)
+        }
+        case 'rename': {
+          const name = (args[3] ?? '').trim()
+          if (!name || name.length > 100) return failed("A client's name has 1 to 100 characters.")
+          const client = clients.find((c) => c.id === Number(args[2]))
+          if (!client) return failed(`No client ${args[2]}. 'clients list' shows them.`)
+          client.name = name
+          return answer(null, `Client ${client.id} is now ${name}.`, false)
+        }
+        case 'delete': {
+          if (!args.includes('--yes') && !args.includes('-y')) return failed(`Deleting client ${args[2]} is for good: add --yes.`)
+          const at = clients.findIndex((c) => c.id === Number(args[2]))
+          if (at < 0) return failed(`No client ${args[2]}. 'clients list' shows them.`)
+          const [client] = clients.splice(at, 1)
+          return answer(null, `Deleted client ${client.id}, ${client.name}. Its people and trading accounts stay, linked to no client; running strategies keep trading.`, false)
         }
         case 'link':
           return link(args, true)

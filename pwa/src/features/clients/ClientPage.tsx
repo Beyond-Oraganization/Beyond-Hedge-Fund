@@ -1,7 +1,6 @@
 import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { useAction } from '../../api/bot.ts'
 import { Section } from '../../components/ui.tsx'
 import { Badge, Banner, Button, ButtonLink, Card, EmptyState, PageHeader } from '../../shared/ui/index.ts'
 import { AccountValue } from '../portfolio/Home.tsx'
@@ -10,27 +9,7 @@ import { usePortfolio } from '../portfolio/portfolio.ts'
 import { LimitsCard } from '../menu/LimitsCard.tsx'
 import { StatementsCard } from '../statements/StatementsCard.tsx'
 import { readiness, useClients, useManaged, type Client } from './clients.ts'
-
-/** Runs one change to a client (link or unlink) and keeps the bot's refusal to show it in place. */
-function useChange() {
-  const run = useAction()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  async function change(key: string, args: string[]) {
-    setBusy(key)
-    setError(null)
-    try {
-      await run(args, { invalidate: ['clients', 'portfolio', 'managed'] })
-      return true
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
-      return false
-    } finally {
-      setBusy(null)
-    }
-  }
-  return { change, busy, error }
-}
+import { useChange } from './useChange.ts'
 
 /** A list of linked things, each with Unlink (a link is undone by linking again, so it asks nothing). */
 function Linked({ items, describe, onUnlink, busy, empty }: { items: string[]; describe?: (item: string) => ReactNode; onUnlink: (item: string) => void; busy: string | null; empty: string }) {

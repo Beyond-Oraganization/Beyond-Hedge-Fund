@@ -105,6 +105,10 @@ export const cmd = {
     ...credentialArgs(credentials),
   ],
 
+  clientRename: (id: number, name: string) => ['clients', 'rename', String(id), name],
+  /** For good, after the app's own confirmation; the client's people and accounts stay. */
+  clientDelete: (id: number) => ['clients', 'delete', String(id), '--yes'],
+
   /** Whose candles each account's strategies read (bot's ADR 0011); `from` null is the account's own broker's. */
   dataSourceList: () => ['data-source', 'list', '--json'],
   dataSourceSet: (login: string, from: string | null) => ['data-source', 'set', login, ...(from ? ['--from', from] : ['--own'])],
