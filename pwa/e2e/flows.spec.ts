@@ -11,6 +11,19 @@ test.afterEach(async ({ page }) => {
   expect(await cspViolations(page)).toEqual([])
 })
 
+test('a first visit goes straight to the sign-in, and downloads nothing that only other screens need', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname.split('/').pop()!)
+  })
+  await page.goto('')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/signin$/)
+  // The screen at the bare address, the bot's answers checked with zod, the form library and the QR code all come later.
+  expect(scripts.some((name) => name.startsWith('index-'))).toBe(true)
+  expect(scripts.filter((name) => /^(Session|Runtime|schemas|LockForm|CommandRunner|InstallHelp|QrCode)-/.test(name))).toEqual([])
+})
+
 test('connects, signs in to a trading account, then shows the session', async ({ page }) => {
   await connect(page)
   await page.getByRole('link', { name: 'Add a trading account' }).first().click()
@@ -416,6 +429,20 @@ test('the console runs a command, refuses a terminal-only one and asks before a 
   await input.press('Enter')
   await expect(page.getByText('login demo --password=***').first()).toBeVisible()
   await expect(page.getByText(KEY)).toHaveCount(0)
+})
+
+test('":" opens the command bar over any screen, and it runs a command there', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a keyboard shortcut')
+  await connected(page)
+  await page.goto('#/')
+  await expect(page.getByText('Equity', { exact: true })).toBeVisible()
+  await page.keyboard.press(':')
+  const bar = page.getByRole('dialog', { name: 'Run a command' })
+  await bar.getByRole('combobox', { name: 'Command' }).fill('market list')
+  await page.keyboard.press('Enter')
+  await expect(bar.getByRole('cell', { name: 'XAUUSD' }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(bar).toBeHidden()
 })
 
 test('the two-markets bot bug is explained, with the broker’s positions instead', async ({ page }) => {

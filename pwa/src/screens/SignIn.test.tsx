@@ -95,7 +95,7 @@ describe('SignIn', () => {
 
     expect(await screen.findByText('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')).toBeInTheDocument()
     // Three ways to add the fund: scan the code from a computer, open the link on the phone, or type the secret.
-    expect(screen.getByRole('img', { name: 'QR code for your code app: Beyond Hedge Fund, newbie' })).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: 'QR code for your code app: Beyond Hedge Fund, newbie' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open in your code app' })).toHaveAttribute('href', expect.stringMatching(/^otpauth:\/\/totp\//))
     await user.type(screen.getByLabelText('6-digit code'), '654321')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))

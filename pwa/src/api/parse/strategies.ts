@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../zod.ts'
 import type { CommandResult, SectionBlock } from '../types.ts'
 import { findGrid, findSection, findTable, gridMap, parsed, rowsOf, sections, topLines, unreadable, type Parsed } from './blocks.ts'
 import { parseElapsed, parseMoney, parseNumber, parsePercent, parseTime } from './format.ts'

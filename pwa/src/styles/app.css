@@ -209,6 +209,8 @@ body:has(dialog[open]){overflow:hidden}
 
 /* ---------- skip link, layout helpers ---------- */
 .skip{position:fixed;left:16px;top:-120px;z-index:200;padding:16px 20px;border:0;background:var(--c-fg);color:var(--c-bg);font:700 14px/1 var(--f-t);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+/* Hidden text must not fetch a font of its own: the mono one comes when the link (or a closed note) is shown. */
+.skip:not(:focus),details.foot:not([open]){font-family:var(--f-r)}
 .skip:focus{top:calc(16px + var(--safe-top));outline:4px solid var(--c-bg);outline-offset:-8px}
 .splash{flex:1;display:grid;place-items:center;background:var(--d-bg);color:var(--d-fg)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
