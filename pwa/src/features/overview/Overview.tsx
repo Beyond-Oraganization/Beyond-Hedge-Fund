@@ -34,7 +34,7 @@ export default function Overview() {
   const overview = useOverview()
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Overview" meta={overview.data?.parsed.ok && overview.data.parsed.value.at ? `As of ${new Date(overview.data.parsed.value.at).toISOString().slice(11, 16)} UTC. Today starts at midnight UTC; deposits and withdrawals are left out.` : undefined} />
         <ClientRead query={overview} what="overview">
           {(fund) => (

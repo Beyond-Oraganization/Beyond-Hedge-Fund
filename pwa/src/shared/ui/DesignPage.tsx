@@ -25,7 +25,7 @@ import { QrCode } from './QrCode.tsx'
 export default function DesignPage() {
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader
           title="Design kit"
           crumbs={[{ label: 'Settings', to: '/settings' }]}

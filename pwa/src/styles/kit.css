@@ -106,7 +106,7 @@
 .k-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:var(--k-sp-2)}
 .k-swatch{display:grid;gap:2px;font:500 var(--k-fs-xs)/1.3 var(--f-t)}
 .k-swatch>span:first-child{height:40px;border:1px solid var(--grey-4)}
-.k-demo{display:grid;gap:var(--k-sp-5)}
+.k-stack{display:grid;gap:var(--k-sp-5)}
 .k-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--k-sp-3)}
 
 /* the compact screen head (ScreenHead), on the page's background */

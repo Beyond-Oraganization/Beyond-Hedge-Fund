@@ -19,7 +19,7 @@ export default function ViewAsClient() {
   useTitle(client ? `${client.name} as client` : 'View as client')
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <h1 className="vh">{client ? `${client.name}’s Home` : 'A client’s Home'}</h1>
         <ClientRead query={clients} what="clients">
           {() =>

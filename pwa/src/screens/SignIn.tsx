@@ -116,7 +116,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
 
   return (
     <Section>
-      <div className="k-demo" style={{ maxWidth: 560 }}>
+      <div className="k-stack" style={{ maxWidth: 560 }}>
         <PageHeader title="Sign in" meta={step.kind === 'password' ? 'To Beyond Hedge Fund, with your login, your password and your code app.' : `As ${login.trim()}.`} />
         {error ? <Banner tone="error" title={error} /> : null}
 
@@ -175,7 +175,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
           <Card title={step.setup ? 'Add the fund to your code app' : 'Your 6-digit code'}>
             <ConfirmWithCode confirmLabel="Sign in" busy={busy} onConfirm={(code) => void send([`--code=${code}`, '--device', deviceName()])}>
               {step.setup ? (
-                <div className="k-demo" style={{ gap: 12 }}>
+                <div className="k-stack" style={{ gap: 12 }}>
                   <p>
                     A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in.
                     {scannable(step.setup.link) ? ' Scan this code with the code app on your phone:' : ''}

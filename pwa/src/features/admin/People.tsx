@@ -32,7 +32,7 @@ function useChange() {
 function TemporaryPassword({ login, value }: { login: string; value: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="k-demo">
+    <div className="k-stack">
       <p>
         Give <strong>{login}</strong> this temporary password, by a different way than their login (in person, or a message). It is shown only now.
       </p>
@@ -241,7 +241,7 @@ export default function People() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="People" meta="Everyone who signs in to the app, their role, and how far their sign-in got. Only the owner sees this page." />
         {outcome ? (
           <Banner tone={outcome.tone === 'ok' ? 'ok' : 'error'} title={outcome.text}>

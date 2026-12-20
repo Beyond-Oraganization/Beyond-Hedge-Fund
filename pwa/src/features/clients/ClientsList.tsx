@@ -181,7 +181,7 @@ export default function ClientsList() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Clients" meta="Each client’s managed accounts, who signs in for them, and what is still missing. Returns leave deposits out." />
         {portfolio.error && !portfolio.data ? <Banner tone="warn" title="Values could not be loaded">{portfolio.error.message}</Banner> : null}
         {error ? <Banner tone="error" title={error} /> : done ? <Banner tone="ok" title={done} /> : null}

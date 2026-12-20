@@ -142,7 +142,7 @@ function AddForm({ setup, onDone }: { setup: MenuSetup; onDone: (text: string) =
   }
 
   return (
-    <div className="k-demo k-add">
+    <div className="k-stack k-add">
       <div className="k-field">
         <label htmlFor={id}>Budget{currency ? `, in ${currency}` : ''}</label>
         <input
@@ -235,7 +235,7 @@ export default function ClientStrategies() {
 
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <PageHeader title="Strategies" meta="What trades for you, and the strategies the fund offers you. Each was approved by the fund." />
         {done ? <Banner tone="ok" title={done} /> : null}
         <Card title="Trading for you">

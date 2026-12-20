@@ -164,7 +164,7 @@ export default function MenuEditor() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Strategy menu" meta="The setups clients may start, each fixed but for the budget, under words clients read. Only the owner changes the menu." />
         {outcome ? <Banner tone={outcome.tone === 'ok' ? 'ok' : 'error'} title={outcome.text} /> : null}
         <ClientRead query={menu} what="menu">

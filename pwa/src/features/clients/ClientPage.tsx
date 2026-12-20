@@ -115,7 +115,7 @@ function WhatTheClientSees({ client }: { client: Client }) {
         {(all) => {
           const accounts = all.filter((a) => client.accounts.includes(a.login))
           return accounts.length ? (
-            <div className="k-demo">
+            <div className="k-stack">
               {accounts.map((account) => (
                 <AccountValue key={account.login} account={account} named={accounts.length > 1} />
               ))}
@@ -137,7 +137,7 @@ export default function ClientPage() {
   const portfolios = portfolio.data?.parsed.ok ? portfolio.data.parsed.value : []
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <ClientRead query={clients} what="clients">
           {(all) => {
             const client = all.find((c) => String(c.id) === id)
