@@ -1,4 +1,5 @@
 import type { OutputBlock } from '../api/types.ts'
+import { ScrollFrame } from './ScrollFrame.tsx'
 
 /**
  * Shows any answer exactly as the bot structured it: text as mono lines, tables as tables, grids as label and
@@ -32,7 +33,7 @@ function Block({ block }: { block: OutputBlock }) {
       )
     case 'table':
       return (
-        <div className="tbl-wrap tbl-scroll">
+        <ScrollFrame label={block.title ?? undefined} className="tbl-scroll">
           <table className="tbl">
             {block.title ? <caption>{block.title}</caption> : null}
             <thead>
@@ -54,7 +55,7 @@ function Block({ block }: { block: OutputBlock }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollFrame>
       )
     case 'section':
       return (

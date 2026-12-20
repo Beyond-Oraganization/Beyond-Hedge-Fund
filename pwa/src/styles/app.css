@@ -13,7 +13,9 @@
 .hdr-tools{display:flex;align-items:center;gap:8px}
 .hdr-tools .label-text{display:none}
 @container (min-width:1380px){.hdr-tools .label-text{display:inline}}
-@container (max-width:420px){.brand span{font-size:16px}.brand-long span{max-width:8.5em;white-space:normal;font-size:14px;line-height:1.05}.brand svg{flex-basis:34px;width:34px;height:34px}.hdr-tools{gap:6px}.hdr-tools .icon-btn{min-width:44px;height:44px;padding:0 9px}}
+@container (max-width:420px){.brand span{white-space:normal;font-size:16px;line-height:1.05}.brand-long span{max-width:8.5em;font-size:14px}.brand svg{flex-basis:34px;width:34px;height:34px}.hdr-tools{gap:6px}.hdr-tools .icon-btn{min-width:44px;height:44px;padding:0 9px}}
+/* The smallest phones, or a phone set to larger text: room for all four buttons, Install included. */
+@container (max-width:350px){.hdr-in{column-gap:8px}.brand{gap:6px}.brand span,.brand-long span{font-size:13px}}
 .conn{display:inline-flex;align-items:center;gap:8px;max-width:220px;height:48px;padding:0 12px;border:3px solid var(--fg);font:700 12px/1 var(--f-t);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;background:transparent}
 .conn:hover{background:color-mix(in srgb,var(--fg) 12%,transparent);opacity:1}
 .conn .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -186,11 +188,19 @@ body:has(dialog[open]){overflow:hidden}
 
 /* ---------- key figures band ---------- */
 .figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:20px 32px}
-.figure{display:grid;gap:6px;min-width:0}
+.figure{display:grid;align-content:start;gap:6px;min-width:0}
 .figure>.label{color:var(--mute)}
 .figure .value{font:400 clamp(22px,2.6cqw,32px)/1.05 var(--f-d);letter-spacing:-.01em;overflow-wrap:anywhere}
-@container (min-width:700px){.figure .value{white-space:nowrap}}
 .figure .value.big{font-size:clamp(38px,7cqw,76px)}
+/* With room, an amount stays on one line and takes the width it needs: the next figure moves over, or to the next row. Only the
+   very large one may break, between the number and its currency. */
+@container (min-width:700px){
+  .figures{display:flex;flex-wrap:wrap}
+  .figure{flex:1 1 210px;min-width:min-content}
+  .figure:has(.big){min-width:0}
+  .figure .value{white-space:nowrap}
+  .figure .value.big{white-space:normal;overflow-wrap:normal}
+}
 .figure .sub{font:500 14px/1.4 var(--f-t)}
 
 /* ---------- feed (ticks, activity) ---------- */

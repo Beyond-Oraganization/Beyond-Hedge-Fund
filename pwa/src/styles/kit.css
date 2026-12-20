@@ -47,7 +47,7 @@
 .k-badge.k-error{border-color:var(--loss-3);background:var(--loss-1);color:var(--loss-5)}
 .k-banner{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--k-sp-2) var(--k-sp-3);padding:var(--k-sp-3) var(--k-sp-4);border:var(--k-rule) solid var(--grey-5);border-left-width:8px;background:var(--grey-1);color:var(--c-fg)}
 .k-banner-symbol{flex:0 0 auto;width:1.2em;font:700 var(--k-fs-l)/1.2 var(--f-t);text-align:center}
-.k-banner-text{flex:1 1 16em;min-width:0;display:grid;gap:2px}
+.k-banner-text{flex:1 1 8em;min-width:0;display:grid;gap:2px}
 .k-banner-title{margin:0;font:700 var(--k-fs-m)/1.4 var(--f-r)}
 .k-banner-body{font:400 var(--k-fs-s)/1.5 var(--f-r)}
 .k-banner.k-ok{border-color:var(--gain-4);background:var(--gain-1)}
@@ -106,7 +106,8 @@
 .k-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:var(--k-sp-2)}
 .k-swatch{display:grid;gap:2px;font:500 var(--k-fs-xs)/1.3 var(--f-t)}
 .k-swatch>span:first-child{height:40px;border:1px solid var(--grey-4)}
-.k-stack{display:grid;gap:var(--k-sp-5)}
+/* One column that never grows wider than the page: wide content (a table) scrolls in its own frame instead of pushing the page out. */
+.k-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--k-sp-5)}
 .k-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--k-sp-3)}
 
 /* the compact screen head (ScreenHead), on the page's background */

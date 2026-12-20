@@ -40,7 +40,7 @@ function SystemStrip({ snapshot }: { snapshot: SessionSnapshot }) {
                 const age = parseTimeSpan(m.age)
                 const stale = age != null && age * 1000 > 2 * (parseInterval(m.market.interval)?.ms ?? Infinity)
                 return (
-                  <span key={marketLabel(m.market)} className="nowrap" style={{ marginRight: 16 }}>
+                  <span key={marketLabel(m.market)} style={{ marginRight: 16 }}>
                     {m.market.symbol} {intervalCode(m.market.interval)} {age != null ? `(${fmtDuration(age)} old)` : '(empty)'}
                     {stale ? ' ' : ''}
                     {stale ? <Pill tone="accent">Stale</Pill> : null}
