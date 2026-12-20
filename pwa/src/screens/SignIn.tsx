@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Section, Skeleton } from '../components/ui.tsx'
+import { signInPerson } from '../api/bot.ts'
 import { explain, runCommand } from '../api/client.ts'
 import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
 import type { QrCode } from '../shared/ui/QrCode.tsx'
@@ -61,7 +62,6 @@ export default function SignIn() {
 function SignInForm({ givenLogin }: { givenLogin: string }) {
   const id = useId()
   const navigate = useNavigate()
-  const addPerson = useConnections((state) => state.addPerson)
   const [server, setServer] = useState(defaultServer)
   const [login, setLogin] = useState(givenLogin)
   const [password, setPassword] = useState('')
@@ -92,7 +92,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
           return setStep({ kind: 'code', setup: null })
         case 'signedIn': {
           const person = answer.person!
-          await addPerson({ url: server.trim(), token: answer.token!, person: { login: person.login, name: person.name, role: person.role, device: person.device, trusted: person.trusted === true }, remember })
+          await signInPerson({ url: server.trim(), token: answer.token!, person: { login: person.login, name: person.name, role: person.role, device: person.device, trusted: person.trusted === true }, remember })
           navigate(person.role === 'client' ? '/home' : '/overview', { replace: true })
         }
       }

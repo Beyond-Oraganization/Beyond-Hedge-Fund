@@ -1,7 +1,7 @@
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
-import { useActive, useConnections } from '../state/connections.ts'
+import { useActive, useConnections, type Connection, type NewSignIn } from '../state/connections.ts'
 import { db } from '../state/db.ts'
 import { useLogs } from '../state/logs.ts'
 import { answered, CommandFailure, type Answered, type Outcome } from './client.ts'
@@ -77,6 +77,18 @@ export function queueFor(id: string): CommandQueue {
     queues.set(id, queue)
   }
   return queue
+}
+
+/**
+ * Signs a person in on this device, then has everything asked again as them. The same person keeps their connection (`addPerson`),
+ * and with it what an ended sign-in left in memory: the refusal behind "Your sign-in has ended", failed reads, and the "no
+ * strategies" it was answered (engine/usePack.ts keeps that one for good). Every read of a connection has its id second in its key.
+ */
+export async function signInPerson(signIn: NewSignIn): Promise<Connection> {
+  const connection = await useConnections.getState().addPerson(signIn)
+  useHealth.getState().report(connection.id, { kind: 'ok', command: 'signin', account: null })
+  void queryClient.resetQueries({ predicate: (query) => query.queryKey[1] === connection.id })
+  return connection
 }
 
 export function useBot() {

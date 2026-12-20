@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BOT, cspViolations, KEY, resetBot, watchCsp } from './helpers.ts'
+import { BOT, cspViolations, KEY, resetBot, signInAs, watchCsp } from './helpers.ts'
 
 /**
  * Sealed strategies: the engine ships without them, and the bot hands its strategy pack (here the made-up sample pack,
@@ -18,12 +18,7 @@ test.afterEach(async ({ page }) => {
 async function signIn(page: Page, login: string) {
   await page.goto('#/')
   await expect(page).toHaveURL(/#\/signin/)
-  await page.getByLabel('Server').fill(BOT)
-  await page.getByLabel('Login').fill(login)
-  await page.getByLabel('Password', { exact: true }).fill('demo-password')
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await page.getByLabel('6-digit code', { exact: true }).fill('123456')
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await signInAs(page, login)
 }
 
 /** The strategy packs this device keeps (IndexedDB "beyond-bot", engine/pack.ts), by key. */
@@ -68,6 +63,27 @@ test('staff get the strategy pack at sign-in, backtest with it on the device, an
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page).toHaveURL(/#\/signin/)
   await expect.poll(() => keptPacks(page)).toEqual([])
+})
+
+test('staff open the app after their sign-in ended and sign in again: their saved backtests are there, and the strategies run', async ({ page }) => {
+  await signIn(page, 'sam')
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await expect.poll(() => keptPacks(page)).toHaveLength(1)
+  await backtest(page)
+  const saved = page.getByRole('table', { name: 'Saved backtests' }).or(page.getByRole('list', { name: 'Saved backtests' }))
+  await expect(saved).toBeVisible()
+
+  // The bot knows none of its sign-ins any more. Opened again, the app asks it for the strategies and is refused.
+  await resetBot()
+  await page.reload()
+  await page.getByRole('button', { name: 'Sign in again' }).click()
+  await signInAs(page, 'sam')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await expect(page.getByText('Your sign-in has ended.')).toHaveCount(0)
+  await page.goto('#/backtest')
+  await expect(saved).toBeVisible()
+  await backtest(page)
 })
 
 test('a client the fund does not trust reads setups by name and how they were tested, cannot backtest, and gets no pack', async ({ page }) => {
