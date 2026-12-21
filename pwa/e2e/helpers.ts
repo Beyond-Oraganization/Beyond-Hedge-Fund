@@ -52,3 +52,38 @@ export async function connected(page: Page) {
 
 /** The first visible match: tables are drawn twice (a table, and cards on a phone), one of them hidden. */
 export const shown = (locator: Locator) => locator.filter({ visible: true }).first()
+
+/** Signs a person of the fund in: their password, then a code (the mock takes any but 000000, each of them once). */
+export async function signInAs(page: Page, login: string, code = '123456') {
+  await page.getByLabel('Server').fill(BOT)
+  await page.getByLabel('Login').fill(login)
+  await page.getByLabel('Password', { exact: true }).fill('demo-password')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('6-digit code', { exact: true }).fill(code)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+}
+
+/**
+ * What does not fit on the screen as it is drawn now: whatever reaches past the right edge of the page (which cuts it off, so
+ * nobody can scroll to it), and key figures running into the next one. Content in a frame that scrolls or clips by itself fits.
+ */
+export const layoutFaults = (page: Page) =>
+  page.evaluate(() => {
+    const name = (el: Element) => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => `.${c}`).join('')} “${(el.textContent ?? '').trim().slice(0, 30)}”`
+    const framed = (el: Element, root: Element) => {
+      for (let parent = el.parentElement; parent && parent !== root; parent = parent.parentElement) if (getComputedStyle(parent).overflowX !== 'visible') return true
+      return false
+    }
+    const faults: { name: string; by: number }[] = []
+    for (const root of document.querySelectorAll('.hdr, #main')) {
+      const edge = root.getBoundingClientRect().right
+      for (const el of root.querySelectorAll('*')) {
+        const { right, width, height } = el.getBoundingClientRect()
+        // Text for screen readers only is a pixel wide; a screen being left is in the page without a size.
+        if (width >= 2 && height >= 2 && right > edge + 1 && !framed(el, root)) faults.push({ name: name(el), by: Math.round(right - edge) })
+      }
+    }
+    const sticksOut = faults.sort((a, b) => b.by - a.by).slice(0, 3).map((fault) => `${fault.name} sticks out ${fault.by} px`)
+    const overlaps = [...document.querySelectorAll('#main .figure .value')].filter((value) => value.scrollWidth > value.parentElement!.clientWidth + 1).map((value) => `${name(value)} runs into the next figure`)
+    return [...sticksOut, ...overlaps]
+  })

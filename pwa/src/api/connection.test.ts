@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnections } from '../state/connections.ts'
-import { queueFor, useHealth } from './bot.ts'
+import { queryClient, queueFor, signInPerson, useHealth } from './bot.ts'
 
 const BOT = 'https://bot.test:8443'
 let n = 0
@@ -52,5 +52,37 @@ describe('this device’s connection to a bot', () => {
     await queueFor(id).run(['accounts', '--json'])
 
     expect(useHealth.getState().byId[id]).toMatchObject({ signedOut: false, account: 'roman' })
+  })
+})
+
+describe('a person signing in again on a device whose sign-in ended', () => {
+  const carol = { url: BOT, person: { login: 'carol', name: 'Carol Example', role: 'client' as const }, remember: false }
+
+  it('is not told any more that their sign-in has ended', async () => {
+    const before = await signInPerson({ ...carol, token: 'bbp_1' })
+    answers = [{ status: 401, body: {} }]
+    await queueFor(before.id).run(['portfolio', '--json'])
+    expect(useHealth.getState().byId[before.id]?.unauthorized).toBe(true)
+
+    const again = await signInPerson({ ...carol, token: 'bbp_2' })
+
+    expect(again.id).toBe(before.id)
+    expect(useHealth.getState().byId[again.id]?.unauthorized).toBe(false)
+    await queueFor(again.id).run(['portfolio', '--json'])
+    expect(sent.at(-1)!.Authorization).toBe('Bearer bbp_2')
+  })
+
+  it('gets everything asked again, the strategies the ended sign-in was refused too, and nobody else’s', async () => {
+    const before = await signInPerson({ ...carol, token: 'bbp_1' })
+    // What a refused sign-in leaves: no strategies, kept for good (engine/usePack.ts), and an old answer.
+    queryClient.setQueryData(['strategy-pack', before.id], null)
+    queryClient.setQueryData(['bot', before.id, 'me'], null)
+    queryClient.setQueryData(['bot', 'someone-else', 'me'], { login: 'sam' })
+
+    await signInPerson({ ...carol, token: 'bbp_2' })
+
+    expect(queryClient.getQueryData(['strategy-pack', before.id])).toBeUndefined()
+    expect(queryClient.getQueryData(['bot', before.id, 'me'])).toBeUndefined()
+    expect(queryClient.getQueryData(['bot', 'someone-else', 'me'])).toEqual({ login: 'sam' })
   })
 })

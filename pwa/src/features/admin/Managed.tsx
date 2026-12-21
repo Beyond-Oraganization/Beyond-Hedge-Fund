@@ -58,7 +58,7 @@ export default function Managed() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Managed accounts" meta="The trading process keeps these open for good and reopens them after every restart, so staff and clients reach them without the account’s password." />
         {outcome ? <Banner tone={outcome.tone === 'ok' ? 'ok' : 'error'} title={outcome.text} /> : null}
         <ClientRead query={managed} what="managed accounts">

@@ -77,7 +77,7 @@ export default function Me() {
 
   return (
     <Section>
-      <div className="k-demo" style={{ maxWidth: 720 }}>
+      <div className="k-stack" style={{ maxWidth: 720 }}>
         <PageHeader title={person.role === 'client' ? 'Your account' : 'Your sign-in'} meta={ROLE[person.role]} />
         {error ? <Banner tone="error" title={error} /> : null}
         {person.role === 'client' ? <StatementsCard base="/me/statements" /> : null}

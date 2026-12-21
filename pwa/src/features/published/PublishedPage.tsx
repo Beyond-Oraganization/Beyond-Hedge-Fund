@@ -103,7 +103,7 @@ export default function PublishedPage() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Published backtests" meta="What every client reads of how a setup was tested: the figures only, never how the strategy trades. Publish one from Backtest." />
         {outcome ? <Banner tone={outcome.tone === 'ok' ? 'ok' : 'error'} title={outcome.text} /> : null}
         <ClientRead query={published} what="published backtests">

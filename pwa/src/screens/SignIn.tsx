@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Section, Skeleton } from '../components/ui.tsx'
+import { signInPerson } from '../api/bot.ts'
 import { explain, runCommand } from '../api/client.ts'
 import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
 import type { QrCode } from '../shared/ui/QrCode.tsx'
@@ -61,7 +62,6 @@ export default function SignIn() {
 function SignInForm({ givenLogin }: { givenLogin: string }) {
   const id = useId()
   const navigate = useNavigate()
-  const addPerson = useConnections((state) => state.addPerson)
   const [server, setServer] = useState(defaultServer)
   const [login, setLogin] = useState(givenLogin)
   const [password, setPassword] = useState('')
@@ -92,7 +92,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
           return setStep({ kind: 'code', setup: null })
         case 'signedIn': {
           const person = answer.person!
-          await addPerson({ url: server.trim(), token: answer.token!, person: { login: person.login, name: person.name, role: person.role, device: person.device, trusted: person.trusted === true }, remember })
+          await signInPerson({ url: server.trim(), token: answer.token!, person: { login: person.login, name: person.name, role: person.role, device: person.device, trusted: person.trusted === true }, remember })
           navigate(person.role === 'client' ? '/home' : '/overview', { replace: true })
         }
       }
@@ -116,7 +116,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
 
   return (
     <Section>
-      <div className="k-demo" style={{ maxWidth: 560 }}>
+      <div className="k-stack" style={{ maxWidth: 560 }}>
         <PageHeader title="Sign in" meta={step.kind === 'password' ? 'To Beyond Hedge Fund, with your login, your password and your code app.' : `As ${login.trim()}.`} />
         {error ? <Banner tone="error" title={error} /> : null}
 
@@ -175,7 +175,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
           <Card title={step.setup ? 'Add the fund to your code app' : 'Your 6-digit code'}>
             <ConfirmWithCode confirmLabel="Sign in" busy={busy} onConfirm={(code) => void send([`--code=${code}`, '--device', deviceName()])}>
               {step.setup ? (
-                <div className="k-demo" style={{ gap: 12 }}>
+                <div className="k-stack" style={{ gap: 12 }}>
                   <p>
                     A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in.
                     {scannable(step.setup.link) ? ' Scan this code with the code app on your phone:' : ''}

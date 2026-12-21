@@ -68,7 +68,7 @@ export default function MyAccount() {
     <>
       {chosen === null ? (
         <Section>
-          <div className="k-demo k-narrow">
+          <div className="k-stack k-narrow">
             <h1 className="vh">Trading account</h1>
             {query.error ? (
               <FailurePanel failure={query.error} onRetry={() => void query.refetch()} />
@@ -94,7 +94,7 @@ export default function MyAccount() {
       ) : null}
       {chosen !== null ? <TradingAccount key={chosen} login={chosen} /> : null}
       <Section>
-        <div className="k-demo k-narrow">
+        <div className="k-stack k-narrow">
           <AddAccountForm />
         </div>
       </Section>

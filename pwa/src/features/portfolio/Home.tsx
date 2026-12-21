@@ -172,7 +172,7 @@ export default function Home() {
   useTitle('Home')
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <h1 className="vh">Home</h1>
         <HomeView />
       </div>

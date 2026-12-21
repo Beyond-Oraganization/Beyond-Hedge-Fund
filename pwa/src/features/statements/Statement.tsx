@@ -247,7 +247,7 @@ export default function Statement() {
 
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <div className="k-statement-tools k-noprint">
           <ButtonLink to={back.to} variant="quiet" icon="back">
             {back.label}

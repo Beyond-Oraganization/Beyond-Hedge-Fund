@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ScrollFrame } from './ScrollFrame.tsx'
 import { cx } from './ui.tsx'
 
 export type Column<T> = {
@@ -46,7 +47,7 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className={cx('tbl-wrap', mode === 'cards' && 'as-cards', maxHeight && 'tbl-scroll', surface === 'paper' && 'k-table')}>
+      <ScrollFrame label={caption} className={cx(mode === 'cards' && 'as-cards', maxHeight && 'tbl-scroll', surface === 'paper' && 'k-table')}>
         <table className="tbl">
           {caption ? <caption>{caption}</caption> : null}
           <thead>
@@ -76,7 +77,7 @@ export function DataTable<T>({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollFrame>
       {mode === 'cards' ? (
         <ul className="cards" aria-label={caption}>
           {rows.map((row, index) => (

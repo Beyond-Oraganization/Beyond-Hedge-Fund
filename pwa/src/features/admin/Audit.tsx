@@ -47,7 +47,7 @@ export default function Audit() {
 
   return (
     <Section>
-      <div className="k-demo">
+      <div className="k-stack">
         <PageHeader title="Audit log" meta="Every command that changed something, refused ones and sign-ins too, newest first. Reads are not logged; passwords show as ***." />
         <Card>
           <form

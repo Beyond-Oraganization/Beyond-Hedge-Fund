@@ -35,6 +35,9 @@ export type Connection = {
   person?: SignedInPerson
 }
 
+/** What a person's sign-in gives this device: the server, their token, who they are, and whether to remember them here. */
+export type NewSignIn = { url: string; token: string; person: SignedInPerson; remember: boolean }
+
 type Saved = { connections: Connection[]; activeId: string | null; tokens?: Record<string, string> }
 
 type ConnectionState = Saved & {
@@ -52,9 +55,10 @@ type ConnectionState = Saved & {
   add: (input: { name: string; url: string; key: string; storage: KeyStorage; passphrase?: string }) => Promise<Connection>
   /**
    * A person's sign-in to the fund's server: their token kept like a key, with the device key (remember me) or for this
-   * visit only. A sign-in of the same person to the same server replaces the one before.
+   * visit only. The same person signing in to the same server again keeps their connection, and so everything this device
+   * saved under it: only `remove` (signing out) forgets that. Screens sign in with `signInPerson` (api/bot.ts).
    */
-  addPerson: (input: { url: string; token: string; person: SignedInPerson; remember: boolean }) => Promise<Connection>
+  addPerson: (input: NewSignIn) => Promise<Connection>
   update: (id: string, patch: Partial<Omit<Connection, 'id'>>) => Promise<void>
   replaceKey: (id: string, key: string, storage: KeyStorage, passphrase?: string) => Promise<void>
   remove: (id: string) => Promise<void>
@@ -119,12 +123,23 @@ export const useConnections = create<ConnectionState>((set, get) => {
     async addPerson({ url, token, person, remember }) {
       const address = normalizeUrl(url)
       const before = get().connections.find((c) => c.person?.login === person.login && c.url === address)
-      if (before) await get().remove(before.id)
-      const id = newId()
-      const storage: KeyStorage = remember ? 'device' : 'session'
+      const id = before?.id ?? newId()
+      // The token of the sign-in before goes either way: replaced by this one's, or by none when it is for this visit only.
       const sealed = remember ? await seal(id, token, null) : null
-      const connection: Connection = { id, name: person.name, url: address, storage, sealed, addedAt: Date.now(), person }
-      set({ connections: [...get().connections, connection], activeId: id, keys: { ...get().keys, [id]: token } })
+      const connection: Connection = {
+        ...before,
+        id,
+        name: person.name,
+        url: address,
+        storage: remember ? 'device' : 'session',
+        sealed,
+        relock: false,
+        addedAt: Date.now(),
+        // `reach` stays until `me` says otherwise: a change since the last sign-in is how the app knows to forget old answers.
+        person: { ...before?.person, ...person },
+      }
+      // Last in the list is the newest sign-in, whose server the sign-in screen offers.
+      set({ connections: [...get().connections.filter((c) => c.id !== id), connection], activeId: id, keys: { ...get().keys, [id]: token } })
       await save()
       return connection
     },

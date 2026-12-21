@@ -13,7 +13,7 @@ export default function Activity() {
 
   return (
     <Section>
-      <div className="k-demo k-narrow">
+      <div className="k-stack k-narrow">
         <PageHeader title="Activity" meta="Trades closed, deposits and withdrawals, strategies started and stopped. Newest first; times in UTC." />
         <ClientRead query={activity} what="activity">
           {(items) =>
