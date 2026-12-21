@@ -81,3 +81,15 @@ test('connected with the API key: the header fits with every button it can have'
   await open(page, '/connections')
   await fitsAtEveryWidth(page, '/connections')
 })
+
+test('a command without a space in it stays inside the screen where the app lists what it asked', async ({ page }) => {
+  await connect(page)
+  await expect(page.getByRole('link', { name: 'Add a trading account' }).first()).toBeVisible()
+  await page.goto('#/console')
+  await page.getByRole('combobox', { name: 'Command' }).fill('keys options --app=https://beyond-oraganization.github.io/a-long-address-without-a-single-space')
+  await page.getByRole('combobox', { name: 'Command' }).press('Enter')
+  await expect(page.getByText(/keys are for people/).first()).toBeVisible()
+  await open(page, '/system')
+  await expect(shown(page.getByText(/a-long-address-without-a-single-space/))).toBeVisible()
+  await fitsAtEveryWidth(page, '/system')
+})
