@@ -1,11 +1,15 @@
-import { lazy, Suspense, useId, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect, useEffectEvent, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Section, Skeleton } from '../components/ui.tsx'
-import { signInPerson } from '../api/bot.ts'
+import { queryClient, signInPerson } from '../api/bot.ts'
 import { explain, runCommand } from '../api/client.ts'
+import { canOfferInField, offerInField, stopAsking } from '../auth/passkey.ts'
+import { homeOf, mayOffer, personOf, signInWithPasskey, toSignIn, type SignInJson } from '../auth/signin.ts'
+import { deviceName } from '../auth/words.ts'
 import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
 import type { QrCode } from '../shared/ui/QrCode.tsx'
-import { useConnections, type PersonRole } from '../state/connections.ts'
+import { useConnections, type Connection } from '../state/connections.ts'
 
 /** In place of the QR code when its chunk did not arrive: the link and the secret under it still add the fund. */
 const NoQrCode: typeof QrCode = () => <p className="k-hint">The code could not be loaded. Use one of the ways below.</p>
@@ -18,16 +22,10 @@ const SetupQrCode = lazy(() =>
   ),
 )
 
-/** The step a sign-in is at: the bot's answer to the last try (Fund/PersonSignIn in Beyond-Bot-Bybit). */
-type Step = { kind: 'password' } | { kind: 'newPassword' } | { kind: 'code'; setup: { secret: string; link: string } | null }
+const OfferFaster = lazy(() => import('../auth/OfferFaster.tsx'))
 
-type SignInJson = {
-  status: 'newPasswordRequired' | 'codeSetup' | 'codeRequired' | 'signedIn'
-  secret?: string
-  link?: string
-  token?: string
-  person?: { login: string; name: string; role: PersonRole; device: string | null; trusted?: boolean }
-}
+/** The step a sign-in is at: the bot's answer to the last try (Fund/PersonSignIn in Beyond-Bot-Bybit); then the offer of a faster way. */
+type Step = { kind: 'password' } | { kind: 'newPassword' } | { kind: 'code'; setup: { secret: string; link: string } | null } | { kind: 'offer'; connection: Connection }
 
 /** Whether the bot's setup link is one a code app reads from a QR code (Fund/Totp.cs SetupLink in Beyond-Bot-Bybit). */
 const scannable = (link: string) => link.startsWith('otpauth://')
@@ -39,12 +37,39 @@ function defaultServer(): string {
   return useConnections.getState().connections.findLast((connection) => connection.person)?.url ?? ''
 }
 
-/** What this device is, for the person's list of signed-in devices: "Chrome on macOS". */
-function deviceName(): string {
-  const agent = navigator.userAgent
-  const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'A browser'
-  const system = /iPhone|iPad/.test(agent) ? 'iOS' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'macOS' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : 'a device'
-  return `${browser} on ${system}`
+/**
+ * Has the login field offer the passkeys this device has for the fund, where the browser can: one that came along from the
+ * person's other devices, or one from before they signed out here. Choosing it signs them in; typing a login works as ever.
+ */
+function usePasskeyInField(url: string, waiting: boolean, onSignedIn: (connection: Connection) => void, onProblem: (problem: string) => void, remember: boolean) {
+  const [able, setAble] = useState(false)
+  useEffect(() => void canOfferInField().then(setAble), [])
+  const { data: challenge, refetch } = useQuery({ ...toSignIn(url), enabled: able && waiting && url !== '' })
+
+  const chosen = useEffectEvent(async (answer: string) => {
+    const result = await signInWithPasskey(url, challenge!, answer, remember)
+    if ('connection' in result) {
+      queryClient.removeQueries({ queryKey: toSignIn(url).queryKey })
+      return onSignedIn(result.connection)
+    }
+    onProblem(result.problem)
+    void refetch()
+  })
+  useEffect(() => {
+    if (!challenge || !waiting) return
+    let over = false
+    const since = Date.now()
+    void offerInField(challenge.passkey).then((asked) => {
+      if (over) return
+      if (asked.kind === 'answer') void chosen(asked.answer)
+      // Cancelled after a while: wait again, with a new question. At once: this browser will not have it.
+      else if (Date.now() - since > 1000) void refetch()
+    })
+    return () => {
+      over = true
+      stopAsking()
+    }
+  }, [challenge, waiting, refetch])
 }
 
 /**
@@ -71,6 +96,9 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
   const [step, setStep] = useState<Step>({ kind: 'password' })
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [firstServer] = useState(defaultServer)
+  const start = (connection: Connection) => navigate(homeOf(connection.person!.role), { replace: true })
+  usePasskeyInField(firstServer, step.kind === 'password' && !busy && server === firstServer, start, setError, remember)
 
   async function send(extra: string[]) {
     setBusy(true)
@@ -91,9 +119,9 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
         case 'codeRequired':
           return setStep({ kind: 'code', setup: null })
         case 'signedIn': {
-          const person = answer.person!
-          await signInPerson({ url: server.trim(), token: answer.token!, person: { login: person.login, name: person.name, role: person.role, device: person.device, trusted: person.trusted === true }, remember })
-          navigate(person.role === 'client' ? '/home' : '/overview', { replace: true })
+          const connection = await signInPerson({ url: server.trim(), token: answer.token!, person: personOf(answer.person!), remember })
+          if (await mayOffer(connection)) setStep({ kind: 'offer', connection })
+          else start(connection)
         }
       }
     } finally {
@@ -114,6 +142,17 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
     void send([`--new-password=${newPassword}`])
   }
 
+  if (step.kind === 'offer')
+    return (
+      <Section>
+        <div className="k-stack" style={{ maxWidth: 560 }}>
+          <Suspense fallback={<Skeleton lines={4} />}>
+            <OfferFaster connection={step.connection} onDone={() => start(step.connection)} />
+          </Suspense>
+        </div>
+      </Section>
+    )
+
   return (
     <Section>
       <div className="k-stack" style={{ maxWidth: 560 }}>
@@ -131,7 +170,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
               </div>
               <div className="k-field">
                 <label htmlFor={`${id}-login`}>Login</label>
-                <input id={`${id}-login`} className="k-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={login}
+                <input id={`${id}-login`} className="k-input" type="text" autoComplete="username webauthn" autoCapitalize="none" spellCheck={false} value={login}
                   onChange={(event) => setLogin(event.target.value)} />
               </div>
               <div className="k-field">

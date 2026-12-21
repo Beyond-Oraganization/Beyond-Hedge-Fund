@@ -20,6 +20,12 @@ export type PersonRole = 'owner' | 'staff' | 'client'
  */
 export type SignedInPerson = { login: string; name: string; role: PersonRole; device?: string | null; trusted?: boolean; reach?: string[] }
 
+/**
+ * How a person comes back on this device without their password (src/auth). `key` is the bot's number for it, null when this
+ * device does not know it: the passkey was there before the app, from another of their devices.
+ */
+export type FastWay = { kind: 'passkey'; key: number | null }
+
 export type Connection = {
   id: string
   name: string
@@ -33,10 +39,15 @@ export type Connection = {
   relock?: boolean
   /** A person's sign-in: the key is then their token (bbp_…), not the API key. */
   person?: SignedInPerson
+  /** A person's fast way back on this device; with it, an ended or locked sign-in opens Welcome back. */
+  quick?: FastWay
 }
 
-/** What a person's sign-in gives this device: the server, their token, who they are, and whether to remember them here. */
-export type NewSignIn = { url: string; token: string; person: SignedInPerson; remember: boolean }
+/**
+ * What a person's sign-in gives this device: the server, their token, who they are, whether to remember them here, and the fast
+ * way they came in with, if they did.
+ */
+export type NewSignIn = { url: string; token: string; person: SignedInPerson; remember: boolean; quick?: FastWay }
 
 type Saved = { connections: Connection[]; activeId: string | null; tokens?: Record<string, string> }
 
@@ -51,7 +62,8 @@ type ConnectionState = Saved & {
    */
   tokens: Record<string, string>
   setToken: (id: string, token: string | null) => Promise<void>
-  load: () => Promise<void>
+  /** Reads what this device keeps. `opening` runs once it is known, before any screen shows it (auth/lock.ts locks then). */
+  load: (opening?: () => void) => Promise<void>
   add: (input: { name: string; url: string; key: string; storage: KeyStorage; passphrase?: string }) => Promise<Connection>
   /**
    * A person's sign-in to the fund's server: their token kept like a key, with the device key (remember me) or for this
@@ -59,6 +71,11 @@ type ConnectionState = Saved & {
    * saved under it: only `remove` (signing out) forgets that. Screens sign in with `signInPerson` (api/bot.ts).
    */
   addPerson: (input: NewSignIn) => Promise<Connection>
+  /**
+   * Forgets a person's token, in memory and on the device, and keeps everything else of theirs: they come back with their fast
+   * way or their password. Only while it is still this one: a refusal of an old token must not end a new sign-in.
+   */
+  forgetToken: (id: string, token: string) => Promise<void>
   update: (id: string, patch: Partial<Omit<Connection, 'id'>>) => Promise<void>
   replaceKey: (id: string, key: string, storage: KeyStorage, passphrase?: string) => Promise<void>
   remove: (id: string) => Promise<void>
@@ -96,7 +113,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
     keys: {},
     tokens: {},
 
-    async load() {
+    async load(opening) {
       const saved = (await db.get<Saved>(SAVED)) ?? { connections: [], activeId: null }
       const keys: Record<string, string> = {}
       for (const connection of saved.connections) {
@@ -108,7 +125,9 @@ export const useConnections = create<ConnectionState>((set, get) => {
           }
         }
       }
-      set({ connections: saved.connections, activeId: saved.activeId, tokens: saved.tokens ?? {}, keys, loaded: true })
+      set({ connections: saved.connections, activeId: saved.activeId, tokens: saved.tokens ?? {}, keys })
+      opening?.()
+      set({ loaded: true })
     },
 
     async add({ name, url, key, storage, passphrase }) {
@@ -120,7 +139,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
       return connection
     },
 
-    async addPerson({ url, token, person, remember }) {
+    async addPerson({ url, token, person, remember, quick }) {
       const address = normalizeUrl(url)
       const before = get().connections.find((c) => c.person?.login === person.login && c.url === address)
       const id = before?.id ?? newId()
@@ -137,11 +156,21 @@ export const useConnections = create<ConnectionState>((set, get) => {
         addedAt: Date.now(),
         // `reach` stays until `me` says otherwise: a change since the last sign-in is how the app knows to forget old answers.
         person: { ...before?.person, ...person },
+        // A sign-in for this visit only leaves nothing behind, and so no way back either.
+        quick: remember ? (quick ?? before?.quick) : undefined,
       }
       // Last in the list is the newest sign-in, whose server the sign-in screen offers.
       set({ connections: [...get().connections.filter((c) => c.id !== id), connection], activeId: id, keys: { ...get().keys, [id]: token } })
       await save()
       return connection
+    },
+
+    async forgetToken(id, token) {
+      if (get().keys[id] !== token) return
+      const keys = { ...get().keys }
+      delete keys[id]
+      set({ keys, connections: get().connections.map((c) => (c.id === id ? { ...c, sealed: null } : c)) })
+      await save()
     },
 
     async update(id, patch) {

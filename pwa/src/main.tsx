@@ -7,6 +7,7 @@ import './styles/app.css'
 import './styles/kit.css'
 import { App } from './App.tsx'
 import { toast } from './components/Toasts.tsx'
+import { comeBack } from './auth/lock.ts'
 import { startInstallWatch } from './install/install.ts'
 import { useConnections } from './state/connections.ts'
 import { persistStorage } from './state/db.ts'
@@ -19,8 +20,9 @@ if (window.top !== window.self) {
 } else {
   startInstallWatch(() => toast.success('Installed', 'Open Beyond Bot from your home screen or app list.'))
   watchSystemTheme()
-  void useSettings.getState().load()
-  void useConnections.getState().load()
+  // The settings first: they say for how long the app may be left alone, and one left longer opens locked. A page that starts
+  // in the background has not been come back to yet (app/Shell.tsx does it when it is).
+  void useSettings.getState().load().then(() => useConnections.getState().load(() => (document.visibilityState === 'visible' ? comeBack() : undefined)))
   void persistStorage()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

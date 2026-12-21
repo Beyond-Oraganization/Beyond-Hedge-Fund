@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useState, type FormEvent } f
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { reachKey, restoreCache, useBot, useBotHealth, useBusy } from '../api/bot.ts'
+import { comeBack, leave, lockPerson } from '../auth/lock.ts'
 import { checkForUpdates } from './updates.ts'
 import { brandOf, FUND, useBrand } from './brand.ts'
 import { describedBy, Field } from '../components/Field.tsx'
@@ -14,7 +15,6 @@ import { fmtClock, fmtElapsed } from '../format.ts'
 import { useNow, useOnline } from '../hooks/env.ts'
 import { useInstall } from '../install/install.ts'
 import { useConnections, type Connection } from '../state/connections.ts'
-import { useSettings } from '../state/settings.ts'
 import { useUi } from '../state/ui.ts'
 import { WrongPassphrase } from '../state/vault.ts'
 import { useTheme } from '../theme.ts'
@@ -26,6 +26,7 @@ import { CommandPalette } from './Palette.tsx'
 
 // What the sign-in does not need comes on demand: a first visit downloads only what it shows.
 const Runtime = lazy(() => import('./Runtime.tsx'))
+const WelcomeBack = lazy(() => import('../auth/WelcomeBack.tsx'))
 const InstallHelp = lazy(() => import('../install/InstallHelp.tsx').then((module) => ({ default: module.InstallHelp })))
 
 function ConnectionChip() {
@@ -80,7 +81,7 @@ function Header() {
           <ConnectionChip />
           {offerable ? <IconButton icon="install" label="Install" showLabel onClick={() => ui.set({ installOpen: true })} /> : null}
           <IconButton icon="sun" label="Light theme" showLabel aria-pressed={theme === 'light'} onClick={toggle} />
-          {connection && ready ? <IconButton icon="lock" label={connection.person ? 'Lock the app' : 'Lock the bot'} onClick={() => setLocking(true)} /> : null}
+          {connection && ready ? <IconButton icon="lock" label={connection.person ? 'Lock the app' : 'Lock the bot'} onClick={() => (connection.quick ? void lockPerson(connection.id) : setLocking(true))} /> : null}
         </div>
       </div>
       <LockBot open={locking} onClose={() => setLocking(false)} />
@@ -264,18 +265,13 @@ function Unlock() {
   )
 }
 
-/** Forgets passphrase keys after the app has spent `autoLockMinutes` in the background. */
+/** Locks what was left in the background for too long (auth/lock.ts). Starting the app looks too, before anything shows (main.tsx). */
 function useAutoLock() {
-  const lock = useConnections((state) => state.lock)
   useEffect(() => {
-    let hiddenAt = 0
-    const changed = () => {
-      if (document.visibilityState === 'hidden') hiddenAt = Date.now()
-      else if (hiddenAt && Date.now() - hiddenAt > useSettings.getState().autoLockMinutes * 60_000) lock()
-    }
+    const changed = () => (document.visibilityState === 'hidden' ? leave() : comeBack())
     document.addEventListener('visibilitychange', changed)
     return () => document.removeEventListener('visibilitychange', changed)
-  }, [lock])
+  }, [])
 }
 
 function useShortcuts(sections: NavSection[]) {
@@ -311,8 +307,9 @@ function elsewhere(pathname: string, connection: Connection | null, ready: boole
   if (OPEN_WITHOUT_BOT.some((path) => pathname.startsWith(path))) return null
   if (!connection) return '/signin'
   const person = connection.person
-  // A person's sign-in kept for one visit only is gone after a reload: they sign in again.
-  if (person && !ready && connection.storage === 'session') return `/signin?login=${encodeURIComponent(person.login)}`
+  // A person whose sign-in is gone, and who has no other way to open it here (Welcome back, or a passphrase they locked it with),
+  // signs in again: it was for one visit only, or its key was removed.
+  if (person && !ready && !connection.quick && connection.storage !== 'passphrase') return `/signin?login=${encodeURIComponent(person.login)}`
   // A client stays in their own places (the others would only be refused by the bot).
   if (person?.role === 'client' && !itemAt(sections, pathname)) return sections[0]!.items[0]!.to
   return null
@@ -341,11 +338,17 @@ export function Shell() {
     if (redirect) navigate(redirect, { replace: true })
   }, [redirect, location.pathname, navigate])
   useEffect(() => {
-    document.getElementById('main')?.focus({ preventScroll: true })
+    // Braces: a new Chrome answers with a promise, which React would take for the effect's clean-up.
     window.scrollTo(0, 0)
   }, [location.pathname])
 
   const open = OPEN_WITHOUT_BOT.some((path) => location.pathname.startsWith(path))
+  // Locked, or signed out by time: the person comes back with their fast way. The screen behind stays as it was, out of sight and
+  // out of reach, so a long backtest goes on and what they typed is still there.
+  const away = Boolean(connection?.person && connection.quick && !ready && connection.storage !== 'passphrase') && !open
+  useEffect(() => {
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }, [location.pathname, away])
   return (
     <div className="page">
       <button type="button" className="skip" onClick={() => document.getElementById('main')?.focus()}>
@@ -354,15 +357,27 @@ export function Shell() {
       <Header />
       <BusyBar />
       <UpdatePrompt />
-      <Banners />
+      {away ? null : <Banners />}
       <div className="frame">
         <SideNav sections={sections} />
         <main id="main" tabIndex={-1} className="main">
           {/* Nothing while the device's sign-in is read or about to move: a screen started here would be fetched for nothing. */}
           {!loaded || redirect ? null : (
             <>
-              <SectionTabs sections={sections} />
-              {connection && !ready && !open ? <Unlock /> : <Outlet />}
+              {away ? (
+                <Suspense fallback={<Skeleton lines={4} />}>
+                  <WelcomeBack key={connection!.id} connection={connection!} />
+                </Suspense>
+              ) : (
+                <SectionTabs sections={sections} />
+              )}
+              {connection && !ready && !open && !away ? (
+                <Unlock />
+              ) : (
+                <div className={away ? undefined : 'screen'} hidden={away} inert={away}>
+                  <Outlet />
+                </div>
+              )}
             </>
           )}
         </main>

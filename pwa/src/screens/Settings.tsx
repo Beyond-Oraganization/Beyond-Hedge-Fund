@@ -5,6 +5,7 @@ import { Segmented } from '../components/Field.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { toast } from '../components/Toasts.tsx'
 import { Button, Callout, Section } from '../components/ui.tsx'
+import { LockTimer } from '../auth/KeysCard.tsx'
 import { InstallHelp } from '../install/InstallHelp.tsx'
 import { useInstall } from '../install/install.ts'
 import { deleteCopy, listCopies, type CopyInfo } from '../data/candles.ts'
@@ -85,14 +86,18 @@ export default function Settings() {
             System notifications for trades, strategy errors and a lost broker, while the app runs
           </label>
           <p className="hint">The bot has no push channel, so nothing arrives while the app is closed.</p>
-          <Segmented
-            name="lock"
-            legend="Lock after the app is in the background for"
-            value={String(settings.autoLockMinutes)}
-            onChange={(value) => void settings.change({ autoLockMinutes: Number(value) })}
-            options={[1, 15, 60, 480].map((n) => ({ value: String(n), label: n < 60 ? `${n} min` : `${n / 60} h` }))}
-            hint="Keys sealed with a passphrase are then forgotten until you type it again."
-          />
+          {connection?.quick ? (
+            <LockTimer connection={connection} />
+          ) : (
+            <Segmented
+              name="lock"
+              legend="Lock after the app is in the background for"
+              value={String(settings.autoLockMinutes)}
+              onChange={(value) => void settings.change({ autoLockMinutes: Number(value) })}
+              options={[1, 15, 60, 480].map((n) => ({ value: String(n), label: n < 60 ? `${n} min` : `${n / 60} h` }))}
+              hint="Keys sealed with a passphrase are then forgotten until you type it again."
+            />
+          )}
         </div>
       </Section>
       <Section label="Data on this device">

@@ -53,14 +53,25 @@ export const useHealth = create<{ byId: Record<string, BotHealth>; report: (id: 
 
 const queues = new Map<string, CommandQueue>()
 
+/**
+ * The bot no longer knows a token. A person with a fast way back is asked for it at once (auth/WelcomeBack.tsx), so it is
+ * forgotten; everyone else keeps seeing what they had, under "Your sign-in has ended".
+ */
+export function tokenRefused(id: string, token: string) {
+  const { connections, forgetToken } = useConnections.getState()
+  if (connections.find((c) => c.id === id)?.quick) void forgetToken(id, token)
+}
+
 /** One queue per bot, so the device never sends two commands to it at once. */
 export function queueFor(id: string): CommandQueue {
   let queue = queues.get(id)
   if (!queue) {
+    let sent: string | null = null
     queue = new CommandQueue(() => {
       const state = useConnections.getState()
       const connection = state.connections.find((c) => c.id === id)
       const key = state.keys[id]
+      sent = key ?? null
       return connection && key
         ? connection.person
           ? { url: connection.url, key, person: true }
@@ -70,6 +81,7 @@ export function queueFor(id: string): CommandQueue {
     queue.onFinished((finished) => {
       if (finished.connection) void useConnections.getState().setToken(id, finished.connection)
       else if (finished.outcome === 'expired') void useConnections.getState().setToken(id, null)
+      if (finished.outcome === 'unauthorized' && sent) tokenRefused(id, sent)
       useHealth.getState().report(id, { kind: finished.outcome, command: finished.command, account: finished.account, picked: finished.picked })
       // Successful background polls would bury everything else; failures and actions are kept.
       if (finished.priority !== 'poll' || finished.outcome !== 'ok') useLogs.getState().addActivity(id, finished)

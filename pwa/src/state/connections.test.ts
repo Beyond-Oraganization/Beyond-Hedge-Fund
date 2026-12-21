@@ -148,6 +148,28 @@ describe('a person signing in', () => {
     expect(useConnections.getState().activeId).toBe(first.id)
   })
 
+  it('again with the password keeps their fast way back, and without "Remember me" drops it', async () => {
+    const { id } = await signIn('bbp_one')
+    await useConnections.getState().update(id, { quick: { kind: 'passkey', key: 4 } })
+
+    expect((await signIn('bbp_two')).quick).toEqual({ kind: 'passkey', key: 4 })
+    expect((await signIn('bbp_three', { remember: false })).quick).toBeUndefined()
+  })
+
+  it('has no token left on the device once it is forgotten, and nothing shows before what runs at the start', async () => {
+    const { id } = await signIn('bbp_one')
+    await useConnections.getState().forgetToken(id, 'bbp_one')
+    useConnections.setState({ loaded: false, connections: [], keys: {} })
+    let atStart: { loaded: boolean; keys: Record<string, string>; people: number } | null = null
+    await useConnections.getState().load(() => {
+      const { loaded, keys, connections } = useConnections.getState()
+      atStart = { loaded, keys, people: connections.length }
+    })
+
+    expect(atStart).toEqual({ loaded: false, keys: {}, people: 1 })
+    expect(useConnections.getState().loaded).toBe(true)
+  })
+
   it('and out again forgets everything this device kept for them', async () => {
     const { id } = await signIn('bbp_1')
     await keepThingsFor(id)

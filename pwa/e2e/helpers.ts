@@ -64,6 +64,24 @@ export async function signInAs(page: Page, login: string, code = '123456') {
 }
 
 /**
+ * A fingerprint reader for the page, of the kind built into a phone or a laptop. It accepts the finger at once, until `accepts(false)`.
+ */
+export async function fingerprintReader(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  })
+  return {
+    accepts: (finger: boolean) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: finger }),
+    passkeys: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+  }
+}
+
+/** Something the mock bot does on request only, such as ending every sign-in as twelve unused hours would. */
+export const mockBot = (what: string) => fetch(`${BOT}/__mock/${what}`, { method: 'POST' })
+
+/**
  * What does not fit on the screen as it is drawn now: whatever reaches past the right edge of the page (which cuts it off, so
  * nobody can scroll to it), and key figures running into the next one. Content in a frame that scrolls or clips by itself fits.
  */

@@ -257,7 +257,7 @@ describe('Managed accounts', () => {
 })
 
 describe('words and passwords', () => {
-  const person = (patch: Partial<Person>): Person => ({ login: 'x', name: 'X', email: null, role: 'client', mustChangePassword: false, codeSet: true, disabled: false, createdAt: '', sessions: 0, trusted: false, ...patch })
+  const person = (patch: Partial<Person>): Person => ({ login: 'x', name: 'X', email: null, role: 'client', mustChangePassword: false, codeSet: true, disabled: false, createdAt: '', sessions: 0, trusted: false, keys: 0, ...patch })
 
   it.each([
     [person({ disabled: true, sessions: 2 }), 'Disabled'],
@@ -266,6 +266,8 @@ describe('words and passwords', () => {
     [person({ sessions: 1 }), 'Signed in on 1 device'],
     [person({ sessions: 3 }), 'Signed in on 3 devices'],
     [person({}), 'Signed out'],
+    [person({ sessions: 2, keys: 1 }), 'Signed in on 2 devices, 1 fast way in'],
+    [person({ keys: 2 }), 'Signed out, 2 fast ways in'],
   ])('%#: %s', (given, words) => {
     expect(signInWords(given)).toBe(words)
   })
