@@ -11,6 +11,7 @@ export function overview(args, { portfolio, clients, sessions, now }) {
   const accounts = portfolio.portfolio(['portfolio', '--json']).json.accounts
   const all = clients.run(['clients', 'list', '--json']).json
   const running = sessions()
+  const managed = clients.managed()
   const totals = Object.values(
     accounts.filter((a) => a.value != null).reduce((byCurrency, a) => {
       const days = a.series
@@ -25,13 +26,14 @@ export function overview(args, { portfolio, clients, sessions, now }) {
   const alerts = []
   for (const session of running)
     if (session.lastTick?.outcome === 'Failed')
-      alerts.push({ severity: 'error', kind: 'tickFailed', text: `'${session.name}' on demo (${session.key}): its last tick failed${session.lastTick.error ? `: ${session.lastTick.error}` : '.'}`, account: 'demo', client: null, session: session.name })
+      alerts.push({ severity: 'error', kind: 'tickFailed', text: `'${session.name}' on ${session.account} (${session.key}): its last tick failed${session.lastTick.error ? `: ${session.lastTick.error}` : '.'}`, account: session.account, client: null, session: session.name })
   for (const client of all) {
     if (!client.accounts.length) alerts.push({ severity: 'warn', kind: 'clientNoAccount', text: `${client.name} has no account linked.`, account: null, client: client.id, session: null })
     else if (!client.people.length) alerts.push({ severity: 'warn', kind: 'clientNoPerson', text: `Nobody signs in for ${client.name}.`, account: null, client: client.id, session: null })
   }
-  if (!all.some((c) => c.accounts.includes('demo'))) alerts.push({ severity: 'info', kind: 'accountNoClient', text: 'demo is managed but belongs to no client.', account: 'demo', client: null, session: null })
+  for (const { login } of managed)
+    if (!all.some((c) => c.accounts.includes(login))) alerts.push({ severity: 'info', kind: 'accountNoClient', text: `${login} is managed but belongs to no client.`, account: login, client: null, session: null })
   alerts.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity))
-  const json = { at: new Date(now()).toISOString(), totals, clients: all.length, accounts: 1, sessions: running.length, alerts }
-  return answer(json, `${all.length} client(s), 1 managed account(s), ${running.length} strategy session(s).`, args.includes('--json'))
+  const json = { at: new Date(now()).toISOString(), totals, clients: all.length, accounts: managed.length, sessions: running.length, alerts }
+  return answer(json, `${all.length} client(s), ${managed.length} managed account(s), ${running.length} strategy session(s).`, args.includes('--json'))
 }

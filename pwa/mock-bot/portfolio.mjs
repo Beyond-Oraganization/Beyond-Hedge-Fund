@@ -1,7 +1,7 @@
 // The mock bot's portfolios (Fund/Portfolios.cs, Fund/Activity.cs in Beyond-Bot-Bybit): `portfolio --json` and
-// `activity --json` for the one managed account, "demo", in EUR. Seventy days of values that grow slowly, with a 2,000
-// deposit a week ago that the returns leave out (time-weighted, as the real bot counts them), read from the broker an
-// hour ago. Everyone reaches "demo": carol as her client's account, staff and the owner as a managed one.
+// `activity --json` for the accounts the caller reaches. "demo", in EUR, has seventy days of values that grow slowly, with a
+// 2,000 deposit a week ago that the returns leave out (time-weighted, as the real bot counts them), read from the broker an
+// hour ago. Any other account was linked today: its balance is its first value, and what it did is its strategies' starts.
 const ACCOUNT = 'demo'
 const CURRENCY = 'EUR'
 const DAY = 86_400_000
@@ -95,11 +95,15 @@ function statementOf(client, month, t) {
   }
 }
 
-export function createPortfolio(now) {
-  const reachable = (args) => {
-    const asked = option(args, '--account')
-    return asked && asked.toLowerCase() !== ACCOUNT ? failed(`'${asked}' is not one of your accounts.`) : null
-  }
+/** `reach()`: the caller's accounts, `demo` among them or not ({ login, balance, currency, sessions: [{ name, startedAt }] }). */
+export function createPortfolio(now, reach = () => [{ login: ACCOUNT }]) {
+  const asked = (args) => option(args, '--account')?.toLowerCase() ?? null
+  const mine = (args) => reach().filter((account) => !asked(args) || account.login === asked(args))
+  const reachable = (args) => (asked(args) && !mine(args).length ? failed(`'${asked(args)}' is not one of your accounts.`) : null)
+  const linkedToday = ({ login, currency, balance }) => ({
+    login, currency, value: balance, balance, valuedAt: iso(Math.floor(now() / 3600_000) * 3600_000), returns: { today: null, month: null, sinceStart: null },
+    series: [{ date: date(now()), value: balance, cashFlow: 0, return: 0 }], cashFlows: [], cashFlowsConfirmedUntil: iso(Math.floor(now() / 3600_000) * 3600_000),
+  })
 
   return {
     portfolio(args) {
@@ -108,12 +112,13 @@ export function createPortfolio(now) {
       const { days, deposit, returns } = history(now())
       const hour = Math.floor(now() / 3600_000) * 3600_000
       const last = days.at(-1)
-      const account = {
+      const demo = {
         login: ACCOUNT, currency: CURRENCY, value: last.value, balance: round(last.value - 120.4), valuedAt: iso(hour), returns,
         series: days.map((day, index) => ({ date: day.date, value: day.value, cashFlow: day.cashFlow, return: index ? round(day.growth / days[0].growth - 1, 6) : 0 })),
         cashFlows: [deposit], cashFlowsConfirmedUntil: iso(hour),
       }
-      return answer({ accounts: [account] }, `${ACCOUNT}: ${last.value} ${CURRENCY}`, args.includes('--json'))
+      const accounts = mine(args).map((account) => (account.login === ACCOUNT ? demo : linkedToday(account)))
+      return answer({ accounts }, accounts.map((account) => `${account.login}: ${account.value} ${account.currency}`).join('\n'), args.includes('--json'))
     },
 
     /** `client`: the client the statement is for ({ id, name, accounts }), already checked against the caller. */
@@ -140,12 +145,14 @@ export function createPortfolio(now) {
       if (no) return no
       const t = now()
       const { deposit } = history(t)
-      const items = [
+      const demo = [
         { at: iso(t - 2 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed XAUUSD buy 2 at a gain of 84.10', amount: 84.1 },
         { at: iso(t - 26 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed EURUSD sell 0.5 at a loss of 12.40', amount: -12.4 },
         { at: deposit.at, account: ACCOUNT, kind: 'cashFlow', text: 'Deposit: Second transfer', amount: 2000 },
         { at: iso(t - 9 * DAY), account: ACCOUNT, kind: 'strategy', text: 'Strategy started: sample, Gold', amount: null },
       ]
+      const started = ({ login, sessions = [] }) => sessions.map((session) => ({ at: iso(session.startedAt), account: login, kind: 'strategy', text: `Strategy started: ${session.name}`, amount: null }))
+      const items = mine(args).flatMap((account) => (account.login === ACCOUNT ? demo : started(account))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       const last = Number(option(args, '--last') ?? 50)
       return answer(items.slice(0, last), items.map((item) => item.text).join('\n'), args.includes('--json'))
     },

@@ -30,6 +30,8 @@ const MAX_BODY = 4096
 const TERMINAL_ONLY = new Set(['run', 'serve', 'ui', 'shell', 'exit', 'quit'])
 const WATCHABLE = new Set(['session', 'balance', 'positions'])
 const SECRET = ['--password', '--new-password', '--credential', '--code']
+/** What a client with several accounts has to name the account for: it trades, and the default one could be the wrong one. */
+const NAMES_ACCOUNT = ['trading start', 'trading check', 'trading stop', 'orders close']
 
 /**
  * `strategies bundle --json` (Fund/StrategyBundle.cs): the made-up sample pack (sample-pack/, published with the engine by
@@ -79,7 +81,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
   let connections = new Map()
   let people = createPeople()
   let clients = createClients((login) => people.roleOf(login))
-  sources = createDataSources(() => clients.managed(), () => [...bot.state.sessions.values()])
+  sources = createDataSources(() => clients.managed(), () => bot.everySession())
   let audit = createAudit()
   let menu = createMenu({ clientOf: (login) => clients.clientOf(login), sees: seesStrategies })
   let published = createPublished({ setupOf: (id) => menu.setup(id), sees: seesStrategies })
@@ -106,7 +108,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         connections = new Map()
         people = createPeople()
         clients = createClients((login) => people.roleOf(login))
-        sources = createDataSources(() => clients.managed(), () => [...bot.state.sessions.values()])
+        sources = createDataSources(() => clients.managed(), () => bot.everySession())
         audit = createAudit()
         menu = createMenu({ clientOf: (login) => clients.clientOf(login), sees: seesStrategies })
         published = createPublished({ setupOf: (id) => menu.setup(id), sees: seesStrategies })
@@ -196,6 +198,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         return res.end(JSON.stringify(refused(describe(args), no)))
       }
 
+      const picked = String(req.headers['x-beyondbot-account'] ?? '').trim() || null
       // A person's own sign-in commands, and the policy for everything else they send.
       const reply = (result) => {
         audit.record(args, caller, result)
@@ -216,7 +219,18 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         const reach = clients.reachOf(caller.person)
         const known = personal.get(caller.person.login)
         personal.set(caller.person.login, { accounts: reach, current: known && reach.includes(known.current) ? known.current : (reach[0] ?? null) })
+        if (caller.person.role === 'client' && reach.length > 1 && !picked && NAMES_ACCOUNT.includes(`${args[0]} ${args[1]}`)) {
+          const unnamed = `You have ${reach.length} accounts: say which one. If you use the app, reload it.`
+          res.statusCode = 403
+          audit.record(args, caller, { exitCode: 2, error: { message: unnamed }, refused: true })
+          return res.end(JSON.stringify(refused(describe(args), { message: unnamed, hint: null })))
+        }
       }
+      // The accounts this caller reaches, and the one a command without a name acts on.
+      const held = caller.kind === 'person' ? personal.get(caller.person.login) : connections.get(String(req.headers['x-beyondbot-connection'] ?? '').trim())
+      const acting = held?.accounts.find((login) => login.toLowerCase() === picked?.toLowerCase()) ?? held?.current ?? 'demo'
+      // The accounts the fund's portfolio shows: a person's own reach; everyone else's is the whole fund.
+      const fund = () => createPortfolio(() => bot.now(), () => (caller.kind === 'person' ? held.accounts : clients.managed().map((m) => m.login)).map((login) => ({ login, ...bot.accountOf(login) })))
 
       // The fund's people (owner), audit log, clients and managed accounts.
       if (args[0] === 'people') return reply(people.manage(args, caller.kind === 'person' ? caller.person.login : null))
@@ -231,8 +245,8 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       }
       let menuCheck = null
       if (args[0] === 'trading' && (args[1] === 'start' || args[1] === 'check') && args.some((a) => a === '--setup' || a.startsWith('--setup='))) {
-        const state = bot.state
-        const expanded = menu.expand(args, person, { balance: state.account.balance, currency: state.account.currency, sessions: [...state.sessions.keys()], live: false })
+        const { balance, currency, live, sessions } = bot.accountOf(acting)
+        const expanded = menu.expand(args, person, { balance, currency, live, sessions: sessions.map((session) => session.name) })
         if (expanded.answer) return reply(expanded.answer)
         if (expanded.check?.refusal && args[1] === 'start') return reply({ exitCode: 1, output: expanded.check.refusal, blocks: [], error: { message: expanded.check.refusal, hint: null }, json: null })
         args = expanded.args
@@ -241,8 +255,8 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       if (args[0] === 'audit') return res.end(JSON.stringify({ command: describe(args), elapsedMs: 1, account: null, connection: null, ...audit.run(args), ok: true }))
       if (args[0] === 'fund' && args[1] === 'add-account') {
         const added = clients.addAccount(args, person)
-        // The trading process keeps a managed account open: so does the mock (one simulated broker stands behind every account).
-        if (added.exitCode === 0 && added.json) bot.state.open.set(added.json.login, { login: added.json.login, signedInAt: bot.now() })
+        // The trading process keeps a managed account open: so does the mock.
+        if (added.exitCode === 0 && added.json) bot.openAccount(added.json.login)
         return reply(added)
       }
       if (args[0] === 'data-source') return reply(sources.run(args))
@@ -252,12 +266,10 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       }
       if (args[0] === 'clients' || (args[0] === 'fund' && ['accounts', 'manage', 'unmanage'].includes(args[1]))) return reply(clients.run(args))
       if (args[0] === 'fund' && args[1] === 'overview')
-        return reply(overview(args, { portfolio: createPortfolio(() => bot.now()), clients, sessions: () => [...bot.state.sessions.values()], now: () => bot.now() }))
+        return reply(overview(args, { portfolio: fund(), clients, sessions: () => bot.everySession(), now: () => bot.now() }))
       // The fund's portfolios, on the bot's clock (so /__mock/advance moves them too).
-      if (args[0] === 'portfolio' || args[0] === 'activity') {
-        const fund = createPortfolio(() => bot.now())
-        return reply(args[0] === 'portfolio' ? fund.portfolio(args) : fund.activity(args))
-      }
+      if (args[0] === 'portfolio') return reply(fund().portfolio(args))
+      if (args[0] === 'activity') return reply(fund().activity(args))
       // A client's statement: a client gets their own (Fund/Statements.cs), staff and the owner name the client.
       if (args[0] === 'statement') {
         const at = args.indexOf('--client')
@@ -270,11 +282,10 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
         if (id == null) return failed("Give the client: --client <ID> ('clients list' shows them).")
         const client = clients.get(id)
         if (!client) return failed(`No client ${id}. 'clients list' shows them.`)
-        return reply(createPortfolio(() => bot.now()).statement(args, client))
+        return reply(fund().statement(args, client))
       }
 
       const token = caller.kind === 'person' ? null : String(req.headers['x-beyondbot-connection'] ?? '').trim() || null
-      const picked = String(req.headers['x-beyondbot-account'] ?? '').trim() || null
       const connection = caller.kind === 'person' ? personal.get(caller.person.login) : token ? connections.get(token) : { accounts: [], current: null }
       if (!connection) {
         res.statusCode = 403
