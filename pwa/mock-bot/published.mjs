@@ -13,9 +13,10 @@ const round2 = (value) => Math.round(value * 100) / 100
 const utc = (text) => (text ? new Date(/Z$|[+-]\d\d:\d\d$/.test(text) ? text : `${text}Z`).toISOString().replace(/\.\d+Z$/, 'Z') : null)
 
 /** `setupOf(id)`: the menu setup of that id ({ id, name, strategy, market, sizing }), or null. `sees(person)`: whether they see how a strategy trades. */
-export function createPublished({ setupOf, sees, now = () => Date.now() }) {
+/** `published`: others to begin with (the demo has none: made-up figures of the past would only mislead). */
+export function createPublished({ setupOf, sees, now = () => Date.now(), published = null }) {
   const at = () => new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z')
-  const rows = [
+  const rows = published ?? [
     {
       id: 1, setupId: 1, title: 'Gold 2024–2026', note: 'Before fees.', strategy: 'sample', market: 'XAUUSD 1h', strategySetup: 'length=20 spread=1 lines=2, rules: open long on cross down below 2; close long on cross up above 2',
       sizing: 'percent:25', from: '2024-01-01T00:00:00Z', to: '2026-11-01T00:00:00Z', candles: 12_000, initialBalance: 1000, finalBalance: 1412, trades: 86, wins: 51, losses: 35,

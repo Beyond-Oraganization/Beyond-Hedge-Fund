@@ -24,13 +24,14 @@ export const sessionNameOf = (name) => {
 
 /** `clientOf(login)`: the client id a person signs in for, or null. */
 /** `sees(person)`: whether they see how a strategy trades; a client the fund does not trust reads setups by name only. */
-export function createMenu({ clientOf, sees = () => true, now = () => Date.now() }) {
+/** `setups` and `limits`: others to begin with (the demo's). */
+export function createMenu({ clientOf, sees = () => true, now = () => Date.now(), setups: ownSetups = null, limits: ownLimits = null }) {
   const at = () => new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z')
-  const setups = [
+  const setups = ownSetups?.map((setup) => ({ ...setup })) ?? [
     { id: 1, name: 'Gold trend, steady', description: 'Buys gold when it dips inside a rising trend and sells into strength. Loses in sideways weeks, when the dips keep going.', risk: 'steady', strategy: 'sample', market: 'XAUUSD 1h', parameters: { length: 20, spread: 1, lines: 2 }, rules: ['open long on cross down below 2', 'close long on cross up above 2'], sizing: 'percent:25', backtestId: null, withdrawn: false, createdAt: '2026-11-02T10:00:00Z' },
     { id: 2, name: 'Euro range, careful', description: 'Trades the euro back and forth inside its usual range, with small positions. Loses when the euro breaks out of the range.', risk: 'careful', strategy: 'sample', market: 'EURUSD 4h', parameters: { length: 30, spread: 1, lines: 2 }, rules: ['open long on cross down below 1', 'close long on cross up above 1'], sizing: 'percent:10', backtestId: null, withdrawn: false, createdAt: '2026-11-03T10:00:00Z' },
   ]
-  const limits = new Map([[1, { client: 1, setups: [1, 2], maxBudget: null, maxBudgetPercent: 40, maxSessions: 2, liveAllowed: false, updatedAt: '2026-11-03T11:00:00Z' }]])
+  const limits = new Map(ownLimits ? ownLimits.map((own) => [own.client, own]) : [[1, { client: 1, setups: [1, 2], maxBudget: null, maxBudgetPercent: 40, maxSessions: 2, liveAllowed: false, updatedAt: '2026-11-03T11:00:00Z' }]])
 
   const largestOf = (own, balance) => {
     const share = own.maxBudgetPercent != null ? Math.floor(balance * own.maxBudgetPercent) / 100 : null

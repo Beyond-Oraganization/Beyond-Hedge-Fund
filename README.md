@@ -44,6 +44,15 @@ npm run lighthouse     # after a build: Lighthouse's mobile performance, at leas
 
 Code is in `pwa/src/auth/`. The desktop app offers a PIN or a pattern only, because macOS asks for a signed app for passkeys. Its key stays in the browser's own storage there, not in the SQLite file. The mock bot takes all three (`pwa/mock-bot/keys.mjs`).
 
+**The demo.** Somebody who is not a client opens **Try the demo** on the sign-in screen (`#/demo`), gives a name and an e-mail, and sees the app as a client does: two practice accounts with seventy days behind them, three strategies to start, trades, statements.
+
+- **Nothing in it is real, and nothing in it earns.** Prices move by chance alone and every trade costs a little, so about half of the visitors come out ahead and on average nothing is made (`pwa/mock-bot/demo.test.mjs` measures it). A band across every page, on paper too, says that it is a demo.
+- **It runs in the visitor's browser.** It is the mock bot of the tests, with a client's rights and the made-up "sample" strategy. `pwa/src/api/client.ts` answers a demo's commands on the device before anything is sent, so they cannot reach the bot that trades. What was started is kept on the device; **Skip a day** and **Skip a week** let time pass.
+- **The fund learns** who tries it, when they come back, and when they press **Ask to become a client** (`visitors join`, `seen`, `ask` and `leave`; the bot's README, *The demo's visitors*). Without the server the demo opens all the same, and says it at the next visit.
+- **It ends** with **Leave**, or when somebody signs in on the device.
+
+Code is in `pwa/src/demo/` and `pwa/mock-bot/demo.mjs`.
+
 **A client's places.** A client who signs in sees three places: **Home**, **Activity** and **Account**.
 - **Home** shows what their money is worth and how it did today, this month and since joining. Deposits and withdrawals are left out of these returns. A chart of the value over time marks each deposit and withdrawal, with the same said in words under it. Below it are the latest three things that happened.
 - **Activity** lists closed trades, deposits and withdrawals, and strategies started and stopped, one card per UTC day, newest first.

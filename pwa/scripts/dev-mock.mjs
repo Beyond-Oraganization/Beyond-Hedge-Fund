@@ -5,7 +5,11 @@ import { DEFAULT_KEY, startServer } from '../mock-bot/server.mjs'
 
 const mock = await startServer({ port: 8443, control: true, log: true, botOptions: { speed: 60, addDelayMs: 3500 } })
 console.log(`\nMock bot: http://127.0.0.1:${mock.port}  API key: ${DEFAULT_KEY}\nIn the app: Connect → address http://127.0.0.1:${mock.port}, that key.\n`)
-const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js'], { stdio: 'inherit' })
+const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js'], {
+  stdio: 'inherit',
+  // The mock is the fund's server too: visitors of the demo join there, and the sign-in screen offers it.
+  env: { ...process.env, VITE_FUND_API: `http://127.0.0.1:${mock.port}` },
+})
 const stop = () => {
   vite.kill()
   void mock.close().then(() => process.exit(0))

@@ -11,11 +11,11 @@ const option = (args, name) => {
 const answer = (json, text, asJson) => ({ exitCode: 0, output: asJson ? JSON.stringify(json, null, 2) : text, blocks: [{ type: 'text', text }], error: null, json: asJson ? json : null })
 const failed = (message, hint = null) => ({ exitCode: 1, output: message, blocks: [], error: { message, hint }, json: null })
 
-/** `roleOf(login)`: a person's role, or null when there is no such person. */
-export function createClients(roleOf, now = () => Date.now()) {
+/** `roleOf(login)`: a person's role, or null when there is no such person. `given`: other accounts and clients to begin with (the demo's). */
+export function createClients(roleOf, now = () => Date.now(), given = null) {
   // The managed accounts (ManagedAccounts.cs): the mock's one trading account, managed from the start.
-  const MANAGED = [{ login: 'demo', managedAt: '2026-11-01T09:00:00Z', open: true, broker: 'CTrader', mode: 'Demo', sessions: 1 }]
-  const clients = [{ id: 1, name: 'Carol Example', createdAt: '2026-11-01T09:05:00Z', people: ['carol'], accounts: ['demo'] }]
+  const MANAGED = given?.managed ?? [{ login: 'demo', managedAt: '2026-11-01T09:00:00Z', open: true, broker: 'CTrader', mode: 'Demo', sessions: 1 }]
+  const clients = given?.clients ?? [{ id: 1, name: 'Carol Example', createdAt: '2026-11-01T09:05:00Z', people: ['carol'], accounts: ['demo'] }]
   let next = 2
 
   const view = (client) => ({ ...client, people: [...client.people], accounts: [...client.accounts] })

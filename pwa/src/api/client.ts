@@ -1,3 +1,4 @@
+import { DEMO_URL } from '../state/connections.ts'
 import { ExitCode, type CommandResult, type OutputBlock } from './types.ts'
 import { bodyBytes, bodyFor, describe, MAX_BODY_BYTES, normalize, refusal } from './refusal.ts'
 
@@ -97,6 +98,25 @@ function classify(result: CommandResult, roundTripMs: number): Outcome {
   }
 }
 
+/** What an answer that arrived means: its status, and the command's result in its body. */
+function readAnswer(target: Target, argv: string[], status: number, body: unknown, roundTripMs: number): Outcome {
+  if (status === 403) {
+    const kind = target.person ? 'forbidden' : 'expired'
+    try {
+      return { kind, result: readResult(body), roundTripMs }
+    } catch {
+      return { kind, result: localResult(argv, target.person ? 'You may not run that.' : 'This connection has expired; sign in again.', null), roundTripMs }
+    }
+  }
+  if (status !== 200 && status !== 400)
+    return { kind: 'badResponse', status, reason: `The bot answered HTTP ${status}.` }
+  try {
+    return classify(readResult(body), roundTripMs)
+  } catch (error) {
+    return { kind: 'badResponse', status, reason: (error as Error).message }
+  }
+}
+
 /**
  * Runs one command on the bot. Always sends `{"args": [...]}`, which keeps spaces, quotes and leading dashes
  * intact. Commands the API refuses never leave the device.
@@ -108,6 +128,16 @@ export async function runCommand(target: Target, args: string[], options: { sign
   if (bodyBytes(argv) > MAX_BODY_BYTES) return { kind: 'tooLarge' }
 
   const started = performance.now()
+  // The demo has no server: what it is asked is answered on this device, and nothing of it leaves here.
+  if (target.url.startsWith(DEMO_URL)) {
+    try {
+      const { answerInDemo } = await import('../demo/world.ts')
+      const done = await answerInDemo(target.url.slice(DEMO_URL.length), argv, { account: target.account ?? null, signal: options.signal })
+      return done ? readAnswer(target, argv, done.status, done.body, performance.now() - started) : { kind: 'cancelled' }
+    } catch (error) {
+      return { kind: 'unreachable', reason: (error as Error).message }
+    }
+  }
   let response: Response
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -139,22 +169,7 @@ export async function runCommand(target: Target, args: string[], options: { sign
     if (options.signal?.aborted) return { kind: 'cancelled' }
     return { kind: 'badResponse', status: response.status, reason: 'The answer is not JSON.' }
   }
-  const roundTripMs = performance.now() - started
-  if (response.status === 403) {
-    const kind = target.person ? 'forbidden' : 'expired'
-    try {
-      return { kind, result: readResult(body), roundTripMs }
-    } catch {
-      return { kind, result: localResult(argv, target.person ? 'You may not run that.' : 'This connection has expired; sign in again.', null), roundTripMs }
-    }
-  }
-  if (response.status !== 200 && response.status !== 400)
-    return { kind: 'badResponse', status: response.status, reason: `The bot answered HTTP ${response.status}.` }
-  try {
-    return classify(readResult(body), roundTripMs)
-  } catch (error) {
-    return { kind: 'badResponse', status: response.status, reason: (error as Error).message }
-  }
+  return readAnswer(target, argv, response.status, body, performance.now() - started)
 }
 
 /** A command that did not succeed, as an Error the screens can show (message + the bot's hint). */

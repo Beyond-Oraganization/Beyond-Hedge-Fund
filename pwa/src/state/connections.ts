@@ -28,6 +28,31 @@ export type SignedInPerson = { login: string; name: string; role: PersonRole; de
  */
 export type FastWay = { kind: 'passkey'; key: number | null } | { kind: SecretKind; key: number }
 
+/** Something the demo suggests to try. */
+export type DemoStep = 'start' | 'skip' | 'statement'
+
+/** A visitor's demo on this device (src/demo): who they say they are, what the fund was told, and how far they skipped ahead. */
+export type DemoVisit = {
+  email: string
+  /** They agreed that the fund writes to them about becoming a client. */
+  mayWrite: boolean
+  /** Which prices this demo got. */
+  seed: number
+  /** The days they skipped, in milliseconds. */
+  skipped: number
+  tried: DemoStep[]
+  /** What the bot gave this device to come back with; null until it could be reached. */
+  token: string | null
+  toldAt: number | null
+  askedAt: number | null
+  /** The bot knows that they asked. */
+  askTold: boolean
+}
+
+/** Where a demo's connection points: nowhere. api/client.ts answers it on the device. */
+export const DEMO_URL = 'demo:'
+const DEMO_KEY = 'demo'
+
 export type Connection = {
   id: string
   name: string
@@ -43,6 +68,8 @@ export type Connection = {
   person?: SignedInPerson
   /** A person's fast way back on this device; with it, an ended or locked sign-in opens Welcome back. */
   quick?: FastWay
+  /** The demo of somebody who is not a client yet; its `person` is made up too. */
+  demo?: DemoVisit
 }
 
 /**
@@ -80,6 +107,9 @@ type ConnectionState = Saved & {
   forgetToken: (id: string, token: string) => Promise<void>
   /** Forgets a person's fast way back on this device, and the key behind their PIN: they come back with their password. */
   forgetFastWay: (id: string) => Promise<void>
+  /** Opens a demo for a visitor, in place of one this device had. */
+  addDemo: (visitor: { name: string; email: string; mayWrite: boolean }) => Promise<Connection>
+  updateDemo: (id: string, patch: Partial<DemoVisit>) => Promise<void>
   update: (id: string, patch: Partial<Omit<Connection, 'id'>>) => Promise<void>
   replaceKey: (id: string, key: string, storage: KeyStorage, passphrase?: string) => Promise<void>
   remove: (id: string) => Promise<void>
@@ -121,7 +151,8 @@ export const useConnections = create<ConnectionState>((set, get) => {
       const saved = (await db.get<Saved>(SAVED)) ?? { connections: [], activeId: null }
       const keys: Record<string, string> = {}
       for (const connection of saved.connections) {
-        if (connection.storage === 'device' && connection.sealed) {
+        if (connection.demo) keys[connection.id] = DEMO_KEY
+        else if (connection.storage === 'device' && connection.sealed) {
           try {
             keys[connection.id] = await unseal(connection.id, connection.sealed)
           } catch {
@@ -163,6 +194,8 @@ export const useConnections = create<ConnectionState>((set, get) => {
         // A sign-in for this visit only leaves nothing behind, and so no way back either.
         quick: remember ? (quick ?? before?.quick) : undefined,
       }
+      // Whoever has a sign-in needs no demo any more.
+      for (const demo of get().connections.filter((c) => c.demo)) await get().remove(demo.id)
       // Last in the list is the newest sign-in, whose server the sign-in screen offers.
       set({ connections: [...get().connections.filter((c) => c.id !== id), connection], activeId: id, keys: { ...get().keys, [id]: token } })
       await save()
@@ -175,6 +208,21 @@ export const useConnections = create<ConnectionState>((set, get) => {
       const keys = { ...get().keys }
       delete keys[id]
       set({ keys, connections: get().connections.map((c) => (c.id === id ? { ...c, sealed: null } : c)) })
+      await save()
+    },
+
+    async addDemo({ name, email, mayWrite }) {
+      for (const before of get().connections.filter((c) => c.demo)) await get().remove(before.id)
+      const id = newId()
+      const demo: DemoVisit = { email, mayWrite, seed: Math.floor(Math.random() * 2 ** 31), skipped: 0, tried: [], token: null, toldAt: null, askedAt: null, askTold: false }
+      const connection: Connection = { id, name, url: `${DEMO_URL}${id}`, storage: 'device', sealed: null, addedAt: Date.now(), person: { login: 'visitor', name, role: 'client', device: null, trusted: false }, demo }
+      set({ connections: [...get().connections, connection], activeId: id, keys: { ...get().keys, [id]: DEMO_KEY } })
+      await save()
+      return connection
+    },
+
+    async updateDemo(id, patch) {
+      set({ connections: get().connections.map((c) => (c.id === id && c.demo ? { ...c, demo: { ...c.demo, ...patch } } : c)) })
       await save()
     },
 
@@ -209,6 +257,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
       await forgetPack(id)
       await clearRuns(id)
       await forgetDeviceKey(id)
+      await db.del(`demo:world:${id}`)
     },
 
     async setToken(id, token) {

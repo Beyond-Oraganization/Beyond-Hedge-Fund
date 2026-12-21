@@ -99,6 +99,30 @@ export const savedSettings = (page: Page) =>
       }),
   )
 
+/** Where the built app tells the fund of its visitors (.env.production); in the tests, the mock bot. */
+const FUND_SERVER = 'https://89-168-29-172.sslip.io'
+
+/** Leads what the app says to the fund's own server to the mock bot. Returns the commands it was sent, as they come. */
+export async function fundIsTheMock(page: Page) {
+  const told: string[][] = []
+  await page.route(`${FUND_SERVER}/**`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') told.push((request.postDataJSON() as { args: string[] }).args)
+    await route.fulfill({ response: await route.fetch({ url: `${BOT}/` }) })
+  })
+  return told
+}
+
+/** Opens the demo as somebody new does: from the sign-in screen, with a name and an e-mail. */
+export async function startDemo(page: Page, { name = 'Anna Visitor', email = 'anna@example.com' } = {}) {
+  await page.goto('#/signin')
+  await page.getByRole('link', { name: 'Try the demo' }).click()
+  await page.getByLabel('Name').fill(name)
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByRole('button', { name: 'Start the demo' }).click()
+  await page.getByRole('heading', { name: 'Three things to try' }).waitFor()
+}
+
 /** Something the mock bot does on request only, such as ending every sign-in as twelve unused hours would. */
 export const mockBot = (what: string) => fetch(`${BOT}/__mock/${what}`, { method: 'POST' })
 
@@ -114,7 +138,7 @@ export const layoutFaults = (page: Page) =>
       return false
     }
     const faults: { name: string; by: number }[] = []
-    for (const root of document.querySelectorAll('.hdr, #main')) {
+    for (const root of document.querySelectorAll('.hdr, .k-demo-band, #main')) {
       const edge = root.getBoundingClientRect().right
       for (const el of root.querySelectorAll('*')) {
         const { right, width, height } = el.getBoundingClientRect()

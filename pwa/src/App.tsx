@@ -34,6 +34,8 @@ const ClientStrategies = lazy(() => import('./features/menu/ClientStrategies.tsx
 const MenuEditor = lazy(() => import('./features/menu/MenuEditor.tsx'))
 const PublishedPage = lazy(() => import('./features/published/PublishedPage.tsx'))
 const Statement = lazy(() => import('./features/statements/Statement.tsx'))
+// The demo, for people who are not clients yet (src/demo).
+const DemoStart = lazy(() => import('./demo/DemoStart.tsx'))
 // Staff's Overview and clients (plan, section 7).
 const Overview = lazy(() => import('./features/overview/Overview.tsx'))
 const ClientsList = lazy(() => import('./features/clients/ClientsList.tsx'))
@@ -83,6 +85,7 @@ const router = createHashRouter([
       { path: 'connections', element: page(<Connections />) },
       { path: 'install', element: page(<Install />) },
       { path: 'signin', element: <SignIn /> },
+      { path: 'demo', element: page(<DemoStart />) },
       { path: 'me', element: page(<Me />) },
       { path: 'my-account', element: page(<MyAccount />) },
       { path: 'home', element: page(<Home />) },

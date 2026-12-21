@@ -33,7 +33,7 @@ const scannable = (link: string) => link.startsWith('otpauth://')
 function defaultServer(): string {
   const built = import.meta.env.VITE_FUND_API as string | undefined
   if (built) return built
-  return useConnections.getState().connections.findLast((connection) => connection.person)?.url ?? ''
+  return useConnections.getState().connections.findLast((connection) => connection.person && !connection.demo)?.url ?? ''
 }
 
 /**
@@ -235,6 +235,15 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
               )}
             </ConfirmWithCode>
           </Card>
+        ) : null}
+
+        {step.kind === 'password' ? (
+          <p>
+            New here?{' '}
+            <Link className="k-btn k-btn-quiet" to="/demo">
+              Try the demo
+            </Link>
+          </p>
         ) : null}
 
         <details className="foot">

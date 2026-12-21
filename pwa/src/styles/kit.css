@@ -129,6 +129,16 @@
 .k-pattern button[aria-pressed=true]::after{background:var(--c-fg)}
 .k-pattern button:focus-visible{outline:3px solid var(--c-fg);outline-offset:2px}
 .k-pattern button:disabled{opacity:.5;cursor:default}
+/* The demo: a band nobody can miss, on every screen and on paper; and what there is to try. */
+.k-demo-band{--px:clamp(16px,4vw,32px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px var(--px);border-bottom:var(--k-rule-strong) solid var(--c-fg);background:repeating-linear-gradient(-45deg,var(--paper) 0 14px,var(--grey-1) 14px 28px);color:var(--c-fg);font:500 var(--k-fs-s)/1.4 var(--f-r)}
+.k-demo-band p{margin:0}
+.k-demo-band .k-row{gap:8px}
+.k-demo-band .k-btn{padding-inline:10px;font-size:var(--k-fs-s)}
+.k-tries{display:grid;gap:var(--k-sp-3);margin:0;padding:0;list-style:none}
+.k-tries li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--k-sp-3)}
+.k-tries a{text-decoration:underline;text-underline-offset:3px}
+.k-try-mark{display:grid;place-items:center;width:28px;height:28px;border:var(--k-rule) solid var(--c-fg)}
+.k-tries .done .k-try-mark{background:var(--c-fg);color:var(--paper)}
 .k-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--k-sp-5)}
 .k-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--k-sp-3)}
 
@@ -306,6 +316,8 @@
   .hdr,.side,.bnav,.subnav,.banner,.busybar,.k-noprint{display:none!important}
   html,body,.main,.main .sec{background:#fff!important;color:#000!important}
   .main .sec{padding:0!important}
+  .k-demo-band{background:#fff;color:#000}
+  .k-demo-band .k-row{display:none}
   .k-statement{border:0;padding:0;background:#fff;--c-fg:#000;--paper:#fff}
   .k-statement .tbl-wrap.as-cards{display:block!important}
   .k-statement .cards{display:none!important}

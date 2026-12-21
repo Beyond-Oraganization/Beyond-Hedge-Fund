@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { Card } from '../../shared/ui/index.ts'
+import { personNow } from '../../state/clock.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
 import { monthName, useStatementMonths } from './statements.ts'
 
@@ -10,7 +11,7 @@ import { monthName, useStatementMonths } from './statements.ts'
  */
 export function StatementsCard({ client, base }: { client?: number; base: string }) {
   const months = useStatementMonths(client)
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = new Date(personNow()).toISOString().slice(0, 7)
   return (
     <Card title="Statements">
       <ClientRead query={months} what="statements">

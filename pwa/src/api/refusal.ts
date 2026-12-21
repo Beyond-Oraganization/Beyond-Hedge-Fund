@@ -6,7 +6,7 @@ import type { CommandError } from './types.ts'
 
 const TERMINAL_ONLY = new Set(['run', 'serve', 'ui', 'shell', 'exit', 'quit'])
 const WATCHABLE = new Set(['session', 'balance', 'positions'])
-const SECRET_OPTIONS = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key']
+const SECRET_OPTIONS = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key', '--token']
 
 /** Splits a typed line like the shell: on whitespace; "double quotes" group words. */
 export function splitCommandLine(line: string): string[] {
@@ -36,6 +36,8 @@ const hide = (option: string, value: string) => {
 
 /** The command line as it may be shown and stored: password and credential values replaced by ***. */
 export function describe(args: string[]): string {
+  // Nothing of what a visitor of the demo typed about themselves (Api/CommandRunner.cs).
+  if (args[0] === 'visitors' && args[1] === 'join') return 'visitors join'
   const shown: string[] = []
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string

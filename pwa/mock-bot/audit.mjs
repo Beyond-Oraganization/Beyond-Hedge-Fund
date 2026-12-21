@@ -1,7 +1,7 @@
 // The mock bot's audit log (Fund/AuditTrail.cs, `audit --json` in Beyond-Bot-Bybit): every command that changes something,
 // refused ones too, newest first, with who sent it. Reads are not logged, as on the real bot.
 const CHANGES = new Set(['people add', 'people role', 'people disable', 'people enable', 'people reset-code', 'people reset-password', 'clients add', 'clients link',
-  'clients unlink', 'fund manage', 'fund unmanage', 'cashflows add', 'trading start', 'trading stop', 'orders place', 'orders close', 'orders clear', 'register', 'credentials', 'signin', 'signout', 'keys add', 'keys rename', 'keys remove'])
+  'clients unlink', 'fund manage', 'fund unmanage', 'cashflows add', 'trading start', 'trading stop', 'orders place', 'orders close', 'orders clear', 'register', 'credentials', 'signin', 'signout', 'keys add', 'keys rename', 'keys remove', 'visitors promote', 'visitors remove'])
 const SECRET = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key']
 
 const option = (args, name) => {
@@ -11,7 +11,7 @@ const option = (args, name) => {
   return at >= 0 ? (args[at + 1] ?? null) : null
 }
 const hide = (args) => args.map((a, i) => (SECRET.includes(args[i - 1] ?? '') ? '***' : SECRET.some((s) => a.startsWith(`${s}=`)) ? `${a.split('=')[0]}=***` : a)).join(' ')
-const keyOf = (args) => (['people', 'clients', 'fund', 'cashflows', 'trading', 'orders', 'keys'].includes(args[0]) ? `${args[0]} ${args[1]}` : args[0])
+const keyOf = (args) => (['people', 'clients', 'fund', 'cashflows', 'trading', 'orders', 'keys', 'visitors'].includes(args[0]) ? `${args[0]} ${args[1]}` : args[0])
 
 export function createAudit(now = () => Date.now()) {
   const entries = []

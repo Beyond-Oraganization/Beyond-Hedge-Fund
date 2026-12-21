@@ -5,9 +5,9 @@ const ORDER = ['error', 'warn', 'info']
 
 /**
  * `portfolio`: the mock's createPortfolio; `clients`: its createClients (run is used for the list); `sessions()`: the bot's
- * sessions (name, key, lastTick); `now()`: the bot's clock.
+ * sessions (name, key, lastTick); `now()`: the bot's clock; `asking()`: the demo's visitors who ask to become clients (the owner's only).
  */
-export function overview(args, { portfolio, clients, sessions, now }) {
+export function overview(args, { portfolio, clients, sessions, now, asking = () => [] }) {
   const accounts = portfolio.portfolio(['portfolio', '--json']).json.accounts
   const all = clients.run(['clients', 'list', '--json']).json
   const running = sessions()
@@ -33,6 +33,8 @@ export function overview(args, { portfolio, clients, sessions, now }) {
   }
   for (const { login } of managed)
     if (!all.some((c) => c.accounts.includes(login))) alerts.push({ severity: 'info', kind: 'accountNoClient', text: `${login} is managed but belongs to no client.`, account: login, client: null, session: null })
+  const visitors = asking()
+  if (visitors.length) alerts.push({ severity: 'info', kind: 'visitorAsked', text: visitors.length === 1 ? `${visitors[0]} tried the demo and asks to become a client.` : `${visitors.length} visitors of the demo ask to become clients, ${visitors[0]} last.`, account: null, client: null, session: null })
   alerts.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity))
   const json = { at: new Date(now()).toISOString(), totals, clients: all.length, accounts: managed.length, sessions: running.length, alerts }
   return answer(json, `${all.length} client(s), ${managed.length} managed account(s), ${running.length} strategy session(s).`, args.includes('--json'))
