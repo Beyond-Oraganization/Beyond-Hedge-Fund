@@ -25,11 +25,24 @@ const BOT_URL = 'https://fund.test:8443'
 let clients: MockClients
 let menu: MockMenu
 let sent: string[][] = []
+/** The account each read of what trades named (X-BeyondBot-Account). */
+let strategiesOf: (string | null)[] = []
 
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
     const { args } = (await request.json()) as { args: string[] }
     sent.push(args)
+    // Staff reach every managed account; each one's strategies are read for it.
+    if (args[0] === 'accounts')
+      return HttpResponse.json({ command: 'accounts', elapsedMs: 1, ok: true, exitCode: 0, output: '', blocks: [], error: null, account: null, connection: null,
+        json: ['demo', 'fund-gold'].map((login) => ({ login, broker: 'CTrader', mode: 'Demo', current: login === 'demo', connected: true, balance: 1000, currency: 'EUR', strategies: 1 })) })
+    if (args[0] === 'session') {
+      const account = request.headers.get('X-BeyondBot-Account')
+      strategiesOf.push(account)
+      const running = [{ name: account === 'demo' ? 'Gold steady' : 'Staff only', strategy: 'sample', market: { symbol: 'XAUUSD', interval: 'OneHour' }, parameters: {}, rules: [], sizing: { method: 'Percent', value: 10, kelly: null },
+        startedAt: '2026-12-01T10:00:00Z', ticks: 1, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, nextTickAt: '2026-12-01T11:00:00Z', budget: null }]
+      return HttpResponse.json({ command: 'session', elapsedMs: 1, ok: true, exitCode: 0, output: '', blocks: [], error: null, account, connection: null, json: running })
+    }
     const fund = createPortfolio(() => Date.now())
     const answer = args[0] === 'portfolio' ? fund.portfolio(args) : args[0] === 'activity' ? fund.activity(args) : args[0] === 'menu' || args[1] === 'limits' ? menu.run(args) : clients.run(args)
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 3, ok: answer.exitCode === 0, account: null, connection: null, ...answer } satisfies CommandResult)
@@ -58,6 +71,7 @@ beforeEach(() => {
   clients = createClients(createPeople().roleOf)
   menu = createMenu({ clientOf: (login) => clients.clientOf(login) })
   sent = []
+  strategiesOf = []
 })
 afterEach(() => {
   cleanup()
@@ -213,6 +227,16 @@ describe('Viewing as a client', () => {
     expect(await screen.findByText('You are seeing what Carol Example sees')).toBeInTheDocument()
     expect(await screen.findByText('Your portfolio')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'All activity' })).not.toBeInTheDocument()
+  })
+
+  it('shows what trades for the client, read for their accounts only, never all of staff’s', async () => {
+    show('/clients/1/view', 'staff')
+
+    const trading = await screen.findByRole('region', { name: 'Trading for you' })
+    expect(await within(trading).findByText('Gold steady')).toBeInTheDocument()
+    expect(screen.queryByText('Staff only')).not.toBeInTheDocument()
+    expect(within(trading).queryByRole('link', { name: 'Strategies' })).not.toBeInTheDocument()
+    expect(new Set(strategiesOf)).toEqual(new Set(['demo']))
   })
 
   it('shows a client without an account what they would see', async () => {

@@ -2,6 +2,7 @@ import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { Section } from '../../components/ui.tsx'
+import { useMyAccounts } from '../../hooks/accounts.ts'
 import { Badge, Banner, Button, ButtonLink, Card, EmptyState, PageHeader } from '../../shared/ui/index.ts'
 import { AccountValue } from '../portfolio/Home.tsx'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
@@ -109,6 +110,7 @@ function People({ client }: { client: Client }) {
 /** What the client sees on their Home: each linked account's value and returns, and the way to see their whole Home. */
 function WhatTheClientSees({ client }: { client: Client }) {
   const portfolio = usePortfolio()
+  const { nameOf } = useMyAccounts()
   return (
     <Card title="What the client sees" actions={<ButtonLink to={`/clients/${client.id}/view`} variant="secondary">View as client</ButtonLink>}>
       <ClientRead query={portfolio} what="portfolio">
@@ -117,7 +119,7 @@ function WhatTheClientSees({ client }: { client: Client }) {
           return accounts.length ? (
             <div className="k-stack">
               {accounts.map((account) => (
-                <AccountValue key={account.login} account={account} named={accounts.length > 1} />
+                <AccountValue key={account.login} account={account} name={accounts.length > 1 ? nameOf(account.login) : null} />
               ))}
             </div>
           ) : (

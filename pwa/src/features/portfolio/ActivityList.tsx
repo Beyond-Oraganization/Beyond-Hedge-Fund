@@ -20,7 +20,7 @@ export function dayName(at: string, now = Date.now()): string {
 export function ActivityList({
   items,
   currencyOf = () => null,
-  showAccount = false,
+  nameOf = null,
   stamp = 'time',
 }: {
   items: ActivityItem[]
@@ -28,7 +28,8 @@ export function ActivityList({
   stamp?: 'time' | 'day'
   /** Each account's currency, from the portfolio (the activity names only the account). */
   currencyOf?: (account: string) => string | null
-  showAccount?: boolean
+  /** What the client calls each account: named on every line when they have several. */
+  nameOf?: ((account: string) => string) | null
 }) {
   return (
     <ul className="k-feed">
@@ -39,7 +40,7 @@ export function ActivityList({
           </time>
           <span className="k-feed-text">
             {plainActivity(item.text)}
-            {showAccount ? <span className="k-feed-account"> · {item.account}</span> : null}
+            {nameOf ? <span className="k-feed-account"> · {nameOf(item.account)}</span> : null}
           </span>
           {item.amount == null ? null : item.kind === 'close' ? (
             <Change kind="money" value={item.amount} currency={currencyOf(item.account) ?? undefined} />

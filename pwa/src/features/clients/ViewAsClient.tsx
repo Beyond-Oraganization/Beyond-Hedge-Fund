@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { useParams } from 'react-router'
 import { Section } from '../../components/ui.tsx'
+import { useMyAccounts } from '../../hooks/accounts.ts'
 import { useTitle } from '../../hooks/env.ts'
 import { Banner, ButtonLink } from '../../shared/ui/index.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
@@ -18,6 +19,8 @@ export default function ViewAsClient() {
   const { id } = useParams()
   const clients = useClients()
   const client = clients.data?.parsed.ok ? clients.data.parsed.value.find((c) => String(c.id) === id) : undefined
+  const { nameOf } = useMyAccounts()
+  const several = (client?.accounts.length ?? 0) > 1
   useTitle(client ? `${client.name} as client` : 'View as client')
   return (
     <>
@@ -43,9 +46,9 @@ export default function ViewAsClient() {
       {client?.accounts.map((login) => (
         <Fragment key={login}>
           <Section>
-            <h2 className="h2">Trading account {login}</h2>
+            <h2 className="h2">{several ? nameOf(login) : `Trading account ${login}`}</h2>
           </Section>
-          <TradingAccount login={login} preview />
+          <TradingAccount login={login} name={several ? nameOf(login) : null} preview />
         </Fragment>
       ))}
     </>

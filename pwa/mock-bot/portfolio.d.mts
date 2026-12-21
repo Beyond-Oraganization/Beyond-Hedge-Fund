@@ -8,4 +8,4 @@ export type MockPortfolio = {
   statement(args: string[], client: { id: number; name: string; accounts: string[] }): Answer
 }
 
-export function createPortfolio(now: () => number): MockPortfolio
+export function createPortfolio(now: () => number, reach?: () => { login: string; balance?: number; currency?: string; sessions?: { name: string; startedAt: number }[] }[]): MockPortfolio

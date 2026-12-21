@@ -1,11 +1,9 @@
-import { useQueries } from '@tanstack/react-query'
-import { CommandFailure } from '../../api/client.ts'
-import { queryKey, useBot } from '../../api/bot.ts'
 import { marketLabel } from '../../api/intervals.ts'
-import { parseStrategies, sessionName } from '../../api/session.ts'
+import { sessionName } from '../../api/session.ts'
 import type { TradingSessionState } from '../../api/types.ts'
 import { Section, Skeleton } from '../../components/ui.tsx'
 import { fmtMoney } from '../../format.ts'
+import { useAccountSessions } from '../../hooks/accountSessions.ts'
 import { useAccounts } from '../../hooks/accounts.ts'
 import { leverageWords } from '../../strategy/leverage.ts'
 import { signalWords } from '../../strategy/signals.ts'
@@ -45,29 +43,13 @@ function lastTick(row: Row) {
  * (`session strategies --json` for that account), so one account that fails does not hide the others.
  */
 export function AllSessions() {
-  const { connection, queue, ready } = useBot()
   const { accounts } = useAccounts()
-  const logins = accounts.map((account) => account.login)
-  const reads = useQueries({
-    queries: logins.map((login) => ({
-      queryKey: queryKey(connection?.id, 'strategies-of', [login]),
-      enabled: ready && Boolean(queue),
-      refetchInterval: 30_000,
-      staleTime: 10_000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const outcome = await queue!.run(['session', 'strategies', '--json'], { priority: 'view', signal, account: login })
-        if (outcome.kind !== 'ok') throw new CommandFailure(outcome)
-        const reading = parseStrategies(outcome.result)
-        if (!reading.ok) throw new Error(reading.reason)
-        return reading.value.map((session): Row => ({ ...session, account: login }))
-      },
-    })),
-  })
+  const reads = useAccountSessions(accounts.map((account) => account.login))
 
   // With one account, the screen's own session cards already show every session.
-  if (logins.length < 2) return null
-  const rows = reads.flatMap((read) => read.data ?? [])
-  const failed = reads.map((read, index) => (read.error ? `${logins[index]}: ${read.error.message}` : null)).filter(Boolean)
+  if (reads.length < 2) return null
+  const rows = reads.flatMap(({ login, query }) => (query.data?.parsed.ok ? query.data.parsed.value.map((session): Row => ({ ...session, account: login })) : []))
+  const failed = reads.map(({ login, query }) => (query.error ? `${login}: ${query.error.message}` : query.data && !query.data.parsed.ok ? `${login}: ${query.data.parsed.reason}` : null)).filter(Boolean)
 
   const columns: Column<Row>[] = [
     { key: 'account', header: 'Account', card: 'sub', render: (row) => row.account },
@@ -95,7 +77,7 @@ export function AllSessions() {
     <Section label="Every session">
     <Card title="Every session, every account">
       {failed.length ? <Banner tone="warn" title="Some accounts could not be read">{failed.join(' · ')}</Banner> : null}
-      {reads.some((read) => read.isPending) && !rows.length ? (
+      {reads.some(({ query }) => query.isPending) && !rows.length ? (
         <Skeleton lines={3} />
       ) : rows.length ? (
         <DataTable surface="paper" columns={columns} rows={rows} rowKey={(row) => `${row.account}/${sessionName(row)}`} caption="Strategy sessions" />

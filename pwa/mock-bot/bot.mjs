@@ -230,7 +230,7 @@ export function createBot(options = {}) {
   const rand = prng(options.seed ?? 7)
   const startedAt = now() - 3 * 86400e3 - 4 * 3600e3
 
-  // The registered trading accounts (Accounts/AccountRegistry.cs): one simulated broker account stands behind all of them.
+  // The registered trading accounts (Accounts/AccountRegistry.cs); each has its own books (below).
   const users = new Map([['demo', { login: 'demo', password: 'demo-password', credentials: {}, broker: 'CTrader', mode: 'Demo' }]])
   const s = {
     /** The account the running command acts on (set by run()). */
@@ -239,19 +239,47 @@ export function createBot(options = {}) {
     open: new Map(),
     /** The account a run without a connection acts on: the old single-login bot, for direct callers and tests. */
     startupUser: null,
-    loginAt: null,
-    account: { broker: 'cTrader', mode: 'Demo', accountId: '5012345', balance: 10000, currency: 'EUR', leverage: 30 },
     markets: new Map(),
     loaded: new Set(),
-    positions: [],
-    records: [],
-    sessions: new Map(),
     /** Stored backtests, oldest first (Persistence/IBacktestRepository.cs). */
     backtests: [],
-    stats: { startBalance: null, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 },
     nextOrder: 812345,
     orderingBug: options.orderingBug ?? false,
     databaseDown: options.databaseDown ?? false,
+  }
+
+  // ---------- each account's own books at its broker: its money, positions, orders, strategies and figures ----------
+  // The candles are everyone's: an account can trade on another's (data-sources.mjs).
+  const books = new Map()
+  /** A registered account, or one `fund add-account` made (clients.mjs); anything unknown is a cTrader practice account. */
+  const kindOf = (login) => users.get(login.toLowerCase()) ?? options.dataSources?.().accountOf(login) ?? { broker: 'CTrader', mode: 'Demo' }
+  const atBroker = ({ broker, mode }) =>
+    broker === 'Bybit'
+      ? { broker: 'Bybit', mode, accountId: String(24017000 + books.size), balance: 5000, currency: 'USDT', leverage: 10 }
+      : { broker: 'cTrader', mode, accountId: String(5012345 + books.size), balance: 10000, currency: 'EUR', leverage: 30 }
+  function bookOf(login) {
+    const key = login.toLowerCase()
+    if (!books.has(key))
+      books.set(key, { login: key, loginAt: now(), account: atBroker(kindOf(login)), positions: [], records: [], sessions: new Map(), stats: { startBalance: null, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 } })
+    return books.get(key)
+  }
+  // `s.account`, `s.positions` and the others are the books of the account the running command acts on.
+  for (const name of ['loginAt', 'account', 'positions', 'records', 'sessions', 'stats'])
+    Object.defineProperty(s, name, {
+      enumerable: true,
+      get: () => bookOf(s.user ?? s.startupUser ?? 'demo')[name],
+      set: (value) => {
+        bookOf(s.user ?? s.startupUser ?? 'demo')[name] = value
+      },
+    })
+  /** Every account's strategies: they share the candles. */
+  const everySession = () => [...books.values()].flatMap((book) => [...book.sessions.values()])
+  /** Opens an account (Hosting/Logins.cs): its figures count from now. */
+  function openAccount(login) {
+    const book = bookOf(login)
+    book.loginAt = now()
+    book.stats = { startBalance: book.account.balance, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 }
+    s.open.set(login.toLowerCase(), { login, signedInAt: now() })
   }
 
   // ---------- candles ----------
@@ -397,6 +425,11 @@ export function createBot(options = {}) {
   }
   const toAccount = (amount, currency) => {
     if (currency === s.account.currency) return { value: amount, converted: false, ok: true }
+    if (s.account.currency === 'USDT') {
+      if (currency === 'USD') return { value: amount, converted: true, ok: true }
+      if (currency === 'PLN') return { value: (amount / quote('EURPLN')) * quote('EURUSD'), converted: true, ok: true }
+      return { value: null, converted: false, ok: false }
+    }
     if (currency === 'USD' || currency === 'USDT') return { value: amount / quote('EURUSD'), converted: true, ok: true }
     if (currency === 'PLN') return { value: amount / quote('EURPLN'), converted: true, ok: true }
     return { value: null, converted: false, ok: false }
@@ -470,13 +503,19 @@ export function createBot(options = {}) {
     return (session.lastTick = { ...base, outcome: preview ? 'Preview' : 'Evaluated', candle: json, insight, candlesAdded: added, trade, elapsed: F.span(3 + Math.round(rand() * 20)), nextTickAt })
   }
   function runTicks() {
-    for (const session of s.sessions.values()) {
-      const market = s.markets.get(session.key)
-      if (market && now() >= session.nextTickAt) {
-        tick(session)
-        session.nextTickAt = nextBoundary(market.interval.ms)
+    const acting = s.user
+    for (const book of books.values()) {
+      // Its trades go to its own account, whichever one a command acts on just now.
+      s.user = book.login
+      for (const session of book.sessions.values()) {
+        const market = s.markets.get(session.key)
+        if (market && now() >= session.nextTickAt) {
+          tick(session)
+          session.nextTickAt = nextBoundary(market.interval.ms)
+        }
       }
     }
+    s.user = acting
   }
   const timer = options.ticking === false ? null : setInterval(runTicks, 1000)
   timer?.unref?.()
@@ -485,7 +524,7 @@ export function createBot(options = {}) {
   const orderJson = (o) => ({ orderId: o.orderId, symbol: o.symbol, quantity: o.quantity, price: o.price, status: o.status, type: o.type, side: o.side, createdAt: new Date(o.createdAt).toISOString() })
   function snapshot() {
     const t = now()
-    if (s.orderingBug && new Set([...s.loaded, ...[...s.sessions.values()].map((x) => x.key)]).size >= 2)
+    if (s.orderingBug && new Set([...s.loaded, ...everySession().map((x) => x.key)]).size >= 2)
       throw new Exit(1, 'Failed to compare two elements in the array.', null)
     const positions = s.positions.map((p) => {
       const current = quote(p.symbol)
@@ -504,7 +543,7 @@ export function createBot(options = {}) {
     const unrealized = round(positions.filter((p) => p.inAccountCurrency).reduce((sum, p) => sum + p.unrealizedProfit, 0), 2)
     const exposure = round(s.positions.reduce((sum, p) => sum + (toAccount(p.quantity * quote(p.symbol), symbolInfo(p.symbol).quote).value ?? 0), 0), 2)
     const change = s.stats.startBalance == null ? null : round(s.account.balance - s.stats.startBalance, 2)
-    const freshness = [...new Set([...s.loaded, ...[...s.sessions.values()].map((x) => x.key)])].sort().map((key) => {
+    const freshness = [...new Set([...s.loaded, ...everySession().map((x) => x.key)])].sort().map((key) => {
       const m = s.markets.get(key)
       const newest = m?.candles.at(-1)
       return { market: { symbol: m.symbol, interval: m.interval.name }, candles: m.candles.length, newestOpenTime: newest ? new Date(newest.openTime).toISOString() : null, age: newest ? F.span(t - newest.closeTime) : null }
@@ -708,13 +747,7 @@ export function createBot(options = {}) {
   // Opens the account unless it is open (another connection may have it open, with its strategies).
   function signIn(o, login) {
     const user = users.get(login.toLowerCase())
-    if (!s.open.has(login.toLowerCase())) {
-      if (!s.open.size) {
-        s.loginAt = now()
-        s.stats = { startBalance: s.account.balance, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 }
-      }
-      s.open.set(login.toLowerCase(), { login: user?.login ?? login, signedInAt: now() })
-    }
+    if (!s.open.has(login.toLowerCase())) openAccount(user?.login ?? login)
     s.user = user?.login ?? login
     const mode = (user?.mode ?? 'Demo') === 'Live' ? 'LIVE' : 'DEMO'
     o.text(`Connecting to ${user?.broker ?? 'CTrader'} ${mode === 'LIVE' ? 'LIVE' : 'Demo'}…`)
@@ -723,12 +756,12 @@ export function createBot(options = {}) {
   }
 
   const describeAccount = (login, current) => {
-    const user = users.get(login.toLowerCase())
     const open = s.open.get(login.toLowerCase())
-    const made = user ? null : options.dataSources?.().accountOf(login)
+    const { broker, mode } = kindOf(login)
+    const { account, sessions } = bookOf(login)
     return {
-      login: open?.login ?? login, broker: user?.broker ?? made?.broker ?? 'CTrader', mode: user?.mode ?? made?.mode ?? 'Demo', current, connected: true,
-      accountId: s.account.accountId, balance: s.account.balance, currency: s.account.currency, strategies: s.sessions.size,
+      login: open?.login ?? login, broker, mode, current, connected: true,
+      accountId: account.accountId, balance: account.balance, currency: account.currency, strategies: sessions.size,
       signedInAt: new Date(open?.signedInAt ?? now()).toISOString(), error: null,
     }
   }
@@ -888,7 +921,7 @@ export function createBot(options = {}) {
       const t = now()
       o.table(['Symbol', 'Interval', 'Candles', 'First', 'Newest', 'Age', 'Trading', 'Feed'], [...s.markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.interval.ms - b.interval.ms).map((m) => [
         m.symbol, m.interval.code, F.count(m.candles.length), F.time(m.candles[0]?.openTime), F.time(m.candles.at(-1)?.openTime),
-        m.candles.length ? F.duration((t - m.candles.at(-1).closeTime) / 1000) : '–', [...s.sessions.values()].some((x) => x.key === keyOf(m.symbol, m.interval.code)) ? 'yes' : '', 'cTrader',
+        m.candles.length ? F.duration((t - m.candles.at(-1).closeTime) / 1000) : '–', everySession().some((x) => x.key === keyOf(m.symbol, m.interval.code)) ? 'yes' : '', 'cTrader',
       ]))
     },
     // What the current account's broker trades (MarketSymbolsCommand, bot 2.13.0).
@@ -950,7 +983,7 @@ export function createBot(options = {}) {
         o.text(`Nothing stored for ${pos[0]} ${pos[1] ?? ''}.`)
         return 1
       }
-      if (targets.some((m) => [...s.sessions.values()].some((x) => x.key === keyOf(m.symbol, m.interval.code)))) throw new Exit(1, `That market is being traded. Stop it first with: trading stop ${symbol}`)
+      if (targets.some((m) => everySession().some((x) => x.key === keyOf(m.symbol, m.interval.code)))) throw new Exit(1, `That market is being traded. Stop it first with: trading stop ${symbol}`)
       const candles = targets.reduce((sum, m) => sum + m.candles.length, 0)
       if (!opt.yes) throw new Exit(1, `Delete ${targets.map((m) => `${m.symbol} ${m.interval.code}`).join(', ')} and its ${F.count(candles)} candles? Pass --yes to confirm without being asked.`)
       for (const m of targets) {
@@ -1126,8 +1159,8 @@ export function createBot(options = {}) {
       const amount = readBudget(input.opt.budget)
       const leverage = readLeverage(input.opt.leverage)
       requireLogin()
-      if (users.get(s.user.toLowerCase())?.mode === 'Live' && !input.opt.live)
-        throw new Exit(1, `'${s.user}' is a LIVE ${users.get(s.user.toLowerCase()).broker} account: this strategy trades real money. Start it? Pass --live to confirm without being asked.`)
+      if (s.account.mode === 'Live' && !input.opt.live)
+        throw new Exit(1, `'${s.user}' is a LIVE ${s.account.broker} account: this strategy trades real money. Start it? Pass --live to confirm without being asked.`)
       const routed = routedMarket(input)
       const market = marketOrFail(input.symbol, input.interval)
       const traded = routed?.traded ?? market.symbol
@@ -1153,7 +1186,7 @@ export function createBot(options = {}) {
       const preview = tick(session, true)
       s.sessions.set(name, session)
       insightPanel(o, market, preview)
-      o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${traded} ${market.interval.code} with sample on cTrader DEMO (${describeParams(input.params, input.rules)}).`)
+      o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${traded} ${market.interval.code} with sample on ${s.account.broker} ${s.account.mode === 'Live' ? 'LIVE' : 'DEMO'} (${describeParams(input.params, input.rules)}).`)
       if (routed) o.text(`  Signals: ${signalsFrom(routed.data)}.`)
       o.text(`  Position sizing: ${sizingWords(sizing)}${sizing.kelly ? `, from ${kellyBasisWords(sizing.kelly)}` : ''}.`)
       o.text(`  Leverage: ${leverageDescribe(leverage)}.`)
@@ -1233,7 +1266,7 @@ export function createBot(options = {}) {
       const quantity = Number(quantityText)
       if (!side) throw new Exit(1, `Requested value '${sideText}' was not found.`)
       const symbol = symbolText.toUpperCase()
-      if (!opt.yes) throw new Exit(1, `Place a market ${side.toLowerCase()} of ${F.number(quantity)} ${symbol} on cTrader DEMO? Pass --yes to confirm without being asked.`)
+      if (!opt.yes) throw new Exit(1, `Place a market ${side.toLowerCase()} of ${F.number(quantity)} ${symbol} on ${s.account.broker} ${s.account.mode === 'Live' ? 'LIVE' : 'DEMO'}? Pass --yes to confirm without being asked.`)
       if (!SYMBOLS[symbol]) throw new Exit(1, `Unknown cTrader symbol: ${symbol}`, BROKER_HINT)
       if (!(quantity > 0)) throw new Exit(1, 'cTrader order error INVALID_REQUEST: Order volume must be positive.', BROKER_HINT)
       o.text('Placing…')
@@ -1462,6 +1495,13 @@ COMMANDS:
     run,
     state: s,
     now,
+    openAccount,
+    everySession,
+    /** An account's money and strategies as they stand, for what the fund works out over it (menu.mjs, portfolio.mjs). */
+    accountOf(login) {
+      const { account, sessions } = bookOf(login)
+      return { balance: account.balance, currency: account.currency, live: account.mode === 'Live', sessions: [...sessions.values()] }
+    },
     advance(ms) {
       offset += ms
       runTicks()

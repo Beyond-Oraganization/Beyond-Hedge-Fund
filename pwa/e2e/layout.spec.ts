@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sectionsFor, type Role } from '../src/app/nav.ts'
-import { connect, layoutFaults, resetBot, shown, signInAs } from './helpers.ts'
+import { BOT, connect, KEY, layoutFaults, resetBot, shown, signInAs } from './helpers.ts'
 
 /**
  * Nothing on any page reaches past the edge of the screen, from a small phone to a wide window, for each role. The page cuts off
@@ -13,19 +13,28 @@ const OPENED_FROM_OTHERS = ['/markets/XAUUSD/1h', '/backtest/combined', '/backte
 /** The pages with an account's positions: the widest table of the app, and the one that has to be there to prove anything. */
 const WITH_POSITIONS = ['/', '/clients/1/view', '/my-account']
 
-const PEOPLE: { login: string; role: Role; others: string[] }[] = [
-  { login: 'olga', role: 'owner', others: [...OPENED_FROM_OTHERS, '/connect', '/signin'] },
-  { login: 'sam', role: 'staff', others: OPENED_FROM_OTHERS },
-  { login: 'carol', role: 'client', others: [`/me/statements/${STATEMENT}`] },
+/** Links carol a Bybit account beside her cTrader one, as the owner's scripts do with the API key. */
+async function secondAccount() {
+  const args = ['fund', 'add-account', '--broker', 'Bybit', '--credential', 'API_KEY=k', '--credential', 'API_SECRET=s', '--client', '1', '--json']
+  const answer = await fetch(BOT, { method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ args }) })
+  expect(((await answer.json()) as { ok: boolean }).ok).toBe(true)
+}
+
+const PEOPLE: { login: string; role: Role; others: string[]; title: string; before?: () => Promise<void>; positions?: string[] }[] = [
+  { login: 'olga', role: 'owner', others: [...OPENED_FROM_OTHERS, '/connect', '/signin'], title: 'owner' },
+  { login: 'sam', role: 'staff', others: OPENED_FROM_OTHERS, title: 'staff' },
+  { login: 'carol', role: 'client', others: [`/me/statements/${STATEMENT}`], title: 'client' },
+  // Every account's strategies, its name and a choice of account on most of a client's pages.
+  { login: 'carol', role: 'client', others: ['/my-strategies?account=c1-bybit-1', '/my-account?account=demo'], title: 'client with two accounts', before: secondAccount, positions: ['/my-account?account=demo'] },
 ]
 
 /** Opens a page and waits until it shows what it read, not the bars that stand in for it. */
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, positions = WITH_POSITIONS) {
   await page.goto(`#${path}`)
   // The screen being left can stay in the page, hidden, while the next one loads: wait for a visible heading.
   await page.locator('main h1').filter({ visible: true }).first().waitFor()
   await expect(page.locator('main .skeleton').filter({ visible: true })).toHaveCount(0)
-  if (WITH_POSITIONS.includes(path)) await expect(shown(page.getByText('XAUUSD', { exact: true }))).toBeVisible()
+  if (positions.includes(path)) await expect(shown(page.getByText('XAUUSD', { exact: true }))).toBeVisible()
 }
 
 /** The header with every button it can have: Install shows where the app can be installed, as iPhones and Android always offer. */
@@ -47,9 +56,10 @@ test.beforeEach(async ({ isMobile }) => {
   await resetBot()
 })
 
-for (const { login, role, others } of PEOPLE) {
-  test(`${role}: every page fits the screen, from a small phone to a wide window`, async ({ page }) => {
+for (const { login, role, others, title, before, positions } of PEOPLE) {
+  test(`${title}: every page fits the screen, from a small phone to a wide window`, async ({ page }) => {
     test.setTimeout(240_000)
+    await before?.()
     await page.goto('#/signin')
     await signInAs(page, login)
     await expect(page).toHaveURL(role === 'client' ? /#\/home$/ : /#\/overview$/)
@@ -57,7 +67,7 @@ for (const { login, role, others } of PEOPLE) {
 
     const pages = [...sectionsFor(role, { person: true }).flatMap((section) => section.items.map((item) => item.to)), ...others]
     for (const path of pages) {
-      await open(page, path)
+      await open(page, path, positions)
       await fitsAtEveryWidth(page, path)
     }
   })

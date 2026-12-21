@@ -25,12 +25,16 @@ import { cashFlowsUnconfirmed, parsePortfolio, type AccountPortfolio } from './p
  */
 const BOT_URL = 'https://fund.test:8443'
 const KEY = 'k'.repeat(40)
-type Name = 'portfolio' | 'activity' | 'session' | 'menu'
+type Name = 'portfolio' | 'activity' | 'session' | 'menu' | 'accounts'
 const CAROL = { login: 'carol', name: 'Carol Example', email: null, role: 'client' as const }
 type Change = (json: unknown) => unknown
 /** A change to the mock's answer, or a failure instead of it. */
 let changes: Partial<Record<Name, Change>> = {}
 let failures: Partial<Record<Name, () => Response>> = {}
+/** The client's accounts, as `accounts --json` lists them; each one's strategies are read for it (X-BeyondBot-Account). */
+let accounts: { login: string; broker: string; mode: string }[] = []
+/** An account the trading process does not have open: the bot answers 403 for it. */
+let closed: string | null = null
 
 const result = (partial: Partial<CommandResult>) =>
   HttpResponse.json({ command: 'x', exitCode: 0, ok: true, elapsedMs: 5, output: '', blocks: [], error: null, json: null, ...partial } satisfies CommandResult)
@@ -40,8 +44,11 @@ const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
     const { args } = (await request.json()) as { args: string[] }
     const name = args[0] as Name
+    const account = request.headers.get('X-BeyondBot-Account')
     const failure = failures[name]
     if (failure) return failure()
+    if (account && account === closed) return HttpResponse.json({ command: 'x', exitCode: 2, ok: false, elapsedMs: 1, output: '', blocks: [], error: { message: `You cannot reach the account '${account}'.`, hint: null }, json: null }, { status: 403 })
+    if (name === 'accounts') return result({ json: accounts.map((one) => ({ ...one, current: false, connected: true, balance: 1000, currency: 'EUR', strategies: 1 })) })
     const fund = createPortfolio(() => Date.now())
     // Home also reads what trades for the client (`session strategies`) and the menu's names, as carol.
     const answer =
@@ -72,6 +79,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   changes = {}
   failures = {}
+  accounts = [{ login: 'demo', broker: 'CTrader', mode: 'Demo' }]
+  closed = null
 })
 afterEach(() => {
   cleanup()
@@ -163,13 +172,56 @@ describe('Home', () => {
     expect(await screen.findByText('No account is linked to you yet')).toBeInTheDocument()
   })
 
-  it('names each account when there are several', async () => {
+  it('names each account when there are several, and says on which one each strategy trades', async () => {
+    accounts = [...accounts, { login: 'second', broker: 'Bybit', mode: 'Live' }]
     changes.portfolio = (json) => ({ accounts: [account(json), { ...account(json), login: 'second', currency: 'USDT' }] })
     show(<Home />)
 
-    expect(await screen.findByRole('heading', { name: 'Account demo' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Account second' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'cTrader · Demo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bybit · Live' })).toBeInTheDocument()
     expect(screen.getByText(/USDT$/)).toBeInTheDocument()
+    expect(await screen.findByText('Everything is running')).toBeInTheDocument()
+    const trading = screen.getByRole('region', { name: 'Trading for you' })
+    expect(within(trading).getAllByText(/^· Gold, since .+ · (cTrader · Demo|Bybit · Live)$/)).toHaveLength(2)
+  })
+
+  it('calls an account it has not been told about by its login', async () => {
+    changes.portfolio = (json) => ({ accounts: [account(json), { ...account(json), login: 'second' }] })
+    show(<Home />)
+
+    expect(await screen.findByRole('heading', { name: 'second' })).toBeInTheDocument()
+  })
+
+  it('looks at every account: a strategy failing on the second is named with it, and not everything is running', async () => {
+    accounts = [...accounts, { login: 'second', broker: 'Bybit', mode: 'Demo' }]
+    let reads = 0
+    changes.session = (json) => (++reads % 2 ? json : (json as Record<string, unknown>[]).map((s) => ({ ...s, lastError: 'The broker refused the order.', lastErrorAt: new Date().toISOString() })))
+    show(<Home />)
+
+    expect(await screen.findByText('A strategy could not trade just now')).toBeInTheDocument()
+    expect(screen.getByText(/^A strategy run by the fund on (cTrader|Bybit) · Demo\. The fund sees this too/)).toBeInTheDocument()
+    expect(screen.queryByText('Everything is running')).not.toBeInTheDocument()
+  })
+
+  it('says which account could not be read, shows the other’s strategies, and does not say everything is running', async () => {
+    accounts = [...accounts, { login: 'second', broker: 'Bybit', mode: 'Demo' }]
+    closed = 'second'
+    show(<Home />)
+
+    expect(await screen.findByText('Bybit · Demo could not be read just now')).toBeInTheDocument()
+    expect(screen.queryByText('Everything is running')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Trading for you' })).getByText('A strategy run by the fund')).toBeInTheDocument()
+  })
+
+  it('does not say everything is running while it shows what this device saw last', async () => {
+    show(<Home />)
+    expect(await screen.findByText('Everything is running')).toBeInTheDocument()
+    failures.session = failing(1, 'The database is not reachable.')
+
+    await queryClient.refetchQueries({ type: 'active' })
+
+    expect(await screen.findByText('Showing what this device saw last')).toBeInTheDocument()
+    expect(screen.queryByText('Everything is running')).not.toBeInTheDocument()
   })
 
   it('tells a server from before portfolios apart from a failure, and offers to try again after one', async () => {

@@ -42,8 +42,10 @@ function ConnectionChip() {
     )
   const state = health.unauthorized || health.unreachable ? 'bad' : busy ? 'busy' : health.lastOkAt ? 'ok' : ''
   const words = health.unauthorized ? (connection.person ? 'signed out' : 'key refused') : health.unreachable ? 'unreachable' : busy ? 'busy' : health.lastOkAt ? 'connected' : 'connecting'
-  // The bot, and the trading account its answers act on (none until this device signs in to one).
-  const account = health.account
+  // The bot, and the trading account its answers act on (none until this device signs in to one). A client with several
+  // accounts names one with each command: the header shows who they are, and no account.
+  const reach = connection.person?.role === 'client' ? (connection.person.reach?.length ?? 0) : 0
+  const account = reach > 1 ? null : health.account
   const shown = account ? `${connection.name} · ${account}` : connection.name
   return (
     <button
@@ -51,7 +53,7 @@ function ConnectionChip() {
       className="conn"
       onClick={() => navigate('/connections')}
       // Starts with the visible text, so voice control finds the button by what it shows.
-      aria-label={`${shown}: ${words}${account ? '' : ', no trading account'}. Manage connections`}
+      aria-label={`${shown}: ${words}${account ? '' : reach > 1 ? `, ${reach} trading accounts` : ', no trading account'}. Manage connections`}
     >
       <span className={cx('conn-dot', state)} aria-hidden="true" />
       <span className="name">{shown}</span>

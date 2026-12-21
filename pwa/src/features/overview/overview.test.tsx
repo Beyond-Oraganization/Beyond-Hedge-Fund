@@ -17,7 +17,7 @@ import { placeOf, type OverviewAlert } from './overview.ts'
 /** The staff's Overview (docs/fund-app-redesign-plan.md, step 13) against the mock bot's `fund overview`, over MSW. */
 const BOT_URL = 'https://fund.test:8443'
 let clients: MockClients
-type Session = { name: string; key: string; lastTick: { outcome: string; error?: string | null } | null }
+type Session = { name: string; account: string; key: string; lastTick: { outcome: string; error?: string | null } | null }
 let sessions: Session[] = []
 let failure: CommandResult['error'] = null
 
@@ -46,7 +46,7 @@ function show() {
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   clients = createClients(createPeople().roleOf)
-  sessions = [{ name: 'sample', key: 'XAUUSD 1h', lastTick: null }]
+  sessions = [{ name: 'sample', account: 'demo', key: 'XAUUSD 1h', lastTick: null }]
   failure = null
 })
 afterEach(() => {
@@ -75,7 +75,7 @@ describe('Overview', () => {
 
   it('lists what needs attention, errors first, each with the place to fix it', async () => {
     clients.run(['clients', 'add', 'Dana Example'])
-    sessions = [{ name: 'gold', key: 'XAUUSD 1h', lastTick: { outcome: 'Failed', error: 'Market data is 3 hours old.' } }]
+    sessions = [{ name: 'gold', account: 'demo', key: 'XAUUSD 1h', lastTick: { outcome: 'Failed', error: 'Market data is 3 hours old.' } }]
     show()
 
     const list = await screen.findByRole('region', { name: 'Needs attention' })

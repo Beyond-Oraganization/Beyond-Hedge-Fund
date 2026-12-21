@@ -1,4 +1,5 @@
 import { Section } from '../../components/ui.tsx'
+import { useMyAccounts } from '../../hooks/accounts.ts'
 import { Card, EmptyState, PageHeader } from '../../shared/ui/index.ts'
 import { ActivityList, byDay } from './ActivityList.tsx'
 import { ClientRead } from './ClientRead.tsx'
@@ -10,6 +11,7 @@ export default function Activity() {
   const portfolio = usePortfolio()
   const accounts = portfolio.data?.parsed.ok ? portfolio.data.parsed.value : []
   const currencyOf = (login: string) => accounts.find((account) => account.login === login)?.currency ?? null
+  const { several, nameOf } = useMyAccounts()
 
   return (
     <Section>
@@ -20,7 +22,7 @@ export default function Activity() {
             items.length ? (
               byDay(items).map((group) => (
                 <Card key={group.day} title={group.day}>
-                  <ActivityList items={group.items} currencyOf={currencyOf} showAccount={accounts.length > 1} />
+                  <ActivityList items={group.items} currencyOf={currencyOf} nameOf={several || accounts.length > 1 ? nameOf : null} />
                 </Card>
               ))
             ) : (

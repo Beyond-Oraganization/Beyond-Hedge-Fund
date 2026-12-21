@@ -66,6 +66,9 @@ export function readResult(json: unknown): CommandResult {
   }
 }
 
+/** 429: too many requests a minute from one address that were not signed in, such as tries at a password. */
+const TOO_MANY = 'Too many tries from your network. Try again in a minute.'
+
 const localResult = (args: string[], message: string, hint: string | null): CommandResult => ({
   command: describe(args),
   exitCode: ExitCode.Usage,
@@ -128,6 +131,7 @@ export async function runCommand(target: Target, args: string[], options: { sign
 
   if (response.status === 401) return { kind: 'unauthorized' }
   if (response.status === 413) return { kind: 'tooLarge' }
+  if (response.status === 429) return { kind: 'badResponse', status: 429, reason: TOO_MANY }
   let body: unknown
   try {
     body = await response.json()
@@ -196,6 +200,7 @@ export function explain(outcome: Outcome): { message: string; hint: string | nul
         hint: 'Check the address, that this device trusts the bot’s certificate, the firewall, and that this page’s address is in BEYONDBOT_API_ORIGINS.',
       }
     case 'badResponse':
+      if (outcome.status === 429) return { message: outcome.reason, hint: null }
       return { message: outcome.reason, hint: 'Is this address a Beyond Bot started with `serve`?' }
   }
 }

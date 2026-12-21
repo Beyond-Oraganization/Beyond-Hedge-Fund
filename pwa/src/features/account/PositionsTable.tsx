@@ -19,7 +19,7 @@ const pooled = (snapshot: SessionSnapshot) => snapshot.account.broker.toLowerCas
  * account for the close (X-BeyondBot-Account) when the page shows one of several; `ordersLink` leads to the Orders screen, which
  * a client does not have.
  */
-export function PositionsTable({ snapshot, account = null, ordersLink = '/orders', closable = true }: { snapshot: SessionSnapshot; account?: string | null; ordersLink?: string | null; closable?: boolean }) {
+export function PositionsTable({ snapshot, account = null, ordersLink = '/orders', closable = true, where = null }: { snapshot: SessionSnapshot; account?: string | null; ordersLink?: string | null; closable?: boolean; where?: string | null }) {
   const run = useAction()
   const [closing, setClosing] = useState<PositionSnapshot | null>(null)
   const converted = snapshot.positions.some((p) => p.isConverted)
@@ -30,7 +30,7 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
   const estimated = snapshot.positions.some((p) => p.marginEstimated && p.margin != null)
   const currency = snapshot.account.currency
   return (
-    <Section label="Open positions">
+    <Section label={where ? `Open positions, ${where}` : 'Open positions'}>
       <div className="section-title">
         <h2 className="h2">Open positions</h2>
         {ordersLink ? <MoreLink to={ordersLink}>All orders</MoreLink> : null}

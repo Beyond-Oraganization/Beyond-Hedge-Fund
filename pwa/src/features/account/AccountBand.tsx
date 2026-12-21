@@ -1,4 +1,5 @@
 import type { SessionSnapshot } from '../../api/types.ts'
+import { useId } from 'react'
 import { Callout, Figure, Pill, Section } from '../../components/ui.tsx'
 import { fmtClock, fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtSignedPercent, tone } from '../../format.ts'
 import { useNow } from '../../hooks/env.ts'
@@ -13,8 +14,10 @@ import { signedMoney } from './money.ts'
 export function AccountBand({ snapshot, updatedAt, kicker = 'Session', title = 'Session', details = true, since = 'Since sign-in' }: { snapshot: SessionSnapshot; updatedAt: number; kicker?: string; title?: string; details?: boolean; since?: string }) {
   const a = snapshot.account
   const now = useNow(1000)
+  // An id of its own: "View as client" shows one band for each of the client's accounts.
+  const titleId = useId()
   return (
-    <Section variant="dark" ruled labelledBy="screen-title">
+    <Section variant="dark" ruled labelledBy={titleId}>
       <div className="spread" style={{ marginBottom: 20 }}>
         <p className="kicker" style={{ margin: 0 }}>
           {kicker}
@@ -26,7 +29,7 @@ export function AccountBand({ snapshot, updatedAt, kicker = 'Session', title = '
           </Pill>
         </div>
       </div>
-      <h1 className="vh" id="screen-title">
+      <h1 className="vh" id={titleId}>
         {title}
       </h1>
       {a.mode === 'Live' ? (

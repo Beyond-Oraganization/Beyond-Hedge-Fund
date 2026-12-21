@@ -50,8 +50,11 @@ export function Card({
   actions,
   children,
   className,
+  label,
 }: {
   title?: string
+  /** What a screen reader calls the card, when its title alone would not tell it apart from another on the page. */
+  label?: string
   level?: 2 | 3
   actions?: ReactNode
   children?: ReactNode
@@ -60,7 +63,7 @@ export function Card({
   const id = useId()
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
-    <section className={cx('k-card', className)} aria-labelledby={title ? id : undefined}>
+    <section className={cx('k-card', className)} aria-labelledby={title && !label ? id : undefined} aria-label={label}>
       {title || actions ? (
         <div className="k-card-head">
           {title ? (

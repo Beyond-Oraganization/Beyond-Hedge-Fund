@@ -251,8 +251,8 @@ test('a client adds their own trading account with its keys, and it is theirs at
   await form.getByRole('button', { name: 'Add the account' }).click()
 
   await expect(page.getByText('Added c1-bybit-1')).toBeVisible()
-  // The new account is one of hers: the picker offers it beside the one the fund linked.
-  await expect(page.getByRole('radio', { name: 'c1-bybit-1' })).toHaveCount(1)
+  // The new account is one of hers: the picker offers it beside the one the fund linked, by its broker's name.
+  await expect(page.getByRole('radio', { name: 'Bybit · Demo' })).toHaveCount(1)
 })
 
 test('a client’s app follows the fund unlinking their account, without signing out', async ({ page }) => {
@@ -297,7 +297,7 @@ test('the owner lets a Bybit account trade on the cTrader account’s candles, a
   if (await card.getByRole('button', { name: 'Make current' }).isVisible()) await card.getByRole('button', { name: 'Make current' }).click()
   await expect(page.getByRole('heading', { name: 'Trading as c1-bybit-1.' })).toBeVisible()
   await page.goto('#/trading')
-  await page.getByLabel('Session name (optional)').fill('gold')
+  // Nothing runs on this account yet (each has its own strategies), so the form leaves the session's name to the bot.
   await page.getByRole('button', { name: 'Start trading' }).click()
 
   const sheet = page.getByRole('dialog', { name: 'Start trading XAUUSDT 1h?' })
@@ -305,9 +305,8 @@ test('the owner lets a Bybit account trade on the cTrader account’s candles, a
   await expect(sheet.getByText('Signals at another price')).toBeVisible()
   await sheet.getByRole('button', { name: 'Start trading' }).click()
   await expect(sheet).toBeHidden()
-  const session = page.getByRole('listitem').filter({ has: page.getByText('gold · sample', { exact: true }) })
+  const session = page.getByRole('listitem').filter({ has: page.getByText('XAUUSD 1h at cTrader, through demo', { exact: true }) })
   await expect(session.getByText('XAUUSDT 1h', { exact: true })).toBeVisible()
-  await expect(session.getByText('XAUUSD 1h at cTrader, through demo', { exact: true })).toBeVisible()
 })
 
 test('a client starts the fund’s gold setup on their Bybit account: it trades their own broker’s gold, and they are not told whose candles it reads', async ({ page }) => {
@@ -320,7 +319,8 @@ test('a client starts the fund’s gold setup on their Bybit account: it trades 
 
   await shown(page.getByRole('link', { name: 'Strategies', exact: true })).click()
   await page.getByRole('button', { name: 'Choose Gold trend, steady' }).click()
-  await page.getByLabel('Budget, in EUR').fill('1000')
+  // Her one account now is Bybit's: its own money, in USDT.
+  await page.getByLabel('Budget, in USDT').fill('1000')
   await page.getByRole('button', { name: 'Check' }).click()
   await expect(page.getByText(/Trades XAUUSDT on the signals of XAUUSD 1h at cTrader\./)).toBeVisible()
   await expect(page.getByText(/through demo/)).toHaveCount(0)
@@ -329,6 +329,55 @@ test('a client starts the fund’s gold setup on their Bybit account: it trades 
 
   await page.goto('#/my-account')
   await expect(page.getByText('Signals: XAUUSD 1h at cTrader', { exact: true })).toBeVisible()
+})
+
+test('a client with a cTrader and a Bybit account sees each one’s strategies, starts one on the Bybit account, and stops it there', async ({ page }) => {
+  await addBybitForCarol()
+  await signIn(page, 'carol')
+  await enterCode(page)
+  await expect(page).toHaveURL(/#\/home$/)
+  // Home looks at both, and the header names her, not one of them.
+  await expect(page.getByText('Everything is running')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Carol Example: .*, 2 trading accounts\. Manage connections$/ })).toBeVisible()
+
+  await shown(page.getByRole('link', { name: 'Strategies', exact: true })).click()
+  const trading = page.getByRole('region', { name: 'Trading for you' })
+  await expect(trading.getByRole('region', { name: 'cTrader · Demo' }).getByText('A strategy run by the fund')).toBeVisible()
+  await expect(trading.getByRole('region', { name: 'Bybit · Demo' }).getByText('Nothing trades on this account right now.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Choose Gold trend, steady' }).click()
+  await expect(page.getByLabel(/^Budget/)).toHaveCount(0)
+  // The page with every account's groups and the account's question passes axe too.
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze()
+  expect(results.violations.map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`)).toEqual([])
+  await page.getByRole('group', { name: 'Trade on' }).getByRole('radio', { name: 'Bybit · Demo' }).check()
+  await page.getByLabel('Budget, in USDT').fill('1000')
+  await page.getByRole('button', { name: 'Check' }).click()
+  await page.getByRole('button', { name: 'Start on Bybit · Demo' }).click()
+  await expect(page.getByText(/^Gold trend, steady is trading for you on Bybit · Demo with 1,000\.00 USDT\./)).toBeVisible()
+  const bybit = trading.getByRole('region', { name: 'Bybit · Demo' })
+  await expect(bybit.getByText('Gold trend, steady')).toBeVisible()
+
+  await bybit.getByRole('button', { name: 'Stop Gold trend, steady on Bybit · Demo' }).click()
+  await bybit.getByRole('group', { name: 'Stop Gold trend, steady on Bybit · Demo?' }).getByRole('button', { name: 'Stop it' }).click()
+  await expect(bybit.getByText('Nothing trades on this account right now.')).toBeVisible()
+  // The strategy of the same account at cTrader was never touched.
+  await expect(trading.getByRole('region', { name: 'cTrader · Demo' }).getByText('A strategy run by the fund')).toBeVisible()
+})
+
+test('the owner sees what their client with two accounts sees, each under its name', async ({ page }) => {
+  await addBybitForCarol()
+  await signIn(page, 'olga')
+  await enterCode(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+
+  await page.goto('#/clients/1/view')
+  await expect(page.getByText('You are seeing what Carol Example sees')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'cTrader · Demo' }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Bybit · Demo' }).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Trading for you' }).getByText(/· cTrader · Demo$/)).toBeVisible()
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).exclude('.chart').analyze()
+  expect(results.violations.map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`)).toEqual([])
 })
 
 test('the API key stays for the owner, under Advanced', async ({ page }) => {

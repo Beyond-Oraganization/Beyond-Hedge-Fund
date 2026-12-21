@@ -247,6 +247,10 @@
 .k-strategy-head{flex-wrap:nowrap}
 .k-grow-text{flex:1 1 auto;min-width:0}
 .k-confirm{display:grid;gap:var(--k-sp-3);padding:var(--k-sp-3) var(--k-sp-4);border:var(--k-rule) solid var(--loss-3);border-left-width:8px;background:var(--loss-1)}
+/* one account's part of a card, under its name (a client with several accounts) */
+.k-account-group{display:grid;gap:var(--k-sp-2)}
+.k-account-group+.k-account-group{padding-top:var(--k-sp-4);border-top:var(--k-rule) solid var(--grey-3)}
+.k-account-name{margin:0;font:700 var(--k-fs-m)/1.3 var(--f-r)}
 .k-add{padding:var(--k-sp-3) var(--k-sp-4);border:1px solid var(--grey-4);background:var(--grey-1)}
 .k-textarea{min-height:88px;padding:var(--k-sp-2) var(--k-sp-3);resize:vertical;font:400 var(--k-fs-m)/1.5 var(--f-r)}
 .k-fieldset{display:grid;gap:var(--k-sp-1);margin:0;padding:0;border:0}

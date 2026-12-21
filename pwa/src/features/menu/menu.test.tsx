@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { ReactElement } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createBot, type MockBot } from '../../../mock-bot/bot.mjs'
-import { createClients } from '../../../mock-bot/clients.mjs'
+import { createClients, type MockClients } from '../../../mock-bot/clients.mjs'
+import { createDataSources } from '../../../mock-bot/data-sources.mjs'
 import { createMenu, type MockMenu } from '../../../mock-bot/menu.mjs'
 import { createPeople } from '../../../mock-bot/people.mjs'
 import { createPublished, type MockPublished } from '../../../mock-bot/published.mjs'
@@ -22,14 +23,20 @@ import MenuEditor from './MenuEditor.tsx'
 /**
  * Step 16 of docs/fund-app-redesign-plan.md: a client's Strategies (what trades for them, Stop, Add from the menu within their
  * limits), the owner's Strategy menu, and a client's Limits, against the mock bot (bot.mjs, menu.mjs) over MSW. As
- * mock-bot/server.mjs does, a start or check from the menu becomes the bot's own arguments, with a client's limits first.
+ * mock-bot/server.mjs does, a start or check from the menu becomes the bot's own arguments, with a client's limits first, and a
+ * command acts on the account it names (X-BeyondBot-Account).
  */
 const BOT_URL = 'https://fund.test:8443'
 let bot: MockBot
+let clients: MockClients
 let menu: MockMenu
 let published: MockPublished
 let person: { login: string; role: string } | null = null
 let sent: string[][] = []
+/** The account each trading command named, in order. */
+let traded: { command: string; account: string | null }[] = []
+/** Accounts the trading process does not have open: the bot answers 403 for them. */
+let closed: string[] = []
 
 const result = (args: string[], answer: Omit<CommandResult, 'command' | 'elapsedMs' | 'ok'>) =>
   HttpResponse.json({ command: args.join(' '), elapsedMs: 3, ...answer, json: answer.json ?? null, ok: answer.exitCode === 0 } satisfies CommandResult)
@@ -37,18 +44,24 @@ const result = (args: string[], answer: Omit<CommandResult, 'command' | 'elapsed
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
     let { args } = (await request.json()) as { args: string[] }
+    const account = request.headers.get('X-BeyondBot-Account')
     sent.push(args)
+    if (args[0] === 'trading') traded.push({ command: args[1]!, account })
+    if (account && closed.includes(account))
+      return HttpResponse.json({ command: args.join(' '), exitCode: 2, ok: false, elapsedMs: 1, output: '', blocks: [], error: { message: `You cannot reach the account '${account}'.`, hint: null }, json: null }, { status: 403 })
+    const reach = person ? clients.reachOf(person) : ['demo']
+    const connection = { accounts: reach, current: reach[0] ?? null }
     if (args[0] === 'menu' || (args[0] === 'clients' && args[1] === 'limits')) return result(args, menu.run(args, person))
     if (args[0] === 'published') return result(args, published.run(args, person))
     let check: { refusal: string | null; largest: number | null } | null = null
     if (args[0] === 'trading' && args.includes('--setup')) {
-      const s = bot.state as { account: { balance: number; currency: string }; sessions: Map<string, unknown> }
-      const expanded = menu.expand(args, person, { balance: s.account.balance, currency: s.account.currency, sessions: [...s.sessions.keys()], live: false })
+      const acting = bot.accountOf(account ?? connection.current!)
+      const expanded = menu.expand(args, person, { ...acting, sessions: acting.sessions.map((session) => session.name) })
       if ('answer' in expanded) return result(args, expanded.answer)
       if (expanded.check?.refusal && args[1] === 'start') return result(args, { exitCode: 1, output: '', blocks: [], error: { message: expanded.check.refusal, hint: null }, json: null })
       ;({ args, check } = expanded)
     }
-    const answer = await bot.run(args)
+    const answer = await bot.run(args, { connection, account })
     if (check && answer.json && typeof answer.json === 'object') {
       const json = answer.json as Record<string, unknown>
       json.largestBudget = check.largest
@@ -58,25 +71,35 @@ const server = setupServer(
   }),
 )
 
+const Address = () => <output aria-label="Address">{useLocation().search}</output>
+
 let n = 0
 function show(element: ReactElement, path = '/') {
   const id = `menu-${++n}`
-  useConnections.setState({ loaded: true, connections: [{ id, name: 'Fund', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0 }], activeId: id, keys: { [id]: 'k'.repeat(40) } })
+  // A person's connection says it is a person's, as the app's sign-in makes it: a refusal (403) is then the fund's, not an ended connection.
+  const signedIn = person ? { person: { ...person, name: person.login, role: person.role as 'client' } } : {}
+  useConnections.setState({ loaded: true, connections: [{ id, name: 'Fund', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0, ...signedIn }], activeId: id, keys: { [id]: 'k'.repeat(40) } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
+        {element}
+        <Address />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
-  bot = createBot({ ticking: false, seed: 3 })
-  const clients = createClients(createPeople().roleOf)
+  clients = createClients(createPeople().roleOf)
+  const sources = createDataSources(() => clients.managed())
+  bot = createBot({ ticking: false, seed: 3, dataSources: () => sources })
   menu = createMenu({ clientOf: (login) => clients.clientOf(login) })
   published = createPublished({ setupOf: (id) => menu.setup(id), sees: (who) => !who || who.role !== 'client' || Boolean(who.trusted) })
   person = null
   sent = []
+  traded = []
+  closed = []
 })
 afterEach(() => {
   cleanup()
@@ -98,6 +121,7 @@ describe('A client’s Strategies', () => {
     // Started by the fund, not from the menu: no bot name ("sample") for a client, and what it trades in plain words.
     expect(await within(running).findByText('A strategy run by the fund')).toBeInTheDocument()
     expect(within(running).getByText(/^Gold · since /)).toBeInTheDocument()
+    expect(within(running).queryByText(/Result so far/)).not.toBeInTheDocument()
     const offers = screen.getByRole('region', { name: 'Add a strategy' })
     expect(await within(offers).findByText('Gold trend, steady')).toBeInTheDocument()
     expect(within(offers).getByText('Euro range, careful')).toBeInTheDocument()
@@ -163,6 +187,179 @@ describe('A client’s Strategies', () => {
 
     expect(screen.queryByRole('group', { name: 'Stop the strategy run by the fund?' })).not.toBeInTheDocument()
     expect(sent.some((args) => args[1] === 'stop')).toBe(false)
+  })
+})
+
+describe('A client’s Strategies with two accounts', () => {
+  const CTRADER = 'cTrader · Demo'
+  const BYBIT = 'Bybit · Demo'
+  /** Links carol a Bybit account beside her cTrader one: c1-bybit-1, which is also the one the bot takes when none is named. */
+  const addBybit = (mode = 'Demo') => {
+    const added = clients.addAccount(['fund', 'add-account', '--broker', 'Bybit', '--mode', mode, '--confirm-live', '--client', '1', '--json'], null)
+    bot.openAccount((added.json as { login: string }).login)
+  }
+  const startOn = (account: string) => bot.run(['trading', 'start', 'sample', '--name', 'Gold trend steady', '--budget', '1000', '-d', '--live'], { connection: { accounts: [account], current: account } })
+  const trading = () => screen.findByRole('region', { name: 'Trading for you' })
+  const choose = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: 'Choose Gold trend, steady' }))
+  const tradeOn = (name: string) => within(screen.getByRole('group', { name: 'Trade on' })).getByRole('radio', { name })
+
+  beforeEach(() => {
+    person = { login: 'carol', role: 'client' }
+    addBybit()
+  })
+
+  it('shows what trades on each, under its name', async () => {
+    await startOn('c1-bybit-1')
+    show(<ClientStrategies />)
+
+    const ctrader = within(await trading()).findByRole('region', { name: CTRADER })
+    expect(await within(await ctrader).findByText('A strategy run by the fund')).toBeInTheDocument()
+    const bybit = within(await trading()).getByRole('region', { name: BYBIT })
+    expect(await within(bybit).findByText('Gold trend, steady')).toBeInTheDocument()
+    expect(within(bybit).queryByText('A strategy run by the fund')).not.toBeInTheDocument()
+  })
+
+  it('narrows to one, keeps that in the address, and goes back to all', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    const shown = within(await screen.findByRole('group', { name: 'Show' }))
+    expect(shown.getByRole('radio', { name: 'All' })).toBeChecked()
+
+    await user.click(shown.getByRole('radio', { name: BYBIT }))
+
+    expect(within(await trading()).queryByRole('region', { name: CTRADER })).not.toBeInTheDocument()
+    expect(await screen.findByText('Nothing trades on this account right now.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Address')).toHaveTextContent('?account=c1-bybit-1')
+    await user.click(shown.getByRole('radio', { name: 'All' }))
+    expect(within(await trading()).getByRole('region', { name: CTRADER })).toBeInTheDocument()
+    expect(screen.getByLabelText('Address')).toHaveTextContent('')
+  })
+
+  it('asks which account to trade on before anything else, with none picked for them', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+
+    await choose(user)
+
+    expect(tradeOn(CTRADER)).not.toBeChecked()
+    expect(tradeOn(BYBIT)).not.toBeChecked()
+    expect(screen.queryByLabelText(/^Budget/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check' })).not.toBeInTheDocument()
+    expect(traded).toEqual([])
+  })
+
+  it('checks and starts on the account picked, with its own money, and nothing reaches the other', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await choose(user)
+
+    await user.click(tradeOn(CTRADER))
+    expect(await screen.findByText(/^At most 4,005\.14 EUR on this account\./)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Budget, in EUR'), '1500')
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('It would start')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: `Start on ${CTRADER}` }))
+
+    expect(await screen.findByText(/^Gold trend, steady is trading for you on cTrader · Demo with 1,500\.00 EUR\./)).toBeInTheDocument()
+    expect(new Set(traded.map((command) => command.account))).toEqual(new Set(['demo']))
+    expect(bot.accountOf('demo').sessions.map((session) => session.name)).toEqual(['sample', 'Gold trend steady'])
+    expect(bot.accountOf('c1-bybit-1').sessions).toEqual([])
+  })
+
+  it('forgets a check when the account changes: it was about the other account’s money', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await choose(user)
+    await user.click(tradeOn(CTRADER))
+    await user.type(screen.getByLabelText('Budget, in EUR'), '1500')
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('It would start')).toBeInTheDocument()
+
+    await user.click(tradeOn(BYBIT))
+
+    expect(screen.queryByText('It would start')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Start on/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check' })).toBeInTheDocument()
+    expect(await screen.findByText(/^At most 2,000\.00 USDT on this account\./)).toBeInTheDocument()
+  })
+
+  it('starts with the account the page is narrowed to, as “Choose a strategy” on its page does', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />, '/my-strategies?account=c1-bybit-1')
+
+    await choose(user)
+
+    expect(tradeOn(BYBIT)).toBeChecked()
+    expect(await screen.findByLabelText('Budget, in USDT')).toBeInTheDocument()
+  })
+
+  it('stops a strategy on its own account, and leaves the one of the same name on the other', async () => {
+    const user = userEvent.setup()
+    await startOn('c1-bybit-1')
+    await startOn('demo')
+    show(<ClientStrategies />)
+
+    await user.click(await screen.findByRole('button', { name: `Stop Gold trend, steady on ${CTRADER}` }))
+    await user.click(within(screen.getByRole('group', { name: `Stop Gold trend, steady on ${CTRADER}?` })).getByRole('button', { name: 'Stop it' }))
+
+    await waitFor(() => expect(traded).toEqual([{ command: 'stop', account: 'demo' }]))
+    await waitFor(() => expect(screen.queryByRole('button', { name: `Stop Gold trend, steady on ${CTRADER}` })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: `Stop Gold trend, steady on ${BYBIT}` })).toBeInTheDocument()
+  })
+
+  it('says which account could not be read, and still shows the other', async () => {
+    closed = ['c1-bybit-1']
+    show(<ClientStrategies />)
+
+    expect(await screen.findByText(`Your strategies on ${BYBIT} could not be loaded`)).toBeInTheDocument()
+    expect(await within(await trading()).findByText('A strategy run by the fund')).toBeInTheDocument()
+  })
+
+  it('is warned and asked by the bot for real money on the Live account only', async () => {
+    const user = userEvent.setup()
+    addBybit('Live')
+    menu.run(['clients', 'limits', '1', '--live', 'yes'], null)
+    show(<ClientStrategies />)
+    await choose(user)
+
+    await user.click(tradeOn(CTRADER))
+    expect(screen.queryByText('This account trades real money')).not.toBeInTheDocument()
+    await user.click(tradeOn('Bybit · Live'))
+    expect(screen.getByText('This account trades real money')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Budget, in USDT'), '1000')
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    await user.click(await screen.findByRole('button', { name: 'Start on Bybit · Live' }))
+
+    expect(await screen.findByText(/^Gold trend, steady is trading for you on Bybit · Live/)).toBeInTheDocument()
+    expect(sentStart()).toEqual(['trading', 'start', '--setup', '1', '--budget', '1000', '--live'])
+    expect(traded.at(-1)).toEqual({ command: 'start', account: 'c1-bybit-2' })
+  })
+})
+
+describe('A client’s Strategies without the questions of several accounts', () => {
+  beforeEach(() => {
+    person = { login: 'carol', role: 'client' }
+  })
+
+  it('does not ask which account when there is one, and still names it to the bot', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await user.click(await screen.findByRole('button', { name: 'Choose Gold trend, steady' }))
+
+    expect(await screen.findByLabelText('Budget, in EUR')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Show' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Trade on' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'cTrader · Demo' })).not.toBeInTheDocument()
+    await waitFor(() => expect(traded).toEqual([{ command: 'check', account: 'demo' }]))
+  })
+
+  it('says so when no account is linked yet, and offers nothing to start', async () => {
+    clients.run(['clients', 'unlink', '1', '--account', 'demo'])
+    show(<ClientStrategies />)
+
+    expect(await screen.findByText('No trading account is linked to you yet')).toBeInTheDocument()
+    expect(await screen.findByText('Gold trend, steady')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Choose/ })).not.toBeInTheDocument()
   })
 })
 
