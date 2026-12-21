@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { BOT, cspViolations, KEY, resetBot, shown, watchCsp } from './helpers.ts'
+import { BOT, cspViolations, KEY, notNow, resetBot, shown, watchCsp } from './helpers.ts'
 
 /**
  * The fund's people (mock-bot/people.mjs): signing in with a password and a 6-digit code, the navigation of their role,
@@ -144,6 +144,7 @@ test('staff open a client, see what the client sees, and link and unlink their a
 test('the owner renames a client from the list, then deletes it after being asked', async ({ page }) => {
   await signIn(page, 'olga')
   await enterCode(page)
+  await notNow(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
   await page.goto('#/clients')
 
@@ -165,6 +166,7 @@ test('the owner renames a client from the list, then deletes it after being aske
 test('the owner adds a person, hands over the temporary password, and sees it in the audit log', async ({ page }) => {
   await signIn(page, 'olga')
   await enterCode(page)
+  await notNow(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
 
   await page.goto('#/people')
@@ -181,6 +183,7 @@ test('the owner adds a person, hands over the temporary password, and sees it in
 test('the owner presses Edit on a person and the form is on screen, starting in the name', async ({ page }) => {
   await signIn(page, 'olga')
   await enterCode(page)
+  await notNow(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
 
   await page.goto('#/people')
@@ -281,6 +284,7 @@ test('the owner lets a Bybit account trade on the cTrader account’s candles, a
   await addBybitForCarol()
   await signIn(page, 'olga')
   await enterCode(page)
+  await notNow(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
 
   await page.goto('#/managed')
@@ -369,6 +373,7 @@ test('the owner sees what their client with two accounts sees, each under its na
   await addBybitForCarol()
   await signIn(page, 'olga')
   await enterCode(page)
+  await notNow(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
 
   await page.goto('#/clients/1/view')

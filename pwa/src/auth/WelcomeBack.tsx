@@ -5,35 +5,40 @@ import { useOnline } from '../hooks/env.ts'
 import { Banner, Button, Card } from '../shared/ui/index.ts'
 import { useConnections, type Connection } from '../state/connections.ts'
 import { askForPasskey } from './passkey.ts'
-import { homeOf, signInWithPasskey, tooOld, toSignIn, useQuestion } from './signin.ts'
+import { SecretPad } from './SecretPad.tsx'
+import { WORD } from './secrets.ts'
+import { homeOf, signInWithPasskey, signInWithSecret, tooOld, toSignIn, useQuestion, type CameBack, type Challenge } from './signin.ts'
 import { opener } from './words.ts'
 
 /**
- * Where a person with a fast way back lands when their sign-in on this device ended, or was locked: one press, then their
- * fingerprint, face or the device's code. The screen they were on stays as it was behind this one (app/Shell.tsx).
+ * Where a person with a fast way back lands when their sign-in on this device ended, or was locked: one press and their
+ * fingerprint, face or the device's code, or their PIN or pattern. The screen they were on stays as it was behind this one
+ * (app/Shell.tsx).
  */
 export default function WelcomeBack({ connection }: { connection: Connection }) {
   const navigate = useNavigate()
   const online = useOnline()
-  const update = useConnections((state) => state.update)
+  const forgetFastWay = useConnections((state) => state.forgetFastWay)
   const question = useQuestion(toSignIn(connection.url), connection.url, online)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [gone, setGone] = useState(false)
   const person = connection.person!
   const name = person.name.split(' ')[0]!
+  const way = connection.quick!.kind
   // A bot from before passkeys, or one that forgot this device's: only the password is left.
   const passwordOnly = gone || tooOld(question.error)
 
-  async function comeBackIn() {
-    const challenge = question.data
-    if (!challenge) return
+  /** One try at coming back. `answer` is null when there is nothing to send: the prompt was cancelled. */
+  async function comeBackIn(challenge: Challenge | undefined, answer: (challenge: Challenge) => Promise<CameBack | null>) {
     setBusy(true)
     setProblem(null)
     try {
-      const asked = await askForPasskey(challenge.passkey)
-      if (asked.kind !== 'answer') return setProblem(asked.kind === 'stopped' ? null : 'That didn’t work. Try again, or use your password.')
-      const result = await signInWithPasskey(connection.url, challenge, asked.answer)
+      // A PIN can be faster than the question: then it waits for it.
+      const asked = challenge ?? (await question.refetch()).data
+      if (!asked) return
+      const result = await answer(asked)
+      if (!result) return
       if ('connection' in result) {
         // A device two people share: the passkey they chose says who came in.
         if (result.connection.id !== connection.id) navigate(homeOf(result.connection.person!.role), { replace: true })
@@ -48,8 +53,15 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
     }
   }
 
+  async function withPasskey(challenge: Challenge): Promise<CameBack | null> {
+    const asked = await askForPasskey(challenge.passkey)
+    if (asked.kind === 'answer') return signInWithPasskey(connection.url, challenge, asked.answer)
+    if (asked.kind !== 'stopped') setProblem('That didn’t work. Try again, or use your password.')
+    return null
+  }
+
   async function withPassword() {
-    if (gone) await update(connection.id, { quick: undefined })
+    if (gone) await forgetFastWay(connection.id)
     navigate(`/signin?login=${encodeURIComponent(person.login)}`)
   }
 
@@ -79,11 +91,18 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
         ) : null}
         <Card>
           <div className="k-stack" style={{ gap: 12 }}>
-            {passwordOnly ? null : (
-              <Button variant="primary" size="large" icon="lock" busy={busy} disabled={!online || !question.data} onClick={() => void comeBackIn()}>
+            {passwordOnly ? null : way === 'passkey' ? (
+              <Button variant="primary" size="large" icon="lock" busy={busy} disabled={!online || !question.data} onClick={() => void comeBackIn(question.data, withPasskey)}>
                 Use {opener()}
               </Button>
-            )}
+            ) : online ? (
+              <>
+                <p className="k-label" style={{ textAlign: 'center' }}>
+                  {way === 'pin' ? 'Type your PIN' : 'Draw your pattern, or tap its dots'}
+                </p>
+                <SecretPad kind={way} label={`Your ${WORD[way]}`} busy={busy} onDone={(secret) => void comeBackIn(question.data, (challenge) => signInWithSecret(connection, challenge, secret))} />
+              </>
+            ) : null}
             <Button variant={passwordOnly ? 'primary' : 'secondary'} size={passwordOnly ? 'large' : 'default'} disabled={busy} onClick={() => void withPassword()}>
               Use your password
             </Button>

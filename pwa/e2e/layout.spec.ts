@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sectionsFor, type Role } from '../src/app/nav.ts'
-import { BOT, connect, KEY, layoutFaults, resetBot, shown, signInAs } from './helpers.ts'
+import { BOT, connect, KEY, layoutFaults, notNow, resetBot, shown, signInAs } from './helpers.ts'
 
 /**
  * Nothing on any page reaches past the edge of the screen, from a small phone to a wide window, for each role. The page cuts off
@@ -62,6 +62,7 @@ for (const { login, role, others, title, before, positions } of PEOPLE) {
     await before?.()
     await page.goto('#/signin')
     await signInAs(page, login)
+    if (role === 'owner') await notNow(page)
     await expect(page).toHaveURL(role === 'client' ? /#\/home$/ : /#\/overview$/)
     await offerInstall(page)
 
@@ -79,4 +80,16 @@ test('connected with the API key: the header fits with every button it can have'
   await offerInstall(page)
   await open(page, '/connections')
   await fitsAtEveryWidth(page, '/connections')
+})
+
+test('a command without a space in it stays inside the screen where the app lists what it asked', async ({ page }) => {
+  await connect(page)
+  await expect(page.getByRole('link', { name: 'Add a trading account' }).first()).toBeVisible()
+  await page.goto('#/console')
+  await page.getByRole('combobox', { name: 'Command' }).fill('keys options --app=https://beyond-oraganization.github.io/a-long-address-without-a-single-space')
+  await page.getByRole('combobox', { name: 'Command' }).press('Enter')
+  await expect(page.getByText(/keys are for people/).first()).toBeVisible()
+  await open(page, '/system')
+  await expect(shown(page.getByText(/a-long-address-without-a-single-space/))).toBeVisible()
+  await fitsAtEveryWidth(page, '/system')
 })

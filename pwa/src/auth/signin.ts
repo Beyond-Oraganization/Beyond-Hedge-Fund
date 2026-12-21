@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { queryClient, queueFor, signInPerson } from '../api/bot.ts'
 import { answered, CommandFailure, explain, runCommand, type Outcome } from '../api/client.ts'
-import type { Connection, PersonRole } from '../state/connections.ts'
+import type { Connection, FastWay, PersonRole } from '../state/connections.ts'
 import { useSettings } from '../state/settings.ts'
-import { canKeepPasskey, type PasskeyQuestion } from './passkey.ts'
-import { deviceName } from './words.ts'
+import { makeDeviceKey, signWithDeviceKey } from './deviceKey.ts'
+import type { PasskeyQuestion } from './passkey.ts'
+import type { SecretKind } from './secrets.ts'
+import { waysHere } from './ways.ts'
+import { deviceKind, deviceName } from './words.ts'
 
 /** What `signin --json` answers (Cli/Commands/PeopleCommands.cs SignInJson in Beyond-Bot-Bybit). */
 export type SignInJson = {
@@ -62,15 +65,46 @@ export function useQuestion(question: ReturnType<typeof toSignIn> | ReturnType<t
 export const tooOld = (failure: unknown) => failure instanceof CommandFailure && (failure.kind === 'usage' || failure.kind === 'forbidden')
 export const needsCode = (failure: unknown) => failure instanceof CommandFailure && failure.message.includes('--code')
 
-/** The bot no longer knows this device's passkey: removed on another device, or by a reset. */
-const isGone = (outcome: Outcome) => answered(outcome) && Boolean(outcome.result.error?.message.includes("doesn't work here"))
+/** How coming back ended. `gone`: the bot no longer knows this device's key, so only the password is left. */
+export type CameBack = { connection: Connection } | { problem: string; gone: boolean }
 
-/** Signs in with this device's answer to `challenge`. Ends like every sign-in, in `signInPerson`, and remembers the fast way. */
-export async function signInWithPasskey(url: string, challenge: Challenge, answer: string, remember = true): Promise<{ connection: Connection } | { problem: string; gone: boolean }> {
-  const outcome = await runCommand({ url, key: '' }, ['signin', `--challenge=${challenge.id}`, `--passkey=${answer}`, `--device=${deviceName()}`, '--json'])
+const NOT_THIS_DEVICE = 'This device is not set up any more. Sign in with your password.'
+
+/** The bot no longer knows this device's key: removed on another device or by a reset, or just now by the fifth wrong PIN. */
+const isGone = (outcome: Outcome) => answered(outcome) && /doesn't work here|not set up any more|so it is removed/.test(outcome.result.error?.message ?? '')
+
+/** Answers `challenge` with this device's key. Ends like every sign-in, in `signInPerson`, and remembers the fast way. */
+async function comeBackWith(quick: FastWay, url: string, challenge: Challenge, answer: string[], remember: boolean): Promise<CameBack> {
+  const outcome = await runCommand({ url, key: '' }, ['signin', `--challenge=${challenge.id}`, ...answer, `--device=${deviceName()}`, '--json'])
   const json = outcome.kind === 'ok' ? (outcome.result.json as SignInJson | null) : null
   if (!json?.token || !json.person) return { problem: explain(outcome).message, gone: isGone(outcome) }
-  return { connection: await signInPerson({ url, token: json.token, person: personOf(json.person), remember, quick: { kind: 'passkey', key: null } }) }
+  return { connection: await signInPerson({ url, token: json.token, person: personOf(json.person), remember, quick }) }
+}
+
+export const signInWithPasskey = (url: string, challenge: Challenge, answer: string, remember = true) =>
+  comeBackWith({ kind: 'passkey', key: null }, url, challenge, [`--passkey=${answer}`], remember)
+
+/** Signs in with a PIN and this device's key: what the key signs names the question and the key (Fund/DeviceKeys.cs). */
+export async function signInWithSecret(connection: Connection, challenge: Challenge, secret: string): Promise<CameBack> {
+  const quick = connection.quick!
+  const signature = await signWithDeviceKey(connection.id, `beyond-pin-1\n${challenge.id}\n${quick.key}`)
+  if (!signature) return { problem: NOT_THIS_DEVICE, gone: true }
+  return comeBackWith(quick, connection.url, challenge, [`--key=${quick.key}`, `--pin=${secret}`, `--signature=${signature}`], true)
+}
+
+/** Has the bot add a key of this device: a passkey's answer, or `forSecret`'s. */
+const add = (connectionId: string, challenge: Challenge, answer: string[]) =>
+  queueFor(connectionId).run(['keys', 'add', `--challenge=${challenge.id}`, ...answer, `--name=${deviceKind()}`, '--json'], { share: false })
+
+export const addPasskey = (connectionId: string, challenge: Challenge, answer: string) => add(connectionId, challenge, [`--passkey=${answer}`])
+
+/** Adds a new key of this device with the PIN that goes with it. */
+export async function addSecret(connectionId: string, challenge: Challenge, kind: SecretKind, secret: string): Promise<Outcome> {
+  const publicKey = await makeDeviceKey(connectionId)
+  const signature = await signWithDeviceKey(connectionId, `beyond-pin-add-1\n${challenge.id}`)
+  // The browser took the key and does not have it: a private window with its storage closed.
+  if (!signature) throw new Error('This browser does not keep anything, so a PIN cannot work here.')
+  return add(connectionId, challenge, [`--kind=${kind}`, `--pin=${secret}`, `--public-key=${publicKey}`, `--signature=${signature}`])
 }
 
 /** The person as this device keeps them. */
@@ -87,7 +121,8 @@ export const isOffered = (role: PersonRole) => OFFERED_TO.includes(role)
 export async function mayOffer(connection: Connection): Promise<boolean> {
   const { role, login } = connection.person!
   if (!isOffered(role) || connection.storage !== 'device' || connection.quick || useSettings.getState().noFastWay.includes(login)) return false
-  if (!(await canKeepPasskey())) return false
+  const ways = await waysHere()
+  if (!ways.passkey && !ways.secret) return false
   // The question itself, ready for the offer's button; a bot from before keys has none, and then nothing is offered.
   return queryClient.fetchQuery(toAdd(connection.id)).then(
     () => true,

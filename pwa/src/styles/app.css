@@ -94,10 +94,12 @@ details.foot>p{margin:6px 0 0;overflow-wrap:anywhere}
 .cards{display:none}
 @container (max-width:700px){
   .tbl-wrap.as-cards{display:none}
-  .cards{display:grid;border-bottom:4px solid var(--line2)}
+  .cards{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:4px solid var(--line2)}
 }
 .cards>li{display:grid;gap:8px;padding:16px 0;border-top:4px solid var(--line2)}
 .cards .card-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
+/* A name or a command without a space in it breaks, instead of making every card wider than the screen. */
+.cards .card-head>*{min-width:0;overflow-wrap:anywhere}
 .cards .card-title{font:400 19px/1.15 var(--f-d);text-transform:uppercase}
 .cards .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 16px}
 .cards .kv>div{display:grid;gap:2px}

@@ -15,6 +15,9 @@ if (typeof HTMLDialogElement !== 'undefined') {
   }
 }
 
+// Nor can it hold on to a pointer (the pattern's pad does, auth/PatternPad.tsx).
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.setPointerCapture) HTMLElement.prototype.setPointerCapture = () => {}
+
 if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({

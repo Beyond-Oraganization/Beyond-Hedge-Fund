@@ -1,5 +1,6 @@
 import { FUND } from '../app/brand.ts'
 import { desktopBridge } from '../storage/local-store.ts'
+import { toBytes, toText } from './base64url.ts'
 
 /**
  * Passkeys in the browser: a key this phone or computer keeps, and opens with a fingerprint, a face or its own code. The bot
@@ -25,13 +26,6 @@ export type PasskeyQuestion = {
  * not say which, on purpose. `already`: this device has a key for the person. `stopped`: this app ended the question itself.
  */
 export type Asked = { kind: 'answer'; answer: string } | { kind: 'failed' } | { kind: 'already' } | { kind: 'stopped' }
-
-const toText = (bytes: ArrayBuffer | Uint8Array) =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-const toBytes = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
 /** The answer as the bot takes it: the JSON of the browser's credential, in base64url. */
 const pack = (credential: PublicKeyCredential, response: Record<string, unknown>) =>

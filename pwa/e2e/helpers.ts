@@ -63,6 +63,9 @@ export async function signInAs(page: Page, login: string, code = '123456') {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
+/** Passes over the offer of a faster way in, which the owner gets after every full sign-in on a device without one. */
+export const notNow = (page: Page) => page.getByRole('button', { name: 'Not now' }).click()
+
 /**
  * A fingerprint reader for the page, of the kind built into a phone or a laptop. It accepts the finger at once, until `accepts(false)`.
  */
