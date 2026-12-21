@@ -17,6 +17,8 @@ export type Finished = {
   at: number
   /** The account the command acted on, as the bot said. */
   account: string | null
+  /** The command named that account itself, so it says nothing about the one commands act on otherwise. */
+  picked: boolean
   /** The connection token a first login answered with. */
   connection: string | null
 }
@@ -122,6 +124,7 @@ export class CommandQueue {
       roundTripMs: answered ? Math.round(answered.roundTripMs) : null,
       at: Date.now(),
       account: answered?.result.account ?? null,
+      picked: job.account !== null,
       connection: answered?.result.connection ?? null,
     }
     this.finishedListeners.forEach((listener) => listener(finished))

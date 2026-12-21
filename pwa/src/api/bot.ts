@@ -1,4 +1,4 @@
-import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QueryClient, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { useActive, useConnections, type Connection, type NewSignIn } from '../state/connections.ts'
@@ -18,22 +18,22 @@ export const queryClient = new QueryClient({
 })
 
 /**
- * What the app knows about a bot's reachability, from every answer it got. `account` is the trading account the
- * latest answer acted on (null when this device's connection holds none).
+ * What the app knows about a bot's reachability, from every answer it got. `account` is the trading account commands act on
+ * unless they name another (null when this device's connection holds none).
  */
 export type BotHealth = { signedOut: boolean; unauthorized: boolean; unreachable: boolean; lastOkAt: number | null; account: string | null }
 const healthy: BotHealth = { signedOut: false, unauthorized: false, unreachable: false, lastOkAt: null, account: null }
 
-type Report = { kind: Outcome['kind']; command: string; account: string | null }
+type Report = { kind: Outcome['kind']; command: string; account: string | null; picked?: boolean }
 
 export const useHealth = create<{ byId: Record<string, BotHealth>; report: (id: string, report: Report) => void }>((set, get) => ({
   byId: {},
-  report(id, { kind, command, account }) {
+  report(id, { kind, command, account, picked = false }) {
     const now = get().byId[id] ?? healthy
     const next: BotHealth = { ...now }
     // A bot from before accounts never names one; then only the commands below tell.
     if (account) {
-      next.account = account
+      if (!picked) next.account = account
       next.signedOut = false
     }
     if (kind === 'expired') {
@@ -70,7 +70,7 @@ export function queueFor(id: string): CommandQueue {
     queue.onFinished((finished) => {
       if (finished.connection) void useConnections.getState().setToken(id, finished.connection)
       else if (finished.outcome === 'expired') void useConnections.getState().setToken(id, null)
-      useHealth.getState().report(id, { kind: finished.outcome, command: finished.command, account: finished.account })
+      useHealth.getState().report(id, { kind: finished.outcome, command: finished.command, account: finished.account, picked: finished.picked })
       // Successful background polls would bury everything else; failures and actions are kept.
       if (finished.priority !== 'poll' || finished.outcome !== 'ok') useLogs.getState().addActivity(id, finished)
     })
@@ -117,34 +117,41 @@ export type CommandData<T> = { result: CommandResult; parsed: Parsed<T>; at: num
 const ok = (outcome: Outcome, accept: number[]): outcome is Answered =>
   outcome.kind === 'ok' || (answered(outcome) && accept.includes(outcome.result.exitCode) && !outcome.result.error)
 
-export const queryKey = (connectionId: string | undefined, name: string, args: string[]) => ['bot', connectionId ?? 'none', name, ...args]
+export const queryKey = (connectionId: string | undefined, name: string, args: string[], account: string | null = null): unknown[] =>
+  ['bot', connectionId ?? 'none', name, ...args, ...(account ? [{ account }] : [])]
+
+type ReadOptions = {
+  priority?: Priority
+  refetchInterval?: number | false
+  enabled?: boolean
+  accept?: number[]
+  persist?: boolean
+  staleTime?: number
+  fallback?: { args: string[]; when: (outcome: Outcome) => boolean }
+  /** One of the connection's accounts for this read only (X-BeyondBot-Account); part of the cache key. */
+  account?: string | null
+}
 
 /**
- * A read from the bot, cached per bot. The answer is read with `parse`; when that fails the screen shows the
- * answer as the bot printed it. `accept` lists exit codes that still carry a usable answer (status exits 1
- * when the database is down). `persist` keeps the last answer on the device for starting offline. `fallback` runs
+ * A read from the bot, cached per bot and, when `account` names one, per account. The answer is read with `parse`; when that
+ * fails the screen shows the answer as the bot printed it. `accept` lists exit codes that still carry a usable answer (status
+ * exits 1 when the database is down). `persist` keeps the last answer on the device for starting offline. `fallback` runs
  * other arguments when the first answer says so (an older bot that does not know an option).
  */
-export function useCommand<T>(
+export const useCommand = <T>(name: string, args: string[] | null, parse: (result: CommandResult) => Parsed<T>, options: ReadOptions = {}) =>
+  useQuery(commandQuery(useBot(), name, args, parse, options))
+
+/** The query behind {@link useCommand}, for a screen that reads the same of several accounts at once (`useQueries`). */
+export function commandQuery<T>(
+  { connection, queue, ready }: ReturnType<typeof useBot>,
   name: string,
   args: string[] | null,
   parse: (result: CommandResult) => Parsed<T>,
-  options: {
-    priority?: Priority
-    refetchInterval?: number | false
-    enabled?: boolean
-    accept?: number[]
-    persist?: boolean
-    staleTime?: number
-    fallback?: { args: string[]; when: (outcome: Outcome) => boolean }
-    /** One of the connection's accounts for this read only (X-BeyondBot-Account); part of the cache key. Never persisted. */
-    account?: string | null
-  } = {},
-) {
-  const { connection, queue, ready } = useBot()
+  options: ReadOptions = {},
+): UseQueryOptions<CommandData<T>, CommandFailure> {
   const account = options.account ?? null
-  return useQuery<CommandData<T>, CommandFailure>({
-    queryKey: account ? [...queryKey(connection?.id, name, args ?? []), { account }] : queryKey(connection?.id, name, args ?? []),
+  return {
+    queryKey: queryKey(connection?.id, name, args ?? [], account),
     enabled: ready && args !== null && (options.enabled ?? true),
     refetchInterval: options.refetchInterval,
     staleTime: options.staleTime ?? 2000,
@@ -156,10 +163,10 @@ export function useCommand<T>(
         throw new CommandFailure(outcome)
       }
       const data: CommandData<T> = { result: outcome.result, parsed: parse(outcome.result), at: Date.now(), roundTripMs: outcome.roundTripMs }
-      if (options.persist && connection && !account) void rememberAnswer(connection.id, name, args!, data, reachKey(connection))
+      if (options.persist && connection) void rememberAnswer(connection.id, name, args!, data, reachKey(connection), account)
       return data
     },
-  })
+  }
 }
 
 /** An answer kept on this device, already read, with the app version and the person's reach it was read under. */
@@ -181,10 +188,10 @@ export function unreachable(outcome: Outcome): boolean {
   return /You cannot reach the account|is not one of your accounts/.test(message)
 }
 
-/** Keeps a bot's answer on this device for starting offline, under the person's reach of the moment. */
-export function rememberAnswer<T>(connectionId: string, name: string, args: string[], data: CommandData<T>, reach: string | null = null): Promise<void> {
-  const remembered: RememberedAnswer = { key: queryKey(connectionId, name, args), data, appVersion: __APP_VERSION__, reach }
-  return db.set(`cache:${connectionId}:${name}`, remembered)
+/** Keeps a bot's answer on this device for starting offline, under the person's reach of the moment; each account's own apart. */
+export function rememberAnswer<T>(connectionId: string, name: string, args: string[], data: CommandData<T>, reach: string | null = null, account: string | null = null): Promise<void> {
+  const remembered: RememberedAnswer = { key: queryKey(connectionId, name, args, account), data, appVersion: __APP_VERSION__, reach }
+  return db.set(`cache:${connectionId}:${name}${account ? `@${account}` : ''}`, remembered)
 }
 
 /**
@@ -204,14 +211,14 @@ export async function restoreCache(connectionId: string, reach: string | null = 
 /**
  * Reads from the bot for work this device does with the answer (candle pages, the Kelly basis): ahead of the
  * screens' reads like an action, but it changes nothing on the bot, so nothing is refreshed after it. It throws a
- * CommandFailure carrying the bot's message and hint, and never retries.
+ * CommandFailure carrying the bot's message and hint, and never retries. `account`: one of the connection's, for this read.
  */
 export function useRead() {
   const { connection, queue } = useBot()
   return useCallback(
-    async (args: string[], signal?: AbortSignal): Promise<CommandResult> => {
+    async (args: string[], signal?: AbortSignal, account: string | null = null): Promise<CommandResult> => {
       if (!queue || !connection) throw new CommandFailure({ kind: 'unreachable', reason: 'No bot is connected.' })
-      const outcome = await queue.run(args, { priority: 'interactive', signal })
+      const outcome = await queue.run(args, { priority: 'interactive', signal, account })
       if (!ok(outcome, [])) throw new CommandFailure(outcome)
       return outcome.result
     },

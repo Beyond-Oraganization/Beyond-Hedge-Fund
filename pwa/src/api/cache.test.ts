@@ -54,6 +54,28 @@ describe('a person’s remembered answers', () => {
   })
 })
 
+describe('answers read for one of several accounts', () => {
+  const at = Date.now()
+  const strategies = (name: string) => ({ result: { exitCode: 0 }, parsed: { ok: true, value: [name] }, at, roundTripMs: 5 }) as unknown as CommandData<string[]>
+  const args = ['session', 'strategies', '--json']
+
+  afterEach(async () => {
+    queryClient.clear()
+    await db.delPrefixed('cache:bot-3:')
+  })
+
+  it('are kept side by side, and each comes back for its own account', async () => {
+    await rememberAnswer('bot-3', 'strategies-of', args, strategies('gold'), null, 'ctrader-1')
+    await rememberAnswer('bot-3', 'strategies-of', args, strategies('euro'), null, 'bybit-1')
+
+    await restoreCache('bot-3')
+
+    expect(queryClient.getQueryData(queryKey('bot-3', 'strategies-of', args, 'ctrader-1'))).toEqual(strategies('gold'))
+    expect(queryClient.getQueryData(queryKey('bot-3', 'strategies-of', args, 'bybit-1'))).toEqual(strategies('euro'))
+    expect(queryClient.getQueryData(queryKey('bot-3', 'strategies-of', args))).toBeUndefined()
+  })
+})
+
 describe('an answer that says an account is not the person’s', () => {
   const refused = (kind: 'forbidden' | 'failed', message: string) =>
     ({ kind, roundTripMs: 1, result: { command: 'x', exitCode: 2, ok: false, elapsedMs: 1, output: message, blocks: [], error: { message, hint: null }, json: null } }) as Outcome

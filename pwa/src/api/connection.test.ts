@@ -55,6 +55,18 @@ describe('this device’s connection to a bot', () => {
   })
 })
 
+describe('the account the header shows', () => {
+  it('is the one commands act on, not the one a single read was asked about', async () => {
+    answers = [{ status: 200, body: result({ account: 'demo' }) }, { status: 200, body: result({ account: 'bybit-1' }) }]
+
+    await queueFor(id).run(['session', '--json'])
+    await queueFor(id).run(['session', 'strategies', '--json'], { account: 'bybit-1' })
+
+    expect(sent[1]!['X-BeyondBot-Account']).toBe('bybit-1')
+    expect(useHealth.getState().byId[id]).toMatchObject({ account: 'demo', signedOut: false })
+  })
+})
+
 describe('a person signing in again on a device whose sign-in ended', () => {
   const carol = { url: BOT, person: { login: 'carol', name: 'Carol Example', role: 'client' as const }, remember: false }
 

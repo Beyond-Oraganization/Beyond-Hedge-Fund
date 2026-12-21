@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readResult, runCommand } from './client.ts'
+import { explain, readResult, runCommand } from './client.ts'
 
 const ok = (extra: Record<string, unknown> = {}) => ({
   command: 'status',
@@ -56,5 +56,22 @@ describe('the bot connection (Api/ApiConnections.cs)', () => {
     expect(result.account).toBe('beyond')
     expect(result.connection).toBe('token-1')
     expect(readResult(ok()).account).toBeNull()
+  })
+})
+
+describe('a server that asks for a pause', () => {
+  it('says so in plain words, and when to try again (429)', async () => {
+    answer(429, {})
+
+    const outcome = await runCommand({ url: 'https://bot.test:8443', key: '' }, ['signin', 'carol', '--password=x'])
+
+    expect(outcome.kind).toBe('badResponse')
+    expect(explain(outcome)).toEqual({ message: 'Too many tries from your network. Try again in a minute.', hint: null })
+  })
+
+  it('says so too when the pause comes without an answer to read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })))
+
+    expect(explain(await runCommand({ url: 'https://bot.test:8443', key: '' }, ['signin', 'carol', '--password=x'])).message).toBe('Too many tries from your network. Try again in a minute.')
   })
 })
