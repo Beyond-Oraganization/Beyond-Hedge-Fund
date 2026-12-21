@@ -1,7 +1,6 @@
 import { useCommand } from '../../api/bot.ts'
 import { plainNumber, type StrategyInput } from '../../api/commands.ts'
 import { parsed, unreadable, type Parsed } from '../../api/parse/blocks.ts'
-import { parseStrategies } from '../../api/session.ts'
 import type { CommandResult } from '../../api/types.ts'
 import { configFromInput, type StrategyConfig } from '../../strategy/config.ts'
 
@@ -66,8 +65,6 @@ export function parseLimits(result: CommandResult): Parsed<ClientLimits> {
 
 export const useMenu = (all = false) => useCommand(all ? 'menu-all' : 'menu', ['menu', 'list', ...(all ? ['--all'] : []), '--json'], parseMenu, { staleTime: 10_000, persist: true })
 export const useLimits = (client: number) => useCommand('limits', ['clients', 'limits', String(client), '--json'], parseLimits, { staleTime: 10_000 })
-/** What trades on the account now (a client reads their own: `session strategies`). */
-export const useMySessions = () => useCommand('my-sessions', ['session', 'strategies', '--json'], parseStrategies, { refetchInterval: 30_000, staleTime: 10_000, persist: true })
 
 /** `menu add`: a setup from a strategy as the app's forms make it, with the words clients read. */
 export function menuAddArgs(input: StrategyInput, words: { name: string; description: string; risk: Risk }): string[] {

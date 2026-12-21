@@ -5,12 +5,13 @@ import { fmtDuration, fmtMoney, fmtTime, tone } from '../../format.ts'
 import { signedMoney } from './money.ts'
 
 /** What happened on the account since the server opened it: trades, realized result, wins and losses, the balance it started at. */
-export function SessionStats({ snapshot, title = 'Since sign-in' }: { snapshot: SessionSnapshot; title?: string }) {
+/** `where`: the account's name, when the page shows several. */
+export function SessionStats({ snapshot, title = 'Since sign-in', where = null }: { snapshot: SessionSnapshot; title?: string; where?: string | null }) {
   const s = snapshot.stats
   const currency = snapshot.account.currency
   const closes = s.wins + s.losses
   return (
-    <Section label="Session statistics">
+    <Section label={where ? `Session statistics, ${where}` : 'Session statistics'}>
       <h2 className="h2" style={{ marginBottom: 20 }}>
         {title}
       </h2>

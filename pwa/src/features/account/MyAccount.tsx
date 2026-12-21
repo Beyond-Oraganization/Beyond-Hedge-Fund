@@ -3,12 +3,12 @@ import { useCommand } from '../../api/bot.ts'
 import { cmd } from '../../api/commands.ts'
 import { parseSession } from '../../api/session.ts'
 import { FailurePanel, RawAnswer } from '../../components/Answer.tsx'
-import { Segmented } from '../../components/Field.tsx'
 import { Section, Skeleton } from '../../components/ui.tsx'
 import { useTitle } from '../../hooks/env.ts'
-import { useAccounts } from '../../hooks/accounts.ts'
+import { useMyAccounts } from '../../hooks/accounts.ts'
 import { clockOffset } from '../../hooks/session.ts'
 import { Card, EmptyState } from '../../shared/ui/index.ts'
+import { AccountSwitch } from '../accounts/AccountSwitch.tsx'
 import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
 import { AccountBand } from './AccountBand.tsx'
 import { PositionsTable } from './PositionsTable.tsx'
@@ -20,9 +20,10 @@ import { StrategyTiles } from './StrategyTiles.tsx'
  * shows (the account, its positions, its strategies, what happened since the server opened it), read with `session --json` for
  * that account (X-BeyondBot-Account). The only action is closing their own positions; `preview` (staff looking at a client's
  * screen) leaves that out too. The server's own details are not the client's: the bot leaves them out, and this shows only
- * whether the broker answers.
+ * whether the broker answers. `name` is what the client calls it when they have several ("Bybit · Live"); its strategies lead to
+ * Strategies shown for this account. Staff's `preview` leads nowhere a client's screen would act from.
  */
-export function TradingAccount({ login, preview = false }: { login: string; preview?: boolean }) {
+export function TradingAccount({ login, name = null, preview = false }: { login: string; name?: string | null; preview?: boolean }) {
   const query = useCommand('session-of', cmd.session(), parseSession, { account: login, refetchInterval: 15_000, staleTime: 5_000 })
   const data = query.data
   if (!data)
@@ -37,19 +38,20 @@ export function TradingAccount({ login, preview = false }: { login: string; prev
   const broker = snapshot.system.broker
   return (
     <>
-      <AccountBand snapshot={snapshot} updatedAt={data.at} kicker={`Your trading account · ${login}`} title={`Trading account ${login}`} details={false} since="Since the server opened it" />
-      <Section label="The broker">
+      <AccountBand snapshot={snapshot} updatedAt={data.at} kicker={`Your trading account · ${name ?? login}`} title={`Trading account ${name ?? login}`} details={false} since="Since the server opened it" />
+      <Section label={name ? `The broker, ${name}` : 'The broker'}>
         <p className="p">{broker.isConnected ? `${snapshot.account.broker} answers.` : `${snapshot.account.broker} cannot be reached just now${broker.lastError ? `: ${broker.lastError}` : '.'}`}</p>
       </Section>
-      <PositionsTable snapshot={snapshot} account={login} ordersLink={null} closable={!preview} />
+      <PositionsTable snapshot={snapshot} account={login} ordersLink={null} closable={!preview} where={name} />
       <StrategyTiles
         snapshot={snapshot}
         offset={clockOffset(data)}
-        linkTo="/my-strategies"
-        startLabel="Choose a strategy"
-        emptyText="Choose a strategy from the fund's menu; it trades for you until you stop it."
+        linkTo={preview ? '/trading' : name ? `/my-strategies?account=${encodeURIComponent(login)}` : '/my-strategies'}
+        startLabel={preview ? null : 'Choose a strategy'}
+        emptyText={preview ? 'Nothing trades on this account.' : "Choose a strategy from the fund's menu; it trades for you until you stop it."}
+        where={name}
       />
-      <SessionStats snapshot={snapshot} title="Since the server opened this account" />
+      <SessionStats snapshot={snapshot} title="Since the server opened this account" where={name} />
     </>
   )
 }
@@ -60,9 +62,9 @@ export function TradingAccount({ login, preview = false }: { login: string; prev
  */
 export default function MyAccount() {
   useTitle('Trading account')
-  const { query, accounts } = useAccounts()
+  const { query, logins, several, nameOf } = useMyAccounts()
   const [params, setParams] = useSearchParams()
-  const chosen = accounts.find((account) => account.login === params.get('account'))?.login ?? accounts[0]?.login ?? null
+  const chosen = logins?.find((login) => login === params.get('account')) ?? logins?.[0] ?? null
 
   return (
     <>
@@ -81,18 +83,12 @@ export default function MyAccount() {
             )}
           </div>
         </Section>
-      ) : accounts.length > 1 ? (
+      ) : several && logins ? (
         <Section label="Your accounts">
-          <Segmented
-            name="my-account"
-            legend="Your accounts"
-            value={chosen}
-            onChange={(login) => setParams({ account: login }, { replace: true })}
-            options={accounts.map((account) => ({ value: account.login, label: account.login }))}
-          />
+          <AccountSwitch legend="Your accounts" logins={logins} nameOf={nameOf} value={chosen} onChange={(login) => login && setParams({ account: login }, { replace: true })} />
         </Section>
       ) : null}
-      {chosen !== null ? <TradingAccount key={chosen} login={chosen} /> : null}
+      {chosen !== null ? <TradingAccount key={chosen} login={chosen} name={several ? nameOf(chosen) : null} /> : null}
       <Section>
         <div className="k-stack k-narrow">
           <AddAccountForm />

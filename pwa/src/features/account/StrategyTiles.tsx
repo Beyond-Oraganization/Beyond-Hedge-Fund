@@ -11,15 +11,15 @@ import { lastSignalWords, plural } from '../../words.ts'
 
 /**
  * The account's running strategies: last signal, next tick, ticks and trades. `linkTo` is where a tile leads (the owner's
- * Sessions, a client's Strategies); `startLabel` the empty state's way to start one.
+ * Sessions, a client's Strategies); `startLabel` the empty state's way to start one, or null for none.
  */
-export function StrategyTiles({ snapshot, offset, linkTo = '/trading', startLabel = 'Start a strategy', emptyText = 'Start a strategy on a stored market; it trades until you stop it or the bot logs out.' }: { snapshot: SessionSnapshot; offset: number; linkTo?: string; startLabel?: string; emptyText?: string }) {
+export function StrategyTiles({ snapshot, offset, linkTo = '/trading', startLabel = 'Start a strategy', emptyText = 'Start a strategy on a stored market; it trades until you stop it or the bot logs out.', where = null }: { snapshot: SessionSnapshot; offset: number; linkTo?: string; startLabel?: string | null; emptyText?: string; where?: string | null }) {
   const now = useNow(1000) + offset
   return (
-    <Section variant="alt" label="Strategies">
+    <Section variant="alt" label={where ? `Strategies, ${where}` : 'Strategies'}>
       <div className="section-title">
         <h2 className="h2">Strategies</h2>
-        <MoreLink to={linkTo}>{linkTo === '/trading' ? 'Trading' : 'Strategies'}</MoreLink>
+        <MoreLink to={linkTo}>{linkTo.startsWith('/trading') ? 'Trading' : 'Strategies'}</MoreLink>
       </div>
       {snapshot.strategies.length ? (
         <div className="tiles">
@@ -43,7 +43,7 @@ export function StrategyTiles({ snapshot, offset, linkTo = '/trading', startLabe
           })}
         </div>
       ) : (
-        <EmptyState title="Nothing is trading." actions={<ButtonLink to={linkTo}>{startLabel}</ButtonLink>}>
+        <EmptyState title="Nothing is trading." actions={startLabel ? <ButtonLink to={linkTo}>{startLabel}</ButtonLink> : undefined}>
           {emptyText}
         </EmptyState>
       )}

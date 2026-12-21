@@ -119,7 +119,7 @@ describe('a client’s Trading account', () => {
     const user = userEvent.setup()
     show(<MyAccount />)
 
-    await user.click(await screen.findByRole('radio', { name: 'second' }))
+    await user.click(await screen.findByRole('radio', { name: 'cTrader · Demo (second)' }))
 
     await waitForRequest((request) => request.args[0] === 'session' && request.account === 'second')
   })
