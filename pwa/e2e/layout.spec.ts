@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sectionsFor, type Role } from '../src/app/nav.ts'
-import { BOT, connect, KEY, layoutFaults, resetBot, shown, signInAs } from './helpers.ts'
+import { BOT, connect, KEY, layoutFaults, notNow, resetBot, shown, signInAs } from './helpers.ts'
 
 /**
  * Nothing on any page reaches past the edge of the screen, from a small phone to a wide window, for each role. The page cuts off
@@ -62,6 +62,7 @@ for (const { login, role, others, title, before, positions } of PEOPLE) {
     await before?.()
     await page.goto('#/signin')
     await signInAs(page, login)
+    if (role === 'owner') await notNow(page)
     await expect(page).toHaveURL(role === 'client' ? /#\/home$/ : /#\/overview$/)
     await offerInstall(page)
 

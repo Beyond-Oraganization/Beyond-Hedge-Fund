@@ -66,6 +66,9 @@ export default function Me() {
     setBusy(everywhere ? 'all' : 'one')
     setError(null)
     try {
+      const { quick } = connection!
+      // A PIN's key goes with this device's data, so nothing could use it any more: it is taken off the person's list too.
+      if (key && !everywhere && quick && quick.kind !== 'passkey') await runCommand({ url: connection!.url, key, person: true }, ['keys', 'remove', String(quick.key)])
       const outcome = key ? await runCommand({ url: connection!.url, key, person: true }, everywhere ? ['signout', '--all'] : ['signout']) : null
       // A sign-in the bot no longer knows (401) is signed out already; anything else that failed is said, and nothing is forgotten.
       if (outcome && outcome.kind !== 'ok' && outcome.kind !== 'unauthorized') return setError(explain(outcome).message)
@@ -99,7 +102,7 @@ export default function Me() {
         <Card title="Signing out">
           <p className="k-hint">
             Signing out forgets what this device kept for your sign-in. Signing out everywhere also ends it on your other devices.
-            {connection.quick ? ' Passkeys stay, because each device guards its own: remove a lost phone’s under Ways to sign in.' : ' Do that if you lost a phone.'}
+            {connection.quick ? ' PINs and patterns go with it. Passkeys stay, because each device guards its own: remove a lost phone’s under Ways to sign in.' : ' Do that if you lost a phone.'}
           </p>
           <div className="k-row">
             <Button variant="primary" busy={busy === 'one'} disabled={busy !== null} onClick={() => void signOut(false)}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { queryClient, queueFor, useCommand } from '../api/bot.ts'
 import { explain } from '../api/client.ts'
 import { parsed, unreadable, type Parsed } from '../api/parse/blocks.ts'
@@ -9,9 +9,9 @@ import { Badge, Banner, Button, Card, DataTable, type Column } from '../shared/u
 import { useConnections, type Connection } from '../state/connections.ts'
 import { useSettings } from '../state/settings.ts'
 import { lockAfter } from './lock.ts'
-import { canKeepPasskey } from './passkey.ts'
-import { SetUpPasskey } from './SetUpPasskey.tsx'
+import { SetUpFastWay } from './SetUpFastWay.tsx'
 import { isOffered } from './signin.ts'
+import { useWaysHere } from './ways.ts'
 import { opener } from './words.ts'
 
 /** One of a person's keys (`keys list --json`, Fund/SignInKeys.cs SignInKeyView in Beyond-Bot-Bybit). */
@@ -62,17 +62,16 @@ export function LockTimer({ connection }: { connection: Connection }) {
  */
 export function KeysCard({ connection }: { connection: Connection }) {
   const keys = useCommand('keys', ['keys', 'list', '--json'], parseKeys, { staleTime: 10_000 })
-  const { update, forgetToken } = useConnections()
-  const [able, setAble] = useState<boolean | null>(null)
+  const { forgetFastWay, forgetToken } = useConnections()
+  const ways = useWaysHere()
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => void canKeepPasskey().then(setAble), [])
 
   const all = keys.data?.parsed.ok ? keys.data.parsed.value : null
   const offered = isOffered(connection.person!.role)
-  if (!all || able === null || (!offered && !all.length)) return null
+  if (!all || !ways || (!offered && !all.length)) return null
   const here = connection.quick != null
 
   async function remove(key: SignInKey) {
@@ -82,7 +81,7 @@ export function KeysCard({ connection }: { connection: Connection }) {
       const token = useConnections.getState().keys[connection.id]
       const outcome = await queueFor(connection.id).run(['keys', 'remove', String(key.id)], { share: false })
       if (outcome.kind !== 'ok') return setProblem(explain(outcome).message)
-      if (key.thisDevice || connection.quick?.key === key.id) await update(connection.id, { quick: undefined })
+      if (key.thisDevice || connection.quick?.key === key.id) await forgetFastWay(connection.id)
       // This device's sign-in ended with its key: the app goes to the sign-in page (app/Shell.tsx).
       if (key.thisDevice && token) return void forgetToken(connection.id, token)
       setRemoving(null)
@@ -140,14 +139,17 @@ export function KeysCard({ connection }: { connection: Connection }) {
           />
         ) : null}
         {here ? (
-          <LockTimer connection={connection} />
-        ) : !offered ? null : !able ? (
-          <p className="k-hint">This browser can’t open the app with a fingerprint or face. Your phone may.</p>
+          <>
+            <LockTimer connection={connection} />
+            <p className="k-hint">To open the app another way on this device, or with a new PIN or pattern, remove it above and sign in with your password.</p>
+          </>
+        ) : !offered ? null : !ways.passkey && !ways.secret ? (
+          <p className="k-hint">This browser can’t open the app without your password. Your phone may.</p>
         ) : adding ? (
-          <SetUpPasskey connection={connection} onDone={() => setAdding(false)} />
+          <SetUpFastWay connection={connection} ways={ways} onDone={() => setAdding(false)} />
         ) : (
           <div className="k-row">
-            <Button onClick={() => setAdding(true)}>Add this device ({opener()})</Button>
+            <Button onClick={() => setAdding(true)}>Add this device ({ways.passkey ? opener() : 'a PIN'})</Button>
           </div>
         )}
       </div>

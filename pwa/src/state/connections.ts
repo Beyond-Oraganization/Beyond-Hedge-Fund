@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
+import { forgetDeviceKey } from '../auth/deviceKey.ts'
 import { clearRuns } from '../backtest/saved.ts'
+import type { SecretKind } from '../auth/secrets.ts'
 import { forgetPack } from '../engine/pack.ts'
 import { db } from './db.ts'
 import { seal, unseal, type Sealed } from './vault.ts'
@@ -24,7 +26,7 @@ export type SignedInPerson = { login: string; name: string; role: PersonRole; de
  * How a person comes back on this device without their password (src/auth). `key` is the bot's number for it, null when this
  * device does not know it: the passkey was there before the app, from another of their devices.
  */
-export type FastWay = { kind: 'passkey'; key: number | null }
+export type FastWay = { kind: 'passkey'; key: number | null } | { kind: SecretKind; key: number }
 
 export type Connection = {
   id: string
@@ -76,6 +78,8 @@ type ConnectionState = Saved & {
    * way or their password. Only while it is still this one: a refusal of an old token must not end a new sign-in.
    */
   forgetToken: (id: string, token: string) => Promise<void>
+  /** Forgets a person's fast way back on this device, and the key behind their PIN: they come back with their password. */
+  forgetFastWay: (id: string) => Promise<void>
   update: (id: string, patch: Partial<Omit<Connection, 'id'>>) => Promise<void>
   replaceKey: (id: string, key: string, storage: KeyStorage, passphrase?: string) => Promise<void>
   remove: (id: string) => Promise<void>
@@ -162,6 +166,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
       // Last in the list is the newest sign-in, whose server the sign-in screen offers.
       set({ connections: [...get().connections.filter((c) => c.id !== id), connection], activeId: id, keys: { ...get().keys, [id]: token } })
       await save()
+      if (!connection.quick) await forgetDeviceKey(id)
       return connection
     },
 
@@ -171,6 +176,11 @@ export const useConnections = create<ConnectionState>((set, get) => {
       delete keys[id]
       set({ keys, connections: get().connections.map((c) => (c.id === id ? { ...c, sealed: null } : c)) })
       await save()
+    },
+
+    async forgetFastWay(id) {
+      await get().update(id, { quick: undefined })
+      await forgetDeviceKey(id)
     },
 
     async update(id, patch) {
@@ -198,6 +208,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
       await db.del(`activity:${id}`)
       await forgetPack(id)
       await clearRuns(id)
+      await forgetDeviceKey(id)
     },
 
     async setToken(id, token) {

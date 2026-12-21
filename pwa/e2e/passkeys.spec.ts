@@ -15,7 +15,7 @@ test.afterEach(async ({ page }) => {
   expect(await cspViolations(page)).toEqual([])
 })
 
-const fastButton = (page: Page) => page.getByRole('button', { name: /^Use (?!your)/ })
+const fastButton = (page: Page) => page.getByRole('button', { name: /^Use (?!your |a )/ })
 const welcome = (page: Page) => page.getByRole('heading', { name: 'Welcome back, Olga' })
 const overview = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 

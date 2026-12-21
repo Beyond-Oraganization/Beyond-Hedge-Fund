@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -12,12 +12,15 @@ import SignIn from '../screens/SignIn.tsx'
 import { useConnections } from '../state/connections.ts'
 import { DEFAULT_SETTINGS, useSettings } from '../state/settings.ts'
 import { pretendDevice } from '../test/passkeys.ts'
+import { forgetDeviceKey, signWithDeviceKey } from './deviceKey.ts'
 import { usedWords } from './KeysCard.tsx'
 import { stopAsking } from './passkey.ts'
 import WelcomeBack from './WelcomeBack.tsx'
 
 /** The fast ways in, against the mock bot's people (mock-bot/people.mjs) over MSW, with a pretend phone. */
 const SERVER = 'https://fund.test:8443'
+/** The one press with the device's own prompt: "Use Touch ID", and none of the ways to type something. */
+const FAST = /^Use (?!your |a )/
 let people: MockPeople
 let sent: string[][]
 let old: boolean
@@ -111,14 +114,14 @@ const where = () => screen.getByTestId('where').textContent
 /** Olga with a passkey on this device, whose sign-in has ended, at Welcome back. */
 async function lockedOut() {
   const { user, unmount } = await signIn('olga')
-  await user.click(await screen.findByRole('button', { name: /^Use / }))
+  await user.click(await screen.findByRole('button', { name: FAST }))
   await screen.findByText('Started')
   unmount()
   people.endSignIns()
   await useConnections.getState().forgetToken(connection().id, useConnections.getState().keys[connection().id]!)
   show('/me')
   await screen.findByRole('heading', { name: 'Welcome back, Olga' })
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Use (?!your)/ })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: FAST })).toBeEnabled())
   return user
 }
 
@@ -128,7 +131,7 @@ describe('after signing in with the password', () => {
     const { user } = await signIn('olga')
 
     expect(await screen.findByRole('heading', { name: 'Sign in faster next time' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /^Use / }))
+    await user.click(screen.getByRole('button', { name: FAST }))
 
     expect(await screen.findByText('Started')).toBeInTheDocument()
     expect(where()).toBe('/overview')
@@ -138,11 +141,10 @@ describe('after signing in with the password', () => {
   })
 
   it.each([
-    ['someone it is not offered to yet', 'sam', {}, {}],
-    ['a computer they asked not to be remembered on', 'olga', { remember: false }, {}],
-    ['a browser that cannot keep a passkey', 'olga', {}, { canKeep: false }],
-  ])('goes straight on for %s', async (_, login, options, device) => {
-    pretendDevice(device)
+    ['someone it is not offered to yet', 'sam', {}],
+    ['a computer they asked not to be remembered on', 'olga', { remember: false }],
+  ])('goes straight on for %s', async (_, login, options) => {
+    pretendDevice()
     await signIn(login, options)
 
     expect(await screen.findByText('Started')).toBeInTheDocument()
@@ -178,10 +180,10 @@ describe('after signing in with the password', () => {
     const device = pretendDevice()
     const { user } = await signIn('olga')
     device.refuses = 'NotAllowedError'
-    await user.click(await screen.findByRole('button', { name: /^Use / }))
+    await user.click(await screen.findByRole('button', { name: FAST }))
     expect(await screen.findByText('That didn’t work. Try again.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^Use / }))
+    await user.click(screen.getByRole('button', { name: FAST }))
     expect(await screen.findByText('Started')).toBeInTheDocument()
   })
 
@@ -189,7 +191,7 @@ describe('after signing in with the password', () => {
     const device = pretendDevice()
     const { user } = await signIn('olga')
     device.refuses = 'InvalidStateError'
-    await user.click(await screen.findByRole('button', { name: /^Use / }))
+    await user.click(await screen.findByRole('button', { name: FAST }))
 
     expect(await screen.findByText('Started')).toBeInTheDocument()
     expect(connection().quick).toEqual({ kind: 'passkey', key: null })
@@ -201,7 +203,7 @@ describe('Welcome back', () => {
     pretendDevice()
     const user = await lockedOut()
     const { id } = connection()
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await user.click(screen.getByRole('button', { name: FAST }))
 
     expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
     expect(connection()).toMatchObject({ id, storage: 'device', person: { login: 'olga', role: 'owner' } })
@@ -215,10 +217,10 @@ describe('Welcome back', () => {
     const device = pretendDevice()
     const user = await lockedOut()
     device.refuses = 'NotAllowedError'
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await user.click(screen.getByRole('button', { name: FAST }))
     expect(await screen.findByText('That didn’t work. Try again, or use your password.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await user.click(screen.getByRole('button', { name: FAST }))
     expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
   })
 
@@ -226,10 +228,10 @@ describe('Welcome back', () => {
     pretendDevice()
     const user = await lockedOut()
     people.manage(['people', 'reset-code', 'olga'])
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await user.click(screen.getByRole('button', { name: FAST }))
 
     expect(await screen.findByText("This passkey doesn't work here. Sign in with your password.")).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Use (?!your)/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: FAST })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Use your password' }))
     expect(where()).toBe('/signin?login=olga')
     expect(connection().quick).toBeUndefined()
@@ -239,12 +241,12 @@ describe('Welcome back', () => {
     pretendDevice()
     const user = await lockedOut()
     const refuse = vi.spyOn(people, 'signin').mockReturnValueOnce({ exitCode: 1, output: '', blocks: [], error: { message: 'That took too long, or was used already. Try again.', hint: null }, json: null })
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await user.click(screen.getByRole('button', { name: FAST }))
     expect(await screen.findByText(/That took too long/)).toBeInTheDocument()
     refuse.mockRestore()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Use (?!your)/ })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: /^Use (?!your)/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: FAST })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: FAST }))
     expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
   })
 
@@ -260,7 +262,7 @@ describe('Welcome back', () => {
     expect(await screen.findByText('The fund’s server could not be reached')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Use your password' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Use (?!your)/ })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: FAST })).toBeEnabled())
   })
 
   it('leads somebody else to an empty sign-in', async () => {
@@ -269,6 +271,170 @@ describe('Welcome back', () => {
     await user.click(screen.getByRole('button', { name: 'Not Olga?' }))
 
     expect(where()).toBe('/signin')
+  })
+})
+
+describe('a PIN', () => {
+  const type = (user: UserEvent, pin: string) => user.keyboard(pin)
+  const tap = async (user: UserEvent, pin: string) => {
+    for (const digit of pin) await user.click(screen.getByRole('button', { name: digit }))
+  }
+  /** Olga with a PIN on a browser without passkeys, after the offer. */
+  async function withPin(pin = '294817') {
+    pretendDevice({ canKeep: false })
+    const { user, unmount } = await signIn('olga')
+    await user.click(await screen.findByRole('button', { name: 'Use a PIN' }))
+    await type(user, pin)
+    expect(await screen.findByText('Type it once more')).toBeInTheDocument()
+    await type(user, pin)
+    await screen.findByText('Started')
+    unmount()
+    return user
+  }
+  async function atWelcome(pin?: string) {
+    const user = await withPin(pin)
+    people.endSignIns()
+    await useConnections.getState().forgetToken(connection().id, useConnections.getState().keys[connection().id]!)
+    show('/me')
+    await screen.findByRole('group', { name: 'Your PIN' })
+    return user
+  }
+
+  it('is offered where the browser has no passkeys, and beside them where it has', async () => {
+    await withPin()
+    expect(connection().quick).toEqual({ kind: 'pin', key: 1 })
+    expect(sent.find((args) => args[0] === 'keys' && args[1] === 'add')).toContain('--pin=294817')
+    cleanup()
+
+    pretendDevice()
+    useConnections.setState({ connections: [], activeId: null, keys: {} })
+    await signIn('olga')
+    expect(await screen.findByRole('button', { name: FAST })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use a PIN' })).toBeInTheDocument()
+  })
+
+  it('opens the app after the sixth digit, a leading 0 included, typed or tapped', async () => {
+    const user = await atWelcome('012943')
+    await tap(user, '01294')
+    expect(screen.getByRole('status')).toHaveTextContent('5 of 6 digits')
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await type(user, '43')
+
+    expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
+    expect(connection()).toMatchObject({ storage: 'device', quick: { kind: 'pin', key: 1 } })
+  })
+
+  it('says how many tries are left, and after the fifth asks for the password and forgets the key', async () => {
+    const user = await atWelcome()
+    for (const left of ['4 tries', '3 tries', '2 tries', '1 try']) {
+      await type(user, '999999')
+      expect(await screen.findByText(`Wrong PIN. ${left} left, then your password is needed.`)).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: '1' })).toBeEnabled())
+    }
+    await type(user, '999999')
+
+    expect(await screen.findByText('Wrong PIN, 5 times in a row, so it is removed. Sign in with your password.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Your PIN' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Use your password' }))
+    expect(connection().quick).toBeUndefined()
+    expect(await signWithDeviceKey(connection().id, 'anything')).toBeNull()
+  })
+
+  it('is worth nothing without this device’s key', async () => {
+    const user = await atWelcome()
+    await forgetDeviceKey(connection().id)
+    const before = sent.length
+    await type(user, '294817')
+
+    expect(await screen.findByText('This device is not set up any more. Sign in with your password.')).toBeInTheDocument()
+    expect(sent.slice(before).some((args) => args.some((arg) => arg.startsWith('--pin=')))).toBe(false)
+  })
+
+  it('is refused when it is easy to guess, and chosen again when the two differ', async () => {
+    pretendDevice({ canKeep: false })
+    const { user } = await signIn('olga')
+    await user.click(await screen.findByRole('button', { name: 'Use a PIN' }))
+    await type(user, '123456')
+    expect(await screen.findByText(/one of the first PINs anybody would try/)).toBeInTheDocument()
+    await type(user, '294817')
+    await screen.findByText('Type it once more')
+    await type(user, '294818')
+    expect(await screen.findByText('The two PINs differ. Choose it again.')).toBeInTheDocument()
+    expect(sent.some((args) => args[1] === 'add')).toBe(false)
+
+    await type(user, '294817')
+    await screen.findByText('Type it once more')
+    await type(user, '294817')
+    expect(await screen.findByText('Started')).toBeInTheDocument()
+  })
+
+  it('leaves the keys of the app alone while something else is typed', async () => {
+    const user = await atWelcome()
+    await user.keyboard('{Alt>}1{/Alt}{Control>}2{/Control}abc ')
+
+    expect(screen.getByRole('status')).toHaveTextContent('0 of 6 digits')
+  })
+
+  it('goes with signing out, on the device and off the person’s list', async () => {
+    const user = await withPin()
+    const { id } = connection()
+    show('/me')
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => expect(where()).toBe('/signin?login=olga'))
+    expect(sent.some((args) => args.join(' ') === 'keys remove 1')).toBe(true)
+    expect(await signWithDeviceKey(id, 'anything')).toBeNull()
+  })
+})
+
+describe('a pattern', () => {
+  const tap = async (user: UserEvent, dots: string) => {
+    for (const dot of dots) await user.click(screen.getByRole('button', { name: new RegExp(`^Dot ${dot},`) }))
+  }
+
+  it('is tapped dot by dot, twice, and opens the app; what a line crosses belongs to it', async () => {
+    pretendDevice({ canKeep: false })
+    const { user, unmount } = await signIn('olga')
+    await user.click(await screen.findByRole('button', { name: 'Use a pattern' }))
+    expect(screen.getByText(/A PIN is harder to guess/)).toBeInTheDocument()
+    await tap(user, '1478')
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+    await tap(user, '9')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByText('Draw it once more')
+    // The same L with its corners only.
+    await tap(user, '179')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByText('Started')
+    unmount()
+    expect(connection().quick).toEqual({ kind: 'pattern', key: 1 })
+    expect(sent.find((args) => args[1] === 'add')).toContain('--pin=14789')
+
+    people.endSignIns()
+    await useConnections.getState().forgetToken(connection().id, useConnections.getState().keys[connection().id]!)
+    show('/me')
+    await screen.findByRole('group', { name: 'Your pattern' })
+    await tap(user, '12345')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByText('Wrong pattern. 4 tries left, then your password is needed.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Dot 1,/ })).toBeEnabled())
+    await tap(user, '34')
+    await user.click(screen.getByRole('button', { name: 'Start again' }))
+    await tap(user, '14789')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
+  })
+
+  it('joins dots with the keyboard alone', async () => {
+    pretendDevice({ canKeep: false })
+    const { user } = await signIn('olga')
+    await user.click(await screen.findByRole('button', { name: 'Use a pattern' }))
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Dot 1, top left' })).toHaveFocus()
+    await user.keyboard('{Enter}{Tab} ')
+
+    expect(screen.getByRole('button', { name: 'Dot 2, top middle' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('status').some((status) => status.textContent === '2 dots joined')).toBe(true)
   })
 })
 
@@ -315,7 +481,7 @@ describe('Ways to sign in', () => {
     pretendDevice()
     const user = await atAccount()
     await user.click((await card()).getByRole('button', { name: /^Add this device/ }))
-    await user.click(await (await card()).findByRole('button', { name: /^Use / }))
+    await user.click(await (await card()).findByRole('button', { name: FAST }))
 
     expect(await (await card()).findAllByText('This device')).not.toHaveLength(0)
     expect((await card()).getByRole('radio', { name: 'Never' })).toBeChecked()
@@ -343,7 +509,7 @@ describe('Ways to sign in', () => {
     await user.clear((await card()).getByLabelText('6-digit code'))
     await user.type((await card()).getByLabelText('6-digit code'), '271828')
     await user.click((await card()).getByRole('button', { name: 'Continue' }))
-    await user.click(await (await card()).findByRole('button', { name: /^Use / }))
+    await user.click(await (await card()).findByRole('button', { name: FAST }))
 
     expect(await (await card()).findAllByText('This device')).not.toHaveLength(0)
   })
@@ -352,7 +518,7 @@ describe('Ways to sign in', () => {
     pretendDevice()
     const user = await atAccount()
     await user.click((await card()).getByRole('button', { name: /^Add this device/ }))
-    await user.click(await (await card()).findByRole('button', { name: /^Use / }))
+    await user.click(await (await card()).findByRole('button', { name: FAST }))
     await user.click((await (await card()).findAllByRole('button', { name: /^Remove / }))[0]!)
     expect((await card()).getAllByText('You are signed out here, and need your password to come back.')).not.toHaveLength(0)
     await user.click((await card()).getAllByRole('button', { name: 'Remove it' })[0]!)

@@ -92,6 +92,10 @@ export function createPeople({ origins = () => true } = {}) {
     tokens.set(token, session)
     return answer({ status: 'signedIn', token, endsAt: session.endsAt, person: view(person, session) }, `Signed in as ${person.login}. Token: ${token}`, asJson)
   }
+  /** Ends the sign-ins that use a key which is gone. */
+  const endFor = (key) => {
+    for (const [token, session] of tokens) if (session.key === key) tokens.delete(token)
+  }
   const NOT_THE_APP = '--app is not an address of the app (BEYONDBOT_API_ORIGINS).'
   /** `signin --start` and `signin --challenge`: no login, a key says who it is. */
   const signInWithKey = (args) => {
@@ -102,9 +106,11 @@ export function createPeople({ origins = () => true } = {}) {
       const challenge = keys.askToSignIn(app)
       return answer({ status: 'challenge', challenge }, `Answer the challenge ${challenge.id}.`, asJson)
     }
-    const passkey = option(args, '--passkey')
-    if (!passkey) return failed('Answer the challenge with --passkey, or with --key, --pin and --signature.')
-    const { key, refusal } = keys.signIn(option(args, '--challenge'), passkey)
+    const challenge = option(args, '--challenge')
+    const passkey = option(args, '--passkey'), device = option(args, '--key'), pin = option(args, '--pin'), signature = option(args, '--signature')
+    if (!passkey && !(device && pin && signature)) return failed('Answer the challenge with --passkey, or with --key, --pin and --signature.')
+    const { key, refusal, removed } = passkey ? keys.signIn(challenge, passkey) : keys.signInOnDevice(challenge, Number(device), pin, signature)
+    if (removed) endFor(removed)
     if (refusal) return failed(refusal)
     const person = people.find((p) => p.login === key.login)
     return person.disabled ? failed('This login is disabled; ask the fund.') : signedIn(person, option(args, '--device'), asJson, key.id)
@@ -134,10 +140,11 @@ export function createPeople({ origins = () => true } = {}) {
           return refusal ? failed(refusal) : answer(challenge, `Add a key with the challenge ${challenge.id}.`, asJson)
         }
         case 'add': {
-          const passkey = option(args, '--passkey')
-          if (!passkey) return failed('Give --passkey, or --kind=pin|pattern with --pin, --public-key and --signature.')
-          const { key, refusal } = keys.add(person, session, option(args, '--challenge'), passkey, option(args, '--name'))
-          return refusal ? failed(refusal) : answer(key, `${key.name} can sign you in from now on, with a passkey.`, asJson)
+          const passkey = option(args, '--passkey'), challenge = option(args, '--challenge'), name = option(args, '--name')
+          const given = { kind: option(args, '--kind'), secret: option(args, '--pin'), publicKey: option(args, '--public-key'), signature: option(args, '--signature'), name }
+          if (!passkey && !(given.kind && given.secret && given.publicKey && given.signature)) return failed('Give --passkey, or --kind=pin|pattern with --pin, --public-key and --signature.')
+          const { key, refusal } = passkey ? keys.add(person, session, challenge, passkey, name) : keys.addOnDevice(person, session, challenge, given)
+          return refusal ? failed(refusal) : answer(key, `${key.name} can sign you in from now on, with a ${key.kind === 'pin' ? 'PIN' : key.kind}.`, asJson)
         }
         case 'rename':
         case 'remove': {
@@ -149,7 +156,7 @@ export function createPeople({ origins = () => true } = {}) {
           const key = keys.remove(person.login, id)
           if (!key) return failed(`You have no key ${args[2]}; 'keys list' shows yours.`)
           const here = session.key === id
-          for (const [token, other] of tokens) if (other.key === id) tokens.delete(token)
+          endFor(id)
           return answer(null, `Removed ${key.name}: it can no longer sign you in, and is signed out${here ? ', this device included' : ''}.`, false)
         }
         default:
@@ -346,7 +353,8 @@ export function createPeople({ origins = () => true } = {}) {
       if (args.includes('--all')) {
         let ended = 0
         for (const [token, session] of tokens) if (session.login === caller.person.login) ended += tokens.delete(token) ? 1 : 0
-        return answer(null, `Signed out on ${ended} device(s).`, false)
+        const removed = keys.forgetSecrets(caller.person.login)
+        return answer(null, `Signed out on ${ended} device(s).${removed ? ' Their PINs and patterns are removed.' : ''}`, false)
       }
       tokens.delete(caller.token)
       return answer(null, 'Signed out.', false)

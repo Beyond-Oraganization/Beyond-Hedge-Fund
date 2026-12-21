@@ -32,15 +32,17 @@ npm run lighthouse     # after a build: Lighthouse's mobile performance, at leas
 
 **Signing in.** The fund's people sign in on the app's first screen with their login, password and 6-digit code (see the bot's README, *People and their sign-in*). The published app fills in the fund's server, `https://89-168-29-172.sslip.io` (`pwa/.env.production`, `VITE_FUND_API`): Caddy on the Oracle server serves the bot's API there with a Let's Encrypt certificate it renews itself, so no device installs a certificate. To move the fund to another address, change that file, add the address to Caddy, and add the app's origin to `BEYONDBOT_API_ORIGINS` if the app moves too.
 
-**Coming back without the password.** After a full sign-in on a device they asked to be remembered on, a person can add a passkey: their fingerprint, face or Windows Hello (the bot's README, *Signing in without the password*).
+**Coming back without the password.** After a full sign-in on a device they asked to be remembered on, a person can add a passkey (their fingerprint, face or Windows Hello), or a PIN or a pattern for that device (the bot's README, *Signing in without the password*).
+- **A PIN** has 6 digits and opens the app after the last one. **A pattern** joins 5 dots or more, drawn or tapped; a dot a line crosses belongs to it. Each works only together with a key this browser made and never gives out, so it is worth nothing on another device. Five wrong ones in a row remove it, and the password is needed.
 - **Welcome back** opens when their sign-in on the device has ended or was locked. One press brings them back to the screen they were on, which waits hidden behind it: a running sweep goes on, and a half-filled form stays filled.
-- **Lock the app** ends the sign-in on the device at once. Leaving the app for longer than its time does too, also when the phone closed it in between: 15 minutes for clients, never for staff and the owner, until they choose. People without a passkey keep the passphrase lock.
+- **Lock the app** ends the sign-in on the device at once. Leaving the app for longer than its time does too, also when the phone closed it in between: 15 minutes for clients, never for staff and the owner, until they choose. People without a fast way in keep the passphrase lock.
 - **Ways to sign in** (on *Your sign-in* or *Statements and sign-in*) lists a person's keys, removes one (a lost phone), adds this device, and sets when the app locks. A sign-in older than 10 minutes needs a code of the code app to add one.
 - **The login field** offers a passkey that came along from another device, where the browser can.
 - **Who is offered one:** the owner only, until it has been tried on real devices. The list is `OFFERED_TO` in `pwa/src/auth/signin.ts`.
-- **A passkey belongs to the app's address.** If the app moves, everyone signs in with their password once and adds theirs again.
+- **Signing out** of a device removes its PIN or pattern, and signing out everywhere removes them all. Passkeys stay, because each device guards its own.
+- **All three belong to the app's address.** If the app moves, everyone signs in with their password once and adds theirs again.
 
-Code is in `pwa/src/auth/`. In the desktop app nothing is offered, because macOS asks for a signed app there. The mock bot takes passkeys too (`pwa/mock-bot/keys.mjs`); a browser on `localhost` can add one.
+Code is in `pwa/src/auth/`. The desktop app offers a PIN or a pattern only, because macOS asks for a signed app for passkeys. Its key stays in the browser's own storage there, not in the SQLite file. The mock bot takes all three (`pwa/mock-bot/keys.mjs`).
 
 **A client's places.** A client who signs in sees three places: **Home**, **Activity** and **Account**.
 - **Home** shows what their money is worth and how it did today, this month and since joining. Deposits and withdrawals are left out of these returns. A chart of the value over time marks each deposit and withdrawal, with the same said in words under it. Below it are the latest three things that happened.

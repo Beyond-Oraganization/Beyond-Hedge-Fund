@@ -1,14 +1,16 @@
 // The mock bot's sign-in keys (Fund/KeySignIn.cs and Fund/SignInKeys.cs in Beyond-Bot-Bybit): the challenges it hands out, the
-// passkeys people added, and what it says when something is wrong. It checks the challenge, the address and which key answered;
-// not the signature, which the bot's own tests do with real cryptography.
-import { randomBytes } from 'node:crypto'
+// keys people added, and what it says when something is wrong. Of a passkey it checks the challenge, the address and which key
+// answered, not the signature: the bot's own tests do that with real cryptography. A PIN's or a pattern's signature it does check.
+import { createPublicKey, randomBytes, verify } from 'node:crypto'
 
 const LIFETIME = 5 * 60_000
 const FRESH = 10 * 60_000
 const MOST = 10
+const TRIES = 5
 
 export const TOO_LATE = 'That took too long, or was used already. Try again.'
 export const NOT_THIS_PASSKEY = "This passkey doesn't work here. Sign in with your password."
+export const NOT_THIS_DEVICE = 'This device is not set up any more. Sign in with your password.'
 export const NOT_ADDED = 'This device could not be set up. Try again.'
 export const NEEDS_CODE = 'Give a code of your code app too (--code): this sign-in is not a new one.'
 
@@ -25,6 +27,27 @@ function read(answer, type) {
     return null
   }
 }
+
+/** Why a PIN or a pattern may not be chosen (DeviceKeys.EnsureValidSecret), or null. */
+function tooEasy(kind, secret) {
+  if (kind === 'pattern') return /^[1-9]{5,9}$/.test(secret) && new Set(secret).size === secret.length ? null : 'A pattern joins 5 to 9 dots, each once.'
+  if (kind !== 'pin') return `'${kind}' is not a kind of key: pin or pattern (a passkey is added with --passkey).`
+  if (!/^[0-9]{6}$/.test(secret)) return 'A PIN has 6 digits.'
+  const run = (step) => [...secret].every((digit, i) => i === 0 || Number(digit) - Number(secret[i - 1]) === step)
+  return run(0) || run(1) || run(-1) ? 'That PIN is one of the first anybody would try. Choose one that is not a single digit or a row like 123456.' : null
+}
+
+/** Whether the device's key signed the text, as the browser signs it (P-256, SHA-256, 64 bytes). */
+function signed(publicKey, content, signature) {
+  try {
+    const key = createPublicKey({ key: Buffer.from(publicKey, 'base64url'), format: 'der', type: 'spki' })
+    return verify('sha256', Buffer.from(content), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))
+  } catch {
+    return false
+  }
+}
+
+const words = (kind) => (kind === 'pin' ? 'PIN' : kind)
 
 export function createKeys(now = () => Date.now()) {
   const open = new Map() // challenge id → { purpose, login, app, challenge, endsAt }
@@ -70,6 +93,23 @@ export function createKeys(now = () => Date.now()) {
       return { key }
     },
 
+    /** The key whose device and PIN (or pattern) answered, or the refusal; `removed` when the fifth wrong one took the key away. */
+    signInOnDevice(id, keyId, secret, signature) {
+      if (!take(id, 'signIn')) return { refusal: TOO_LATE }
+      const key = keys.find((k) => k.id === keyId && k.secret !== undefined)
+      // The device first: nobody without it can use up its person's tries.
+      if (!key || !signed(key.publicKey, `beyond-pin-1\n${id}\n${key.id}`, signature)) return { refusal: NOT_THIS_DEVICE }
+      if (key.secret === secret) {
+        key.wrong = 0
+        key.lastUsedAt = now()
+        return { key }
+      }
+      const left = TRIES - ++key.wrong
+      if (left > 0) return { refusal: `Wrong ${words(key.kind)}. ${left === 1 ? '1 try' : `${left} tries`} left, then your password is needed.` }
+      keys = keys.filter((k) => k !== key)
+      return { refusal: `Wrong ${words(key.kind)}, ${TRIES} times in a row, so it is removed. Sign in with your password.`, removed: key.id }
+    },
+
     /** `keys options`: why not, or the question. `code`: null, or whether the code given was right. */
     askToAdd(person, session, app, code) {
       if (of(person.login).length >= MOST) return { refusal: `You have ${MOST} ways to sign in already; remove one first.` }
@@ -80,7 +120,7 @@ export function createKeys(now = () => Date.now()) {
           rp: { name: new URL(app).hostname, id: new URL(app).hostname },
           user: { id: text(person.login), name: person.login, displayName: person.name },
           pubKeyCredParams: [-7, -37, -35, -38, -39, -257, -36, -258, -259].map((alg) => ({ type: 'public-key', alg })),
-          excludeCredentials: of(person.login).map((key) => ({ type: 'public-key', id: key.credential, transports: ['internal'] })),
+          excludeCredentials: of(person.login).filter((key) => key.credential).map((key) => ({ type: 'public-key', id: key.credential, transports: ['internal'] })),
           authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
           hints: [], attestation: 'none', attestationFormats: [],
         }),
@@ -98,6 +138,25 @@ export function createKeys(now = () => Date.now()) {
       keys.push(key)
       session.key ??= key.id
       return { key: view(key, session) }
+    },
+
+    /** `keys add --kind=pin|pattern`: the device's own key, with what opens it. */
+    addOnDevice(person, session, id, { kind, secret, publicKey, signature, name }) {
+      const no = tooEasy(kind, secret)
+      if (no) return { refusal: no }
+      if (!take(id, 'addKey', person.login)) return { refusal: TOO_LATE }
+      if (!signed(publicKey, `beyond-pin-add-1\n${id}`, signature)) return { refusal: NOT_ADDED }
+      if (!name?.trim() || name.trim().length > 100) return { refusal: 'Give the device a name of 1 to 100 characters (--name).' }
+      const key = { id: next++, login: person.login, kind, name: name.trim(), publicKey, secret, wrong: 0, createdAt: now(), lastUsedAt: null, synced: false }
+      keys.push(key)
+      session.key ??= key.id
+      return { key: view(key, session) }
+    },
+    /** Signing out everywhere: the PINs and patterns go, the passkeys stay. Returns how many went. */
+    forgetSecrets(login) {
+      const before = keys.length
+      keys = keys.filter((key) => key.login !== login || key.secret === undefined)
+      return before - keys.length
     },
 
     rename(login, id, name) {
