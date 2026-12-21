@@ -1,11 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { queryClient, queueFor } from '../api/bot.ts'
 import { explain } from '../api/client.ts'
 import { Banner, Button, ConfirmWithCode } from '../shared/ui/index.ts'
 import { useConnections, type Connection } from '../state/connections.ts'
 import { makePasskey } from './passkey.ts'
-import { needsCode, toAdd } from './signin.ts'
+import { needsCode, toAdd, useQuestion } from './signin.ts'
 import { deviceKind, opener } from './words.ts'
 
 /**
@@ -14,7 +13,7 @@ import { deviceKind, opener } from './words.ts'
  */
 export function SetUpPasskey({ connection, onDone }: { connection: Connection; onDone: () => void }) {
   const update = useConnections((state) => state.update)
-  const question = useQuery(toAdd(connection.id))
+  const question = useQuestion(toAdd(connection.id), connection.id)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [refusedCode, setRefusedCode] = useState<string | null>(null)
@@ -51,7 +50,6 @@ export function SetUpPasskey({ connection, onDone }: { connection: Connection; o
       }
       // `already`: the device has a passkey for them, made before this app knew of it. It works just as well.
       await update(connection.id, { quick: { kind: 'passkey', key } })
-      queryClient.removeQueries({ queryKey: toAdd(connection.id).queryKey })
       void queryClient.invalidateQueries({ queryKey: ['bot', connection.id, 'keys'] })
       onDone()
     } finally {

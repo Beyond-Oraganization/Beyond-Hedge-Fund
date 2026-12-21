@@ -1,13 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { queryClient } from '../api/bot.ts'
 import { Section } from '../components/ui.tsx'
 import { useOnline } from '../hooks/env.ts'
 import { Banner, Button, Card } from '../shared/ui/index.ts'
 import { useConnections, type Connection } from '../state/connections.ts'
 import { askForPasskey } from './passkey.ts'
-import { homeOf, signInWithPasskey, tooOld, toSignIn } from './signin.ts'
+import { homeOf, signInWithPasskey, tooOld, toSignIn, useQuestion } from './signin.ts'
 import { opener } from './words.ts'
 
 /**
@@ -18,7 +16,7 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
   const navigate = useNavigate()
   const online = useOnline()
   const update = useConnections((state) => state.update)
-  const question = useQuery({ ...toSignIn(connection.url), enabled: online })
+  const question = useQuestion(toSignIn(connection.url), connection.url, online)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [gone, setGone] = useState(false)
@@ -37,7 +35,6 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
       if (asked.kind !== 'answer') return setProblem(asked.kind === 'stopped' ? null : 'That didn’t work. Try again, or use your password.')
       const result = await signInWithPasskey(connection.url, challenge, asked.answer)
       if ('connection' in result) {
-        queryClient.removeQueries({ queryKey: toSignIn(connection.url).queryKey })
         // A device two people share: the passkey they chose says who came in.
         if (result.connection.id !== connection.id) navigate(homeOf(result.connection.person!.role), { replace: true })
         return

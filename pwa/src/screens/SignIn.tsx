@@ -1,11 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useEffectEvent, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Section, Skeleton } from '../components/ui.tsx'
-import { queryClient, signInPerson } from '../api/bot.ts'
+import { signInPerson } from '../api/bot.ts'
 import { explain, runCommand } from '../api/client.ts'
 import { canOfferInField, offerInField, stopAsking } from '../auth/passkey.ts'
-import { homeOf, mayOffer, personOf, signInWithPasskey, toSignIn, type SignInJson } from '../auth/signin.ts'
+import { homeOf, mayOffer, personOf, signInWithPasskey, toSignIn, useQuestion, type SignInJson } from '../auth/signin.ts'
 import { deviceName } from '../auth/words.ts'
 import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
 import type { QrCode } from '../shared/ui/QrCode.tsx'
@@ -44,14 +43,11 @@ function defaultServer(): string {
 function usePasskeyInField(url: string, waiting: boolean, onSignedIn: (connection: Connection) => void, onProblem: (problem: string) => void, remember: boolean) {
   const [able, setAble] = useState(false)
   useEffect(() => void canOfferInField().then(setAble), [])
-  const { data: challenge, refetch } = useQuery({ ...toSignIn(url), enabled: able && waiting && url !== '' })
+  const { data: challenge, refetch } = useQuestion(toSignIn(url), url, able && waiting && url !== '')
 
   const chosen = useEffectEvent(async (answer: string) => {
     const result = await signInWithPasskey(url, challenge!, answer, remember)
-    if ('connection' in result) {
-      queryClient.removeQueries({ queryKey: toSignIn(url).queryKey })
-      return onSignedIn(result.connection)
-    }
+    if ('connection' in result) return onSignedIn(result.connection)
     onProblem(result.problem)
     void refetch()
   })

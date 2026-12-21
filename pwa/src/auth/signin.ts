@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { queryClient, queueFor, signInPerson } from '../api/bot.ts'
 import { answered, CommandFailure, explain, runCommand, type Outcome } from '../api/client.ts'
 import type { Connection, PersonRole } from '../state/connections.ts'
@@ -46,6 +48,15 @@ export const toAdd = (connectionId: string, code: string | null = null) => ({
     return challenge
   },
 })
+
+/**
+ * A question for as long as a screen is open, `about` a server or a connection. An answer uses it up, so it goes with the screen and
+ * the next one asks its own; dropped any sooner, the screen would ask the bot for another that nobody answers.
+ */
+export function useQuestion(question: ReturnType<typeof toSignIn> | ReturnType<typeof toAdd>, about: string, enabled = true) {
+  useEffect(() => () => queryClient.removeQueries({ queryKey: ['challenge', about] }), [about])
+  return useQuery({ ...question, enabled })
+}
 
 /** A bot from before keys: it does not know the command, so the app offers nothing and says nothing. */
 export const tooOld = (failure: unknown) => failure instanceof CommandFailure && (failure.kind === 'usage' || failure.kind === 'forbidden')

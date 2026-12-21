@@ -85,6 +85,10 @@ function show(path = '/signin') {
   )
 }
 
+/** The questions the bot was asked for so far: one for each time something needs one, and none after. */
+const questions = () => sent.filter((args) => args.includes('--start') || args[1] === 'options').length
+const settled = () => new Promise((done) => setTimeout(done, 100))
+
 /** A code works once, so each sign-in takes another. */
 let code = 100000
 async function signIn(login: string, { remember = true } = {}) {
@@ -129,6 +133,8 @@ describe('after signing in with the password', () => {
     expect(await screen.findByText('Started')).toBeInTheDocument()
     expect(where()).toBe('/overview')
     expect(connection().quick).toEqual({ kind: 'passkey', key: 1 })
+    await settled()
+    expect(questions()).toBe(1)
   })
 
   it.each([
@@ -199,6 +205,8 @@ describe('Welcome back', () => {
 
     expect(await screen.findByRole('heading', { name: 'Your sign-in' })).toBeInTheDocument()
     expect(connection()).toMatchObject({ id, storage: 'device', person: { login: 'olga', role: 'owner' } })
+    await settled()
+    expect(questions()).toBe(2)
     // The bot is told the device's name, and the app's own address, which the passkey belongs to.
     expect(sent.find((args) => args[0] === 'signin' && args[1] === '--start')).toContain(`--app=${location.origin}`)
   })
