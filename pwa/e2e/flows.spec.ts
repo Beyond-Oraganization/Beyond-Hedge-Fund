@@ -21,7 +21,7 @@ test('a first visit goes straight to the sign-in, and downloads nothing that onl
   await expect(page).toHaveURL(/#\/signin$/)
   // The screen at the bare address, the bot's answers checked with zod, the form library and the QR code all come later.
   expect(scripts.some((name) => name.startsWith('index-'))).toBe(true)
-  expect(scripts.filter((name) => /^(Session|Runtime|schemas|LockForm|CommandRunner|InstallHelp|QrCode)-/.test(name))).toEqual([])
+  expect(scripts.filter((name) => /^(Session|Runtime|schemas|LockForm|CommandRunner|InstallHelp|QrCode|WelcomeBack|OfferFaster|SetUpPasskey|KeysCard)-/.test(name))).toEqual([])
 })
 
 test('connects, signs in to a trading account, then shows the session', async ({ page }) => {

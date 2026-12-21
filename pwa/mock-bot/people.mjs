@@ -7,8 +7,9 @@
 //   carol  client   the same; reaches the demo account (her client's)
 //   newbie staff    first sign-in: temporary-1, then a password of their own, then adds the code app
 //
-// A code of 000000 is always wrong, so a test can see a refused code.
+// A code of 000000 is always wrong, so a test can see a refused code. Each can add passkeys (keys.mjs) and come back with one.
 import { randomBytes } from 'node:crypto'
+import { createKeys } from './keys.mjs'
 
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 const PREFIX = 'bbp_'
@@ -21,10 +22,12 @@ const PEOPLE = () => [
 ]
 
 // The real bot's table: each command's lowest role (client < staff < owner); one it does not know is the owner's alone.
-const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders', 'people', 'fund', 'clients', 'cashflows', 'menu', 'published', 'data-source'])
+const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders', 'people', 'fund', 'clients', 'cashflows', 'menu', 'published', 'data-source', 'keys'])
 const RANK = { client: 0, staff: 1, owner: 2 }
 const RULES = {
-  help: 'client', me: 'client', signin: 'client', signout: 'client', portfolio: 'client', activity: 'client', statement: 'client',
+  help: 'client', me: 'client', signin: 'client', signout: 'client',
+  'keys list': 'client', 'keys options': 'client', 'keys add': 'client', 'keys rename': 'client', 'keys remove': 'client',
+  portfolio: 'client', activity: 'client', statement: 'client',
   'menu list': 'client', 'session strategies': 'client', session: 'client', 'orders close': 'client', 'session system': 'staff', 'fund add-account': 'client', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
   'menu add': 'owner', 'menu change': 'owner', 'menu withdraw': 'owner', 'clients limits': 'staff',
   accounts: 'client', use: 'client', balance: 'client', positions: 'client', 'trading status': 'client', 'orders list': 'client',
@@ -64,9 +67,11 @@ const option = (args, name) => {
 const answer = (json, text, asJson) => ({ exitCode: 0, output: asJson ? JSON.stringify(json, null, 2) : text, blocks: [{ type: 'text', text }], error: null, json: asJson ? json : null })
 const failed = (message, hint = null) => ({ exitCode: 1, output: message, blocks: [], error: { message, hint }, json: null })
 
-export function createPeople() {
+/** `origins`: the addresses of the app the bot knows (BEYONDBOT_API_ORIGINS); any when not given. */
+export function createPeople({ origins = () => true } = {}) {
   const people = PEOPLE()
-  const tokens = new Map() // token → { login, device, endsAt }
+  const keys = createKeys()
+  const tokens = new Map() // token → { login, device, endsAt, createdAt, key }
   const used = new Map() // login → the last code used, so a code works once
   const failures = new Map() // login → wrong tries in a row
 
@@ -74,8 +79,84 @@ export function createPeople() {
     via: 'person', login: person.login, name: person.name, email: person.email, role: person.role, device: session?.device ?? null, endsAt: session?.endsAt ?? null,
     trusted: seesStrategies(person),
   })
+  /** A code works once, and 000000 never. */
+  const rightCode = (login, code) => {
+    if (!/^\d{6}$/.test(code) || code === '000000' || used.get(login) === code) return false
+    used.set(login, code)
+    return true
+  }
+  /** Where every way to sign in ends: a token of the same kind and lifetime. */
+  const signedIn = (person, device, asJson, key = null) => {
+    const token = PREFIX + randomBytes(32).toString('base64url')
+    const session = { login: person.login, device, endsAt: new Date(Date.now() + 12 * 3600_000).toISOString(), createdAt: Date.now(), key }
+    tokens.set(token, session)
+    return answer({ status: 'signedIn', token, endsAt: session.endsAt, person: view(person, session) }, `Signed in as ${person.login}. Token: ${token}`, asJson)
+  }
+  const NOT_THE_APP = '--app is not an address of the app (BEYONDBOT_API_ORIGINS).'
+  /** `signin --start` and `signin --challenge`: no login, a key says who it is. */
+  const signInWithKey = (args) => {
+    const asJson = args.includes('--json')
+    if (args.includes('--start')) {
+      const app = option(args, '--app')
+      if (!app || !origins(app)) return failed(app ? NOT_THE_APP : "Give the app's address: signin --start --app=<ORIGIN>.")
+      const challenge = keys.askToSignIn(app)
+      return answer({ status: 'challenge', challenge }, `Answer the challenge ${challenge.id}.`, asJson)
+    }
+    const passkey = option(args, '--passkey')
+    if (!passkey) return failed('Answer the challenge with --passkey, or with --key, --pin and --signature.')
+    const { key, refusal } = keys.signIn(option(args, '--challenge'), passkey)
+    if (refusal) return failed(refusal)
+    const person = people.find((p) => p.login === key.login)
+    return person.disabled ? failed('This login is disabled; ask the fund.') : signedIn(person, option(args, '--device'), asJson, key.id)
+  }
 
   return {
+    /** Tests only: ends every sign-in as time would, or makes them older. The keys stay. */
+    endSignIns: () => tokens.clear(),
+    ageSignIns(ms) {
+      for (const session of tokens.values()) session.createdAt -= ms
+    },
+
+    /** `keys list|options|add|rename|remove` (Cli/Commands/KeysCommands.cs): a person's own. */
+    keys(caller, args) {
+      if (caller.kind !== 'person') return failed('keys are for people using the app with their own sign-in; the terminal and the API key are not signed in.')
+      const { person, session } = caller
+      const asJson = args.includes('--json')
+      switch (args[1]) {
+        case 'list': {
+          const mine = keys.list(person.login, session)
+          return answer(mine, mine.map((key) => `${key.id} ${key.kind} ${key.name}`).join('\n') || 'None yet: you sign in with your password and code.', asJson)
+        }
+        case 'options': {
+          const app = option(args, '--app'), code = option(args, '--code')
+          if (!app || !origins(app)) return failed(app ? NOT_THE_APP : "Give the app's address: --app=<ORIGIN>.")
+          const { challenge, refusal } = keys.askToAdd(person, session, app, code === null ? null : rightCode(person.login, code))
+          return refusal ? failed(refusal) : answer(challenge, `Add a key with the challenge ${challenge.id}.`, asJson)
+        }
+        case 'add': {
+          const passkey = option(args, '--passkey')
+          if (!passkey) return failed('Give --passkey, or --kind=pin|pattern with --pin, --public-key and --signature.')
+          const { key, refusal } = keys.add(person, session, option(args, '--challenge'), passkey, option(args, '--name'))
+          return refusal ? failed(refusal) : answer(key, `${key.name} can sign you in from now on, with a passkey.`, asJson)
+        }
+        case 'rename':
+        case 'remove': {
+          const id = Number(args[2])
+          if (args[1] === 'rename') {
+            const key = keys.rename(person.login, id, option(args, '--name') ?? '')
+            return key ? answer(null, `It is called ${key.name} now.`, false) : failed(`You have no key ${args[2]}; 'keys list' shows yours.`)
+          }
+          const key = keys.remove(person.login, id)
+          if (!key) return failed(`You have no key ${args[2]}; 'keys list' shows yours.`)
+          const here = session.key === id
+          for (const [token, other] of tokens) if (other.key === id) tokens.delete(token)
+          return answer(null, `Removed ${key.name}: it can no longer sign you in, and is signed out${here ? ', this device included' : ''}.`, false)
+        }
+        default:
+          return failed(`Unknown keys command '${args[1]}'.`)
+      }
+    },
+
     /** The person a bearer token names, with their session; null for anything else (the API key is checked before). */
     authenticate(bearer) {
       if (!bearer?.startsWith(PREFIX)) return null
@@ -129,7 +210,7 @@ export function createPeople() {
     manage(args, by = null) {
       const asJson = args.includes('--json')
       const view = (p) => ({ login: p.login, name: p.name, email: p.email, role: p.role, mustChangePassword: p.mustChange, codeSet: p.codeSet, disabled: Boolean(p.disabled),
-        createdAt: p.createdAt ?? '2026-11-01T09:00:00Z', sessions: [...tokens.values()].filter((t) => t.login === p.login).length, trusted: seesStrategies(p) })
+        createdAt: p.createdAt ?? '2026-11-01T09:00:00Z', sessions: [...tokens.values()].filter((t) => t.login === p.login).length, trusted: seesStrategies(p), keys: keys.countOf(p.login) })
       const signOut = (login) => { for (const [token, session] of tokens) if (session.login === login) tokens.delete(token) }
       const sub = args[1]
       if (sub === 'list') return answer(people.map(view), people.map((p) => `${p.login} ${p.role}`).join('\n'), asJson)
@@ -173,6 +254,7 @@ export function createPeople() {
           if (by && by === login) return failed('You cannot delete yourself: another owner, the terminal or the API key can.')
           if (person.role === 'owner' && people.filter((p) => p.role === 'owner').length === 1) return failed(`${login} is the fund's only owner: make someone else owner first.`)
           signOut(login)
+          keys.forget(login)
           people.splice(people.indexOf(person), 1)
           return answer(null, `Deleted ${login} (${person.name}): they can no longer sign in, and are signed out everywhere. The audit log keeps what they did.`, false)
         }
@@ -195,6 +277,7 @@ export function createPeople() {
         case 'reset-code':
           person.codeSet = false
           signOut(login)
+          keys.forget(login)
           return answer(null, `${login} is signed out; their next sign-in adds their code app again.`, false)
         case 'reset-password': {
           const password = option(args, '--password')
@@ -203,6 +286,7 @@ export function createPeople() {
           person.password = password
           person.mustChange = true
           signOut(login)
+          keys.forget(login)
           return answer(null, `${login} is signed out; their next sign-in replaces the temporary password.`, false)
         }
         default:
@@ -214,6 +298,7 @@ export function createPeople() {
     roleOf: (login) => people.find((p) => p.login === login?.toLowerCase())?.role ?? null,
 
     signin(args) {
+      if (args.includes('--start') || option(args, '--challenge')) return signInWithKey(args)
       const login = args[1]?.toLowerCase()
       const password = option(args, '--password')
       const newPassword = option(args, '--new-password')
@@ -240,17 +325,13 @@ export function createPeople() {
           : answer({ status: 'codeSetup', secret: SECRET, link: `otpauth://totp/Beyond%20Hedge%20Fund:${person.login}?secret=${SECRET}&issuer=Beyond%20Hedge%20Fund&algorithm=SHA1&digits=6&period=30` },
               `Add Beyond Hedge Fund to your code app with this secret: ${SECRET}`, asJson)
       }
-      if (!/^\d{6}$/.test(code) || code === '000000' || used.get(login) === code) {
+      if (!rightCode(login, code)) {
         failures.set(login, (failures.get(login) ?? 0) + 1)
         return failed('Invalid code.')
       }
-      used.set(login, code)
       failures.delete(login)
       person.codeSet = true
-      const token = PREFIX + randomBytes(32).toString('base64url')
-      const session = { login: person.login, device: option(args, '--device'), endsAt: new Date(Date.now() + 12 * 3600_000).toISOString() }
-      tokens.set(token, session)
-      return answer({ status: 'signedIn', token, endsAt: session.endsAt, person: view(person, session) }, `Signed in as ${person.login}. Token: ${token}`, asJson)
+      return signedIn(person, option(args, '--device'), asJson)
     },
 
     /** `me`, with the accounts the person reaches now and their client (`reach`), as the real bot answers it. */

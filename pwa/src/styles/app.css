@@ -49,6 +49,8 @@
 .subnav a{display:flex;align-items:center;min-height:44px;padding:0 12px;border-bottom:4px solid transparent;font:500 15px/1 var(--f-r);white-space:nowrap}
 .subnav a[aria-current="page"]{border-bottom-color:var(--c-fg);font-weight:700}
 .main{flex:1;display:flex;flex-direction:column;min-width:0;padding-bottom:calc(var(--bottom-h) + var(--safe-bottom))}
+/* The open screen's wrapper: no box of its own, but one thing to hide while the app is locked (Shell.tsx). */
+.screen{display:contents}
 @container (min-width:1024px){.bnav,.subnav{display:none}.main{padding-bottom:0}}
 
 /* ---------- bars ---------- */

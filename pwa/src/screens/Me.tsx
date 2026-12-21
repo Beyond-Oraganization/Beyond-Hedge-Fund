@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { explain, runCommand } from '../api/client.ts'
 import { useBot } from '../api/bot.ts'
+import { KeysCard } from '../auth/KeysCard.tsx'
 import { Section } from '../components/ui.tsx'
 import { Banner, Button, Card, PageHeader } from '../shared/ui/index.ts'
 import { useConnections } from '../state/connections.ts'
@@ -94,8 +95,12 @@ export default function Me() {
             <dd>{person.device ?? 'This browser'}{connection.storage === 'device' ? ', remembered' : ', for this visit only'}</dd>
           </dl>
         </Card>
+        <KeysCard connection={connection} />
         <Card title="Signing out">
-          <p className="k-hint">Signing out forgets what this device kept for your sign-in. Signing out everywhere also ends it on your other devices, for example a lost phone.</p>
+          <p className="k-hint">
+            Signing out forgets what this device kept for your sign-in. Signing out everywhere also ends it on your other devices.
+            {connection.quick ? ' Passkeys stay, because each device guards its own: remove a lost phone’s under Ways to sign in.' : ' Do that if you lost a phone.'}
+          </p>
           <div className="k-row">
             <Button variant="primary" busy={busy === 'one'} disabled={busy !== null} onClick={() => void signOut(false)}>
               Sign out

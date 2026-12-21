@@ -29,7 +29,7 @@ export const DEFAULT_KEY = 'mock-bot-key-0123456789abcdef0123456789abcdef'
 const MAX_BODY = 4096
 const TERMINAL_ONLY = new Set(['run', 'serve', 'ui', 'shell', 'exit', 'quit'])
 const WATCHABLE = new Set(['session', 'balance', 'positions'])
-const SECRET = ['--password', '--new-password', '--credential', '--code']
+const SECRET = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key']
 /** What a client with several accounts has to name the account for: it trades, and the default one could be the wrong one. */
 const NAMES_ACCOUNT = ['trading start', 'trading check', 'trading stop', 'orders close']
 
@@ -79,7 +79,8 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
   let gate = Promise.resolve()
   // Token → { accounts, current }: each app's connection and the accounts it signed in to.
   let connections = new Map()
-  let people = createPeople()
+  const newPeople = () => createPeople({ origins: (origin) => allowed(origin) })
+  let people = newPeople()
   let clients = createClients((login) => people.roleOf(login))
   sources = createDataSources(() => clients.managed(), () => bot.everySession())
   let audit = createAudit()
@@ -106,7 +107,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       if (url.pathname === '/__mock/reset') {
         bot.stop()
         connections = new Map()
-        people = createPeople()
+        people = newPeople()
         clients = createClients((login) => people.roleOf(login))
         sources = createDataSources(() => clients.managed(), () => bot.everySession())
         audit = createAudit()
@@ -127,7 +128,9 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
           speed: number('speed'),
           seed: number('seed'),
         })
-      } else if (url.pathname === '/__mock/advance') bot.advance(Number(url.searchParams.get('ms') ?? 3600000))
+      } else if (url.pathname === '/__mock/end-sign-ins') people.endSignIns()
+      else if (url.pathname === '/__mock/age-sign-ins') people.ageSignIns(Number(url.searchParams.get('ms') ?? 3600000))
+      else if (url.pathname === '/__mock/advance') bot.advance(Number(url.searchParams.get('ms') ?? 3600000))
       else if (url.pathname === '/__mock/config') {
         if (url.searchParams.has('orderingBug')) bot.state.orderingBug = url.searchParams.get('orderingBug') === '1'
         if (url.searchParams.has('databaseDown')) bot.state.databaseDown = url.searchParams.get('databaseDown') === '1'
@@ -208,6 +211,7 @@ export function startServer({ port = 8443, key = DEFAULT_KEY, origins = '*', con
       if (args[0] === 'me')
         return reply(people.me(caller, args, caller.kind === 'person' ? { accounts: clients.reachOf(caller.person), client: caller.person.role === 'client' ? clients.clientOf(caller.person.login) : null } : undefined))
       if (args[0] === 'signout') return reply(people.signout(caller, args))
+      if (args[0] === 'keys') return reply(people.keys(caller, args))
       if (caller.kind === 'person') {
         const no = people.refusal(caller.person, args)
         if (no) {

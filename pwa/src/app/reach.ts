@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { queryClient, useBot } from '../api/bot.ts'
+import { queryClient, tokenRefused, useBot } from '../api/bot.ts'
 import { runCommand } from '../api/client.ts'
 import { useConnections, type PersonRole, type SignedInPerson } from '../state/connections.ts'
 import { db } from '../state/db.ts'
@@ -50,6 +50,7 @@ export function useReachWatch() {
     retry: false,
     queryFn: async () => {
       const outcome = await runCommand({ url: connection!.url, key: key!, person: true }, ['me', '--json'])
+      if (outcome.kind === 'unauthorized') tokenRefused(id!, key!)
       return outcome.kind === 'ok' ? ((outcome.result.json as MeAnswer | null) ?? null) : null
     },
   })
