@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { BOT, cspViolations, fingerprintReader, layoutFaults, mockBot, resetBot, shown, signInAs, watchCsp } from './helpers.ts'
+import { BOT, cspViolations, fingerprintReader, layoutFaults, mockBot, resetBot, savedSettings, shown, signInAs, watchCsp } from './helpers.ts'
 
 /**
  * Coming back with a fingerprint, in a real browser with a simulated reader, against the mock bot's people (mock-bot/keys.mjs).
@@ -107,13 +107,11 @@ test('a finger that is not accepted leaves another try and the password', async 
 test('left for longer than its time, the app opens locked, also after it was closed', async ({ page }) => {
   await setUp(page)
   await page.goto('#/me')
-  // The choice is kept on the device. Again until it is: a test can reload before it was written, a person cannot.
-  const quarter = page.getByRole('radio', { name: '15 min' })
-  await expect(async () => {
-    await quarter.check()
-    await page.reload()
-    await expect(quarter).toBeChecked({ timeout: 3_000 })
-  }).toPass()
+  // Written to the device a few milliseconds after the press, which a test can outrun: wait for it, then start the app again.
+  await page.getByRole('radio', { name: '15 min' }).check()
+  await expect.poll(() => savedSettings(page)).toMatchObject({ personLock: 15 })
+  await page.reload()
+  await expect(page.getByRole('radio', { name: '15 min' })).toBeChecked()
 
   // The page writes the moment itself as it closes; an older one takes its place before the app starts again.
   await page.addInitScript(() => {

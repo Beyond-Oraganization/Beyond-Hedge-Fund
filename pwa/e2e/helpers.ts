@@ -78,6 +78,24 @@ export async function fingerprintReader(page: Page) {
   }
 }
 
+/** The settings as this device has them saved (src/state/settings.ts), so a test starts the app again only once they are. */
+export const savedSettings = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<unknown>((done, failed) => {
+        const opening = indexedDB.open('beyond-bot')
+        opening.onerror = () => failed(opening.error)
+        opening.onsuccess = () => {
+          const reading = opening.result.transaction('kv').objectStore('kv').get('settings')
+          reading.onerror = () => failed(reading.error)
+          reading.onsuccess = () => {
+            opening.result.close()
+            done(reading.result ?? null)
+          }
+        }
+      }),
+  )
+
 /** Something the mock bot does on request only, such as ending every sign-in as twelve unused hours would. */
 export const mockBot = (what: string) => fetch(`${BOT}/__mock/${what}`, { method: 'POST' })
 
