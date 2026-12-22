@@ -53,6 +53,15 @@ Code is in `pwa/src/auth/`. The desktop app offers a PIN or a pattern only, beca
 
 Code is in `pwa/src/demo/` and `pwa/mock-bot/demo.mjs`.
 
+**Demo visitors (the owner).** Under **Clients**, the owner sees who tried the demo and is not in the system: a short line each, whoever asked to become a client first. **Overview** says so when somebody asks. Staff see neither.
+
+- **Make client** opens the line with everything filled in: a login made from the name (from the e-mail when the name leaves too little, with a number when somebody has it) and the client's name. One press makes the sign-in, the client and the link between them (`visitors promote`).
+- **Two things to send** follow, each with Copy: the invitation, a link with the login in it, and the temporary password, which is shown only then. They go by two different ways, because nobody checked who typed the name into the demo. The invitation's words are in `pwa/src/features/visitors/invitation.ts`.
+- **What the visitor agreed to** is in the line. Whoever neither asked nor agreed to be written to gets no "Write an e-mail".
+- **Remove from the list** asks in place. Whoever is away for 90 days leaves the list by themselves.
+
+Code is in `pwa/src/features/visitors/`, and the mock bot's visitors in `pwa/mock-bot/visitors.mjs`.
+
 **A client's places.** A client who signs in sees three places: **Home**, **Activity** and **Account**.
 - **Home** shows what their money is worth and how it did today, this month and since joining. Deposits and withdrawals are left out of these returns. A chart of the value over time marks each deposit and withdrawal, with the same said in words under it. Below it are the latest three things that happened.
 - **Activity** lists closed trades, deposits and withdrawals, and strategies started and stopped, one card per UTC day, newest first.

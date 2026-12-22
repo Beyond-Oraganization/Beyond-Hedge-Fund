@@ -41,6 +41,7 @@ const Overview = lazy(() => import('./features/overview/Overview.tsx'))
 const ClientsList = lazy(() => import('./features/clients/ClientsList.tsx'))
 const ClientPage = lazy(() => import('./features/clients/ClientPage.tsx'))
 const ViewAsClient = lazy(() => import('./features/clients/ViewAsClient.tsx'))
+const VisitorsPage = lazy(() => import('./features/visitors/VisitorsPage.tsx'))
 // The owner's and staff's Admin pages (plan, section 7).
 const People = lazy(() => import('./features/admin/People.tsx'))
 const Managed = lazy(() => import('./features/admin/Managed.tsx'))
@@ -99,6 +100,7 @@ const router = createHashRouter([
       { path: 'clients/:id', element: page(<ClientPage />) },
       { path: 'clients/:id/view', element: page(<ViewAsClient />) },
       { path: 'clients/:id/statements/:month', element: page(<Statement />) },
+      { path: 'visitors', element: page(<VisitorsPage />) },
       { path: 'people', element: page(<People />) },
       { path: 'managed', element: page(<Managed />) },
       { path: 'audit', element: page(<Audit />) },
