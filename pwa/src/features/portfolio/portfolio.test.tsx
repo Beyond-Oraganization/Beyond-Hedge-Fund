@@ -17,6 +17,7 @@ import { useConnections } from '../../state/connections.ts'
 import Activity from './Activity.tsx'
 import { byDay, dayName } from './ActivityList.tsx'
 import Home from './Home.tsx'
+import { ValueChart } from './ValueChart.tsx'
 import { cashFlowsUnconfirmed, parsePortfolio, type AccountPortfolio } from './portfolio.ts'
 
 /**
@@ -292,4 +293,11 @@ describe('reading the answers', () => {
     const items = ['2026-11-15T12:00:00Z', '2026-11-15T09:00:00Z', '2026-11-14T10:00:00Z'].map((at) => ({ at, account: 'demo', kind: 'close', text: at, amount: null }))
     expect(byDay(items, NOW).map((group) => [group.day, group.items.length])).toEqual([['Today', 2], ['Yesterday', 1]])
   })
+})
+
+it('the chart of money that was paid in and never traded is a line across the middle', () => {
+  const day = (date: string) => ({ date, value: 5000, cashFlow: 0, return: 0 })
+  const { container } = render(<ValueChart series={[day('2026-11-01'), day('2026-11-02'), day('2026-11-03')]} currency="USDT" title="Value" />)
+  expect([...container.querySelectorAll('.k-chart-axis')].slice(0, 3).map((label) => label.textContent)).toEqual(['4,000', '5,000', '6,000'])
+  expect(container.innerHTML).not.toContain('NaN')
 })

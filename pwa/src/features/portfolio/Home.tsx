@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+import { useBot } from '../../api/bot.ts'
 import { sessionName } from '../../api/session.ts'
 import type { TradingSessionState } from '../../api/types.ts'
 import { Section, Skeleton } from '../../components/ui.tsx'
@@ -5,6 +7,7 @@ import { fmtMoney } from '../../format.ts'
 import { useAccountSessions, type AccountSessions } from '../../hooks/accountSessions.ts'
 import { useMyAccounts } from '../../hooks/accounts.ts'
 import { useNow, useTitle } from '../../hooks/env.ts'
+import { personNow } from '../../state/clock.ts'
 import { Banner, Button, ButtonLink, Card, Change, EmptyState, KeyFigure, Stat } from '../../shared/ui/index.ts'
 import { useMenu } from '../menu/menu.ts'
 import { ActivityList } from './ActivityList.tsx'
@@ -13,11 +16,15 @@ import { cashFlowsUnconfirmed, useActivity, usePortfolio, type AccountPortfolio 
 import { shortDate, ValueChart } from './ValueChart.tsx'
 import { marketName, strategyName } from './words.ts'
 
+// Only a visitor of the demo sees these.
+const ThingsToTry = lazy(() => import('../../demo/OnHome.tsx').then((module) => ({ default: module.ThingsToTry })))
+const AskToJoin = lazy(() => import('../../demo/OnHome.tsx').then((module) => ({ default: module.AskToJoin })))
+
 /** A return as the kit's Change shows it: the bot's fraction (0.021) in percent units (2.1). */
 const percent = (fraction: number | null) => (fraction == null ? null : fraction * 100)
 
 /** "14:00 UTC today" or "7 Nov, 14:00 UTC". */
-function valuedWhen(at: string, now = Date.now()) {
+function valuedWhen(at: string, now = personNow()) {
   const time = `${new Date(at).toISOString().slice(11, 16)} UTC`
   return at.slice(0, 10) === new Date(now).toISOString().slice(0, 10) ? `${time} today` : `${shortDate(at)}, ${time}`
 }
@@ -79,7 +86,8 @@ type OnAccount = { login: string; session: TradingSessionState }
  * says so instead.
  */
 function Running({ valuedAt, logins, nameOf, preview }: { valuedAt: string | null; logins: string[]; nameOf: (login: string) => string; preview: boolean }) {
-  const now = useNow(60_000)
+  useNow(60_000)
+  const now = personNow()
   const reads = useAccountSessions(logins)
   const menu = useMenu()
   const setups = menu.data?.parsed.ok ? menu.data.parsed.value : []
@@ -229,11 +237,15 @@ export function HomeView({ only, preview = false }: { only?: string[]; preview?:
  */
 export default function Home() {
   useTitle('Home')
+  const { connection } = useBot()
+  const demo = connection?.demo ? connection : null
   return (
     <Section>
       <div className="k-stack k-narrow">
         <h1 className="vh">Home</h1>
+        <Suspense fallback={null}>{demo ? <ThingsToTry connection={demo} /> : null}</Suspense>
         <HomeView />
+        <Suspense fallback={null}>{demo ? <AskToJoin connection={demo} /> : null}</Suspense>
       </div>
     </Section>
   )

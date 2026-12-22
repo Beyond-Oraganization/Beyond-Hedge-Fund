@@ -1,6 +1,7 @@
 import { useCommand } from '../../api/bot.ts'
 import { parsed, unreadable, type Parsed } from '../../api/parse/blocks.ts'
 import type { CommandResult } from '../../api/types.ts'
+import { personNow } from '../../state/clock.ts'
 
 /**
  * A client's money, as the bot's Fund module tells it (`portfolio --json`, `activity --json`; Fund/Portfolios.cs and
@@ -84,7 +85,7 @@ export const useActivity = (last = 50) => useCommand('activity', ['activity', '-
  * Whether the deposits and withdrawals are known up to now: the bot asks the broker after each hour's values, so an
  * answer older than two hours (or none) means a recent deposit could still be counted as a gain.
  */
-export function cashFlowsUnconfirmed(account: AccountPortfolio, now = Date.now()): boolean {
+export function cashFlowsUnconfirmed(account: AccountPortfolio, now = personNow()): boolean {
   if (!account.cashFlowsConfirmedUntil) return true
   return now - Date.parse(account.cashFlowsConfirmedUntil) > 2 * 3600_000
 }

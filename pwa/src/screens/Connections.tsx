@@ -88,7 +88,9 @@ function EditSheet({ connection, onClose }: { connection: Connection; onClose: (
 }
 
 export default function Connections() {
-  const { connections, activeId, keys, setActive, remove, lock, remember } = useConnections()
+  const { connections: all, activeId, keys, setActive, remove, lock, remember } = useConnections()
+  // A demo is no bot: it has its own way out (demo/DemoBand.tsx).
+  const connections = all.filter((connection) => !connection.demo)
   const health = useHealth((state) => state.byId)
   const [editing, setEditing] = useState<Connection | null>(null)
   const [forgetting, setForgetting] = useState<Connection | null>(null)

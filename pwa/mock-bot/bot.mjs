@@ -121,14 +121,21 @@ export class Exit extends Error {
 
 function prng(seed) {
   let a = seed >>> 0
-  return () => {
+  const next = () => {
     a = (a + 0x6d2b79f5) >>> 0
     let t = a
     t = Math.imul(t ^ (t >>> 15), t | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+  /** Where it is: `prng` of that goes on from here. */
+  next.at = () => a
+  return next
 }
+
+const HOUR = 3600e3
+/** What opening and closing a position costs in the demo, as a share of its worth: the spread and the broker's fee together. */
+const COST = 0.0002
 
 const round = (value, digits) => Number(value.toFixed(digits))
 const digitsFor = (price) => (price >= 1000 ? 2 : price >= 10 ? 3 : 5)
@@ -221,13 +228,23 @@ function readArgs(argv, spec = {}) {
   return { pos, opt }
 }
 
+/**
+ * `fair`: for the app's demo (demo.mjs), where people judge strategies by what they see. Prices then move by chance alone, instead of
+ * drifting back to where they began; a trade costs something; a session keeps to its budget and its room; every hour is traded,
+ * however many pass at once; and each account's value, trades and deposits are recorded (ledger.mjs). Off, the bot is the one the
+ * tests know. `saved`: what `save()` gave, to go on from.
+ */
 export function createBot(options = {}) {
+  const { fair = false, saved = null } = options
   const speed = options.speed ?? 1
   let offset = 0
+  // The hour being traded while the clock catches up with the hours that passed (fair only).
+  let passing = null
   const realStart = Date.now()
-  const start = options.start ?? Date.now()
-  const now = () => start + (Date.now() - realStart) * speed + offset
-  const rand = prng(options.seed ?? 7)
+  const start = saved?.at ?? options.start ?? Date.now()
+  const clock = () => start + (Date.now() - realStart) * speed + offset
+  const now = () => passing ?? clock()
+  const rand = prng(saved?.rand ?? options.seed ?? 7)
   const startedAt = now() - 3 * 86400e3 - 4 * 3600e3
 
   // The registered trading accounts (Accounts/AccountRegistry.cs); each has its own books (below).
@@ -243,7 +260,7 @@ export function createBot(options = {}) {
     loaded: new Set(),
     /** Stored backtests, oldest first (Persistence/IBacktestRepository.cs). */
     backtests: [],
-    nextOrder: 812345,
+    nextOrder: saved?.nextOrder ?? 812345,
     orderingBug: options.orderingBug ?? false,
     databaseDown: options.databaseDown ?? false,
   }
@@ -254,17 +271,20 @@ export function createBot(options = {}) {
   /** A registered account, or one `fund add-account` made (clients.mjs); anything unknown is a cTrader practice account. */
   const kindOf = (login) => users.get(login.toLowerCase()) ?? options.dataSources?.().accountOf(login) ?? { broker: 'CTrader', mode: 'Demo' }
   const atBroker = ({ broker, mode }) =>
-    broker === 'Bybit'
+    fair
+      // Empty until money is paid in, so its first deposit is on its records like every other.
+      ? { broker: broker === 'Bybit' ? 'Bybit' : 'cTrader', mode, accountId: String((broker === 'Bybit' ? 24017000 : 5012345) + books.size), balance: 0, currency: broker === 'Bybit' ? 'USDT' : 'EUR', leverage: broker === 'Bybit' ? 10 : 30 }
+    : broker === 'Bybit'
       ? { broker: 'Bybit', mode, accountId: String(24017000 + books.size), balance: 5000, currency: 'USDT', leverage: 10 }
       : { broker: 'cTrader', mode, accountId: String(5012345 + books.size), balance: 10000, currency: 'EUR', leverage: 30 }
   function bookOf(login) {
     const key = login.toLowerCase()
     if (!books.has(key))
-      books.set(key, { login: key, loginAt: now(), account: atBroker(kindOf(login)), positions: [], records: [], sessions: new Map(), stats: { startBalance: null, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 } })
+      books.set(key, { login: key, loginAt: now(), account: atBroker(kindOf(login)), positions: [], records: [], sessions: new Map(), stats: { startBalance: null, tradesOpened: 0, tradesClosed: 0, realizedProfit: 0, wins: 0, losses: 0 }, ...(fair ? { ledger: { values: [], trades: [], flows: [], events: [] } } : {}) })
     return books.get(key)
   }
   // `s.account`, `s.positions` and the others are the books of the account the running command acts on.
-  for (const name of ['loginAt', 'account', 'positions', 'records', 'sessions', 'stats'])
+  for (const name of ['loginAt', 'account', 'positions', 'records', 'sessions', 'stats', 'ledger'])
     Object.defineProperty(s, name, {
       enumerable: true,
       get: () => bookOf(s.user ?? s.startupUser ?? 'demo')[name],
@@ -285,11 +305,13 @@ export function createBot(options = {}) {
   // ---------- candles ----------
   const keyOf = (symbol, code) => `${symbol} ${code}`
   const lastClosedOpen = (ms) => Math.floor(now() / ms) * ms - ms
+  const priced = (symbol) => SYMBOLS[symbol] ?? (fair ? BYBIT_SYMBOLS[symbol] : undefined)
   function step(symbol, previous, ms, r = rand) {
-    const info = SYMBOLS[symbol] ?? { price: 100, vol: 0.004 }
+    const info = priced(symbol) ?? { price: 100, vol: 0.004 }
     const sigma = info.vol * Math.sqrt(ms / 3600e3)
     const gauss = Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.PI * r())
-    const pull = (info.price - previous) / info.price * 0.02
+    // Fair: up and down are worth the same on average (without the second half, the exponent alone would earn a little).
+    const pull = fair ? -(sigma ** 2) / 2 : (info.price - previous) / info.price * 0.02
     const close = previous * Math.exp(gauss * sigma + pull)
     const d = digitsFor(info.price)
     const high = Math.max(previous, close) * (1 + r() * sigma * 0.6)
@@ -301,7 +323,7 @@ export function createBot(options = {}) {
     let last = market.candles.at(-1)
     let t = last ? last.openTime + interval.ms : upTo - (options.history ?? 1600) * interval.ms
     let added = 0
-    let price = last ? last.close : SYMBOLS[symbol]?.price ?? 100
+    let price = last ? last.close : priced(symbol)?.price ?? 100
     for (; t <= upTo; t += interval.ms) {
       if (WEEKEND.has(symbol) && interval.ms <= 86400e3 && isWeekend(t)) continue
       const c = step(symbol, price, interval.ms)
@@ -437,7 +459,7 @@ export function createBot(options = {}) {
   const profitOf = (position, price) => (price - position.price) * (position.side === 'Buy' ? 1 : -1) * position.quantity
   function closePosition(position, strategy) {
     const price = quote(position.symbol)
-    const raw = profitOf(position, price)
+    const raw = profitOf(position, price) - (fair ? price * position.quantity * COST : 0)
     const { value } = toAccount(raw, symbolInfo(position.symbol).quote)
     const pnl = round(value ?? raw, 2)
     s.account.balance = round(s.account.balance + pnl, 2)
@@ -448,6 +470,11 @@ export function createBot(options = {}) {
     if (strategy) s.stats.tradesClosed++
     const record = s.records.find((r) => r.orderId === position.orderId)
     if (record) record.status = 'None'
+    if (fair) {
+      const session = sessionOf(position)
+      if (session) session.made = round((session.made ?? 0) + pnl, 2)
+      s.ledger.trades.push({ openedAt: position.createdAt, closedAt: now(), symbol: position.symbol, side: position.side, quantity: position.quantity, entryPrice: position.price, exitPrice: price, result: pnl, strategy: position.by?.name ?? null })
+    }
     return { price, pnl }
   }
   function open(symbol, side, quantity, strategy) {
@@ -458,6 +485,17 @@ export function createBot(options = {}) {
     if (strategy) s.stats.tradesOpened++
     return order
   }
+
+  // ---------- a session's own positions and size, when fair: what its budget says is what it does ----------
+  const sessionOf = (position) => [...s.sessions.values()].find((x) => position.by && x.name === position.by.name && x.startedAt === position.by.startedAt)
+  const openOf = (session) => (fair ? s.positions.filter((p) => sessionOf(p) === session).length : session.positions.length)
+  /** How much of a market an amount of the account's money buys at a price; small pieces of what costs a lot. */
+  function quantityFor(amount, symbol, price) {
+    const { value: rate } = toAccount(1, symbolInfo(symbol).quote)
+    return round(amount / (rate ?? 1) / price, price >= 10_000 ? 5 : 2)
+  }
+  const viewOf = (session, symbol) =>
+    budgetView(session.budget, session.sizing, symbol, openOf(session), effectiveLeverage(session.leverage === 'broker' ? 'broker' : Number(session.leverage ?? 1)), session.made ?? 0)
 
   // ---------- trading sessions (Trading/TradingSession.cs) ----------
   const nextBoundary = (ms) => (Math.floor(now() / ms) + 1) * ms
@@ -479,11 +517,15 @@ export function createBot(options = {}) {
       session.ticks++
       return (session.lastTick = { ...base, outcome: 'NoNewCandle', candle: json, insight: null, candlesAdded: added, elapsed: F.span(4), nextTickAt })
     }
-    const insight = explain(market.candles, i, session.params, session.rules)
+    // The demo trades months at once on a phone: an average over a few dozen candles needs no more than the last few hundred.
+    const seen = fair ? market.candles.slice(-300) : market.candles
+    const insight = explain(seen, seen.length - 1, session.params, session.rules)
     let trade = null
-    if (!preview && insight.signal.action === 'Open') {
-      const quantity = round(sizedQuantity(session.sizing, s.account.balance, session.traded ? quote(traded) : candle.close) / 10, 2)
-      const order = open(traded, insight.signal.side, Math.max(quantity, 0.01), 'sample')
+    const next = fair && session.budget ? viewOf(session, traded) : null
+    if (!preview && insight.signal.action === 'Open' && (!next || (next.canOpen && next.quantity > 0))) {
+      const quantity = next ? next.quantity : Math.max(round(sizedQuantity(session.sizing, s.account.balance, session.traded ? quote(traded) : candle.close) / 10, 2), 0.01)
+      const order = open(traded, insight.signal.side, quantity, 'sample')
+      if (fair) order.by = { name: session.name, startedAt: session.startedAt }
       session.positions.push(order.orderId)
       trade = { market: base.market, strategy: 'sample', action: 'Opened', order: orderJson(order), time: base.time }
       session.trades++
@@ -517,7 +559,37 @@ export function createBot(options = {}) {
     }
     s.user = acting
   }
-  const timer = options.ticking === false ? null : setInterval(runTicks, 1000)
+  // ---------- every hour, when fair ----------
+  let tradedUntil = saved?.hour ?? Math.floor(now() / HOUR) * HOUR
+  /** An account's money and what its open positions make just now, in its currency. */
+  function worth() {
+    return round(s.positions.reduce((sum, p) => sum + (toAccount(profitOf(p, quote(p.symbol)), symbolInfo(p.symbol).quote).value ?? 0), s.account.balance), 2)
+  }
+  function recordValues() {
+    const acting = s.user
+    for (const book of books.values()) {
+      s.user = book.login
+      const day = new Date(now()).toISOString().slice(0, 10)
+      const { values } = book.ledger
+      if (values.at(-1)?.date === day) Object.assign(values.at(-1), { value: worth(), at: now() })
+      else values.push({ date: day, value: worth(), at: now() })
+    }
+    s.user = acting
+  }
+  /** Trades the hours that passed, one by one, `most` at a time; true while some are left. */
+  function catchUp(most = Infinity) {
+    const end = Math.floor(clock() / HOUR) * HOUR
+    for (let hours = 0; tradedUntil < end && hours < most; hours++) {
+      tradedUntil += HOUR
+      passing = tradedUntil
+      for (const market of s.markets.values()) extend(market, lastClosedOpen(market.interval.ms))
+      runTicks()
+      recordValues()
+    }
+    passing = null
+    return tradedUntil < end
+  }
+  const timer = options.ticking === false ? null : setInterval(() => (fair ? catchUp() : runTicks()), 1000)
   timer?.unref?.()
 
   // ---------- views ----------
@@ -567,7 +639,7 @@ export function createBot(options = {}) {
         return {
           name: x.name, market: { symbol: x.traded ?? m.symbol, interval: m.interval.name }, strategy: 'sample', parameters: x.params, rules: x.rules.map((r) => r.text), sizing: x.sizing, startedAt: new Date(x.startedAt).toISOString(),
           ticks: x.ticks, trades: x.trades, lastTick: x.lastTick, lastError: x.lastError, lastErrorAt: x.lastErrorAt, nextTickAt: new Date(nextBoundary(m.interval.ms)).toISOString(),
-          budget: x.budget ? budgetView(x.budget, x.sizing, x.traded ?? m.symbol, x.positions.length, effectiveLeverage(x.leverage === 'broker' ? 'broker' : Number(x.leverage ?? 1))) : null,
+          budget: x.budget ? viewOf(x, x.traded ?? m.symbol) : null,
           leverage: x.leverage ?? '1',
           data: x.data ?? null,
         }
@@ -590,18 +662,20 @@ export function createBot(options = {}) {
    * What a budget carries: the size of the next position (its exposure), its quantity, and how many fit at once, counted by
    * margin at `leverage` (ADR 0010; results are not followed here).
    */
-  function budgetView(budget, sizing, symbol, open = 0, leverage = 1) {
-    const margin = marginOf(sizing, budget.amount, leverage)
+  function budgetView(budget, sizing, symbol, open = 0, leverage = 1, made = 0) {
+    // Fair: it trades with the budget and what it made or lost, as the real bot does.
+    const money = fair ? Math.max(0, round(budget.amount + made, 2)) : budget.amount
+    const margin = marginOf(sizing, money, leverage)
     const size = margin * leverage
     const price = quote(symbol)
-    const quantity = Math.max(0, Math.round((size / price) * 100) / 100)
-    const room = margin > 0 ? Math.floor(budget.amount / margin + 1e-9) : 0
+    const quantity = fair ? quantityFor(size, symbol, price) : Math.max(0, Math.round((size / price) * 100) / 100)
+    const room = margin > 0 ? Math.floor(money / margin + 1e-9) : 0
     const each = leverage > 1 ? `${money2(margin)} ${budget.currency} margin = ${money2(size)} ${budget.currency} exposure` : `${money2(size)} ${budget.currency}`
     const sizeWords = sizing.method === 'Fixed' ? `${each} per position` : `${round(sizing.value, 2)}% of it is ${each} per position`
     const text = room > 0
       ? `Budget ${money2(budget.amount)} ${budget.currency}. ${sizeWords}, ${quantity} ${symbol}: room for ${room === 1 ? '1 position' : `${room} positions`} at once${open ? `, ${open} open` : ''}, each reaching the smallest order.`
       : `Budget ${money2(budget.amount)} ${budget.currency}. ${sizeWords}: no position opens. ${sizing.method} is more than the ${money2(budget.amount)} ${budget.currency} budget, so no position fits.`
-    return { amount: budget.amount, currency: budget.currency, since: new Date(budget.since).toISOString(), results: 0, unknownResults: 0, money: budget.amount, size: round(size, 2), quantity, room, open, canOpen: open < room, text }
+    return { amount: budget.amount, currency: budget.currency, since: new Date(budget.since).toISOString(), results: made, unknownResults: 0, money, size: round(size, 2), quantity, room, open, canOpen: open < room, text }
   }
   /** The account's other sessions with a budget, and the balance none of them holds. */
   function holders(replacing) {
@@ -1185,6 +1259,7 @@ export function createBot(options = {}) {
       const session = { name, key, account: s.user.toLowerCase(), traded: routed?.traded, data: routed?.data ?? null, params: input.params, rules: input.rules, sizing, budget, leverage: String(leverage), startedAt: now(), ticks: 0, trades: 0, lastTick: null, lastError: null, lastErrorAt: null, evaluated: -1, positions: [], nextTickAt: nextBoundary(market.interval.ms) }
       const preview = tick(session, true)
       s.sessions.set(name, session)
+      if (fair) s.ledger.events.push({ at: now(), text: `Strategy started: ${name}` })
       insightPanel(o, market, preview)
       o.text(`✓ ${replacing ? 'Replaced' : 'Started'} ${name}: trading ${traded} ${market.interval.code} with sample on ${s.account.broker} ${s.account.mode === 'Live' ? 'LIVE' : 'DEMO'} (${describeParams(input.params, input.rules)}).`)
       if (routed) o.text(`  Signals: ${signalsFrom(routed.data)}.`)
@@ -1241,6 +1316,7 @@ export function createBot(options = {}) {
       for (const x of matching) {
         o.text(`Stopping ${x.name} on ${x.key} after its tick in progress…`)
         s.sessions.delete(x.name)
+        if (fair) s.ledger.events.push({ at: now(), text: `Strategy stopped: ${x.name}` })
         o.text(`✓ Stopped ${x.name} on ${x.key} (sample) after ${x.ticks} ticks and ${x.trades} trades.`)
       }
     },
@@ -1380,9 +1456,13 @@ export function createBot(options = {}) {
   }
 
   // ---------- the starting state: a signed-in Demo account trading XAUUSD 1h ----------
-  const xau = createMarket('XAUUSD', parseInterval('1h'), options.history ?? 1600)
-  createMarket('EURUSD', parseInterval('4h'), 900)
-  if (options.signedIn !== false) {
+  if (saved) {
+    for (const { symbol, code, candles } of saved.markets) s.markets.set(keyOf(symbol, code), { symbol, interval: parseInterval(code), candles })
+    for (const book of saved.books) books.set(book.login, { ...book, sessions: new Map(book.sessions.map((session) => [session.name, session])) })
+    for (const account of saved.open) s.open.set(account.login.toLowerCase(), account)
+  } else for (const [symbol, code, history] of options.markets ?? [['XAUUSD', '1h', options.history ?? 1600], ['EURUSD', '4h', 900]]) createMarket(symbol, parseInterval(code), history)
+  if (!saved && options.signedIn !== false) {
+    const xau = s.markets.get('XAUUSD 1h')
     signIn(new Out(), 'demo')
     // The server's own startup account: a connection reaches it only by signing in to it.
     s.startupUser = 'demo'
@@ -1500,12 +1580,32 @@ COMMANDS:
     /** An account's money and strategies as they stand, for what the fund works out over it (menu.mjs, portfolio.mjs). */
     accountOf(login) {
       const { account, sessions } = bookOf(login)
-      return { balance: account.balance, currency: account.currency, live: account.mode === 'Live', sessions: [...sessions.values()] }
+      return { balance: account.balance, currency: account.currency, broker: account.broker, live: account.mode === 'Live', sessions: [...sessions.values()] }
     },
+    /** Lets time pass. Fair: `catchUp` then trades the hours that passed. */
     advance(ms) {
       offset += ms
-      runTicks()
+      if (!fair) runTicks()
     },
+    catchUp,
+    /** Money paid into an account (fair only). */
+    deposit(login, amount, note) {
+      const book = bookOf(login)
+      book.account.balance = round(book.account.balance + amount, 2)
+      book.stats.startBalance = round((book.stats.startBalance ?? 0) + amount, 2)
+      book.ledger.flows.push({ at: now(), amount, note })
+      recordValues()
+    },
+    /** An account's records (fair only): its value each day, its closed trades, deposits, and strategies started and stopped. */
+    ledgerOf: (login) => bookOf(login).ledger,
+    /** Everything it takes to go on from here (`saved`), as plain data. The oldest candles go: no strategy looks that far back. */
+    save: () =>
+      structuredClone({
+        at: clock(), hour: tradedUntil, rand: rand.at(), nextOrder: s.nextOrder,
+        markets: [...s.markets.values()].map(({ symbol, interval, candles }) => ({ symbol, code: interval.code, candles: candles.slice(-600) })),
+        books: [...books.values()].map((book) => ({ ...book, records: book.records.slice(-200), sessions: [...book.sessions.values()] })),
+        open: [...s.open.values()],
+      }),
     stop() {
       if (timer) clearInterval(timer)
     },

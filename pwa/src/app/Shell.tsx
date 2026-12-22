@@ -27,6 +27,7 @@ import { CommandPalette } from './Palette.tsx'
 // What the sign-in does not need comes on demand: a first visit downloads only what it shows.
 const Runtime = lazy(() => import('./Runtime.tsx'))
 const WelcomeBack = lazy(() => import('../auth/WelcomeBack.tsx'))
+const DemoBand = lazy(() => import('../demo/DemoBand.tsx'))
 const InstallHelp = lazy(() => import('../install/InstallHelp.tsx').then((module) => ({ default: module.InstallHelp })))
 
 function ConnectionChip() {
@@ -62,26 +63,34 @@ function ConnectionChip() {
   )
 }
 
+/** Somebody who came to try the demo and has no sign-in here: the fund's own screens are not theirs to see, not even by name. */
+const useStranger = () => {
+  const { connection } = useBot()
+  return useLocation().pathname.startsWith('/demo') && !connection
+}
+
 function Header() {
+  const stranger = useStranger()
   const { theme, toggle } = useTheme()
   const { offerable } = useInstall()
   const ui = useUi()
   const { connection, ready } = useBot()
   const [locking, setLocking] = useState(false)
   const client = connection?.person?.role === 'client'
-  const brand = brandOf(connection)
+  const brand = stranger ? FUND : brandOf(connection)
   return (
     <header className="hdr">
       <div className="hdr-in">
-        <Link to={client ? '/home' : '/'} className={cx('brand', brand === FUND && 'brand-long')} aria-label={`${brand}, ${client ? 'Home' : 'Account'}`}>
+        <Link to={client ? '/home' : '/'} className={cx('brand', brand === FUND && 'brand-long')} aria-label={`${brand}, ${client ? 'Home' : stranger ? 'Sign in' : 'Account'}`}>
           <BotMark size={40} />
           <span>{brand.toUpperCase()}</span>
         </Link>
         <div className="hdr-tools">
-          <ConnectionChip />
+          {/* The band scrolls away; this stays, so that no part of a page looks like a real account. */}
+          {connection?.demo ? <span className="hdr-demo">Demo</span> : stranger ? null : <ConnectionChip />}
           {offerable ? <IconButton icon="install" label="Install" showLabel onClick={() => ui.set({ installOpen: true })} /> : null}
           <IconButton icon="sun" label="Light theme" showLabel aria-pressed={theme === 'light'} onClick={toggle} />
-          {connection && ready ? <IconButton icon="lock" label={connection.person ? 'Lock the app' : 'Lock the bot'} onClick={() => (connection.quick ? void lockPerson(connection.id) : setLocking(true))} /> : null}
+          {connection && ready && !connection.demo ? <IconButton icon="lock" label={connection.person ? 'Lock the app' : 'Lock the bot'} onClick={() => (connection.quick ? void lockPerson(connection.id) : setLocking(true))} /> : null}
         </div>
       </div>
       <LockBot open={locking} onClose={() => setLocking(false)} />
@@ -300,7 +309,7 @@ function useShortcuts(sections: NavSection[]) {
 }
 
 // /design is the kit's page, in development builds only (App.tsx).
-const OPEN_WITHOUT_BOT = ['/signin', '/connect', '/connections', '/install', '/settings', '/design']
+const OPEN_WITHOUT_BOT = ['/signin', '/demo', '/connect', '/connections', '/install', '/settings', '/design']
 
 /** Where the app sends this device instead of `pathname`, which is not its to see; null when it may stay. */
 function elsewhere(pathname: string, connection: Connection | null, ready: boolean, sections: NavSection[]): string | null {
@@ -343,6 +352,7 @@ export function Shell() {
   }, [location.pathname])
 
   const open = OPEN_WITHOUT_BOT.some((path) => location.pathname.startsWith(path))
+  const stranger = useStranger()
   // Locked, or signed out by time: the person comes back with their fast way. The screen behind stays as it was, out of sight and
   // out of reach, so a long backtest goes on and what they typed is still there.
   const away = Boolean(connection?.person && connection.quick && !ready && connection.storage !== 'passphrase') && !open
@@ -355,11 +365,16 @@ export function Shell() {
         Skip to content
       </button>
       <Header />
+      {connection?.demo ? (
+        <Suspense fallback={null}>
+          <DemoBand key={connection.id} connection={connection} />
+        </Suspense>
+      ) : null}
       <BusyBar />
       <UpdatePrompt />
       {away ? null : <Banners />}
-      <div className="frame">
-        <SideNav sections={sections} />
+      <div className={cx('frame', stranger && 'frame-one')}>
+        {stranger ? null : <SideNav sections={sections} />}
         <main id="main" tabIndex={-1} className="main">
           {/* Nothing while the device's sign-in is read or about to move: a screen started here would be fetched for nothing. */}
           {!loaded || redirect ? null : (
@@ -382,7 +397,7 @@ export function Shell() {
           )}
         </main>
       </div>
-      <BottomNav sections={sections} />
+      {stranger ? null : <BottomNav sections={sections} />}
       <Sheet open={ui.installOpen} onClose={() => ui.set({ installOpen: false })} title="Install Beyond Bot">
         <Suspense fallback={<Skeleton />}>
           <InstallHelp />

@@ -62,6 +62,19 @@ export default function Me() {
       </Section>
     )
 
+  if (connection.demo)
+    return (
+      <Section>
+        <div className="k-stack" style={{ maxWidth: 720 }}>
+          <PageHeader title="Your account" meta="As a client of the fund would see it" />
+          <StatementsCard base="/me/statements" />
+          <Card title="Your sign-in">
+            <p className="k-hint">A client signs in with a password and a code, and comes back with a fingerprint, a face or a PIN. The demo needs none: whoever opens the app on this device goes on with it.</p>
+          </Card>
+        </div>
+      </Section>
+    )
+
   async function signOut(everywhere: boolean) {
     setBusy(everywhere ? 'all' : 'one')
     setError(null)

@@ -1,5 +1,6 @@
 import { fmtSignedMoney } from '../../format.ts'
 import { Change } from '../../shared/ui/index.ts'
+import { personNow } from '../../state/clock.ts'
 import type { ActivityItem } from './portfolio.ts'
 import { plainActivity } from './words.ts'
 
@@ -7,7 +8,7 @@ import { plainActivity } from './words.ts'
 const clock = (at: string) => new Date(at).toISOString().slice(11, 16)
 
 /** "Today", "Yesterday", or "Fri 7 Nov" (UTC days, like the returns' "today"). */
-export function dayName(at: string, now = Date.now()): string {
+export function dayName(at: string, now = personNow()): string {
   const day = at.slice(0, 10)
   const today = new Date(now).toISOString().slice(0, 10)
   const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10)
@@ -54,7 +55,7 @@ export function ActivityList({
 }
 
 /** Items grouped by their UTC day, newest day first (the bot sends them newest first). */
-export function byDay(items: ActivityItem[], now = Date.now()): { day: string; items: ActivityItem[] }[] {
+export function byDay(items: ActivityItem[], now = personNow()): { day: string; items: ActivityItem[] }[] {
   const groups: { day: string; items: ActivityItem[] }[] = []
   for (const item of items) {
     const day = dayName(item.at, now)

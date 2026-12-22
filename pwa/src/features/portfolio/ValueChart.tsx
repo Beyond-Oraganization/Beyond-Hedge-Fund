@@ -29,7 +29,10 @@ function bounds(values: number[]): [number, number] {
   const hi = Math.max(...values)
   const span = hi - lo || Math.abs(hi) || 1
   const step = 10 ** Math.floor(Math.log10(span))
-  return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step || step]
+  const bottom = Math.floor(lo / step) * step
+  const top = Math.ceil(hi / step) * step || step
+  // A value that never moved, at a round number (money paid in and not traded yet): its line runs across the middle.
+  return bottom === top ? [bottom - step, top + step] : [bottom, top]
 }
 
 /**

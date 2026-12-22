@@ -1,0 +1,1 @@
+import{i as e}from"./connections-DE4FFu6m.js";var t=()=>{let{connections:t,activeId:n}=e.getState();return t.find(e=>e.id===n)?.demo?.skipped??0},n=()=>Date.now()+t();export{n as t};

@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router'
-import { useCommand } from '../../api/bot.ts'
+import { useBot, useCommand } from '../../api/bot.ts'
 import { cmd } from '../../api/commands.ts'
 import { parseSession } from '../../api/session.ts'
 import { FailurePanel, RawAnswer } from '../../components/Answer.tsx'
@@ -63,6 +63,7 @@ export function TradingAccount({ login, name = null, preview = false }: { login:
 export default function MyAccount() {
   useTitle('Trading account')
   const { query, logins, several, nameOf } = useMyAccounts()
+  const demo = useBot().connection?.demo
   const [params, setParams] = useSearchParams()
   const chosen = logins?.find((login) => login === params.get('account')) ?? logins?.[0] ?? null
 
@@ -91,7 +92,13 @@ export default function MyAccount() {
       {chosen !== null ? <TradingAccount key={chosen} login={chosen} name={several ? nameOf(chosen) : null} /> : null}
       <Section>
         <div className="k-stack k-narrow">
-          <AddAccountForm />
+          {demo ? (
+            <Card title="Add a trading account">
+              <p className="k-hint">As a client you add your own account at cTrader or Bybit here. The demo has two practice accounts of its own: never type the keys of a real one here.</p>
+            </Card>
+          ) : (
+            <AddAccountForm />
+          )}
         </div>
       </Section>
     </>
