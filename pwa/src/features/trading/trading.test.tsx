@@ -23,6 +23,8 @@ let bot: MockBot
 let sent: string[][] = []
 /** Answers by account for the two-account table (account header → strategies). */
 let perAccount: Record<string, unknown[]> | null = null
+/** A bot from before session names: what it runs has none. */
+let beforeNames = false
 
 const ok = (json: unknown, command = 'x') => HttpResponse.json({ command, exitCode: 0, ok: true, elapsedMs: 3, output: '', blocks: [], error: null, json } satisfies CommandResult)
 
@@ -34,6 +36,7 @@ const server = setupServer(
       return ok(Object.keys(perAccount).map((login, index) => ({ login, broker: 'CTrader', mode: 'Demo', current: index === 0, connected: true, accountId: '1', balance: 10000, currency: 'EUR', strategies: 1, signedInAt: '2026-11-15T08:00:00Z', error: null })))
     if (perAccount && args[0] === 'session' && args[1] === 'strategies') return ok(perAccount[request.headers.get(ACCOUNT_HEADER) ?? ''] ?? [])
     const result = await bot.run(args)
+    if (beforeNames && args[0] === 'session') for (const session of (result.json as { strategies?: { name?: string }[] } | null)?.strategies ?? []) delete session.name
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 5, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
 )
@@ -56,6 +59,7 @@ beforeEach(() => {
   bot = createBot({ ticking: false, seed: 3 })
   sent = []
   perAccount = null
+  beforeNames = false
 })
 afterEach(() => {
   cleanup()
@@ -67,6 +71,35 @@ async function fillBudget(user: ReturnType<typeof userEvent.setup>, amount: stri
   await user.type(await screen.findByLabelText('Budget (optional)'), amount)
   await user.click(screen.getByRole('button', { name: 'Start trading' }))
 }
+
+describe('A name for a new session', () => {
+  it('can be given to the first session of an account, with nothing running yet', async () => {
+    const user = userEvent.setup()
+    expect((await bot.run(['trading', 'stop'])).exitCode).toBe(0)
+    show()
+    expect(await screen.findByRole('heading', { name: 'Nothing is trading.', level: 1 })).toBeInTheDocument()
+
+    await user.type(await screen.findByLabelText('Session name (optional)'), 'Gold, slow')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+    expect(screen.getByText(/^1 to 40 letters, digits, spaces/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Session name (optional)'))
+    await user.type(screen.getByLabelText('Session name (optional)'), 'Gold slow')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Gold slow')).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+    expect(await screen.findByText('Gold slow · sample')).toBeInTheDocument()
+    for (const sub of ['check', 'start']) expect(sent.find((args) => args[1] === sub)!.join(' ')).toContain('--name Gold slow')
+  })
+
+  it('is not asked for while a bot from before names runs a session, which a start on its market replaces', async () => {
+    beforeNames = true
+    show()
+    expect(await screen.findByText(/Starting replaces that session with these settings\./)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Session name (optional)')).not.toBeInTheDocument()
+  })
+})
 
 describe('A budget for a new session', () => {
   it('is checked before starting: the confirmation says what it carries, and the start sends it', async () => {

@@ -178,7 +178,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const errors = useMemo(() => (draft ? validateConfig(draft, definition) : {}), [draft, definition])
   const valid = Object.keys(errors).length === 0
   // Several sessions can trade one market, each under a name; the same name replaces its session. A bot from
-  // before names runs one session per market, which starting again replaces.
+  // before names runs one session per market, which starting again replaces; its sessions have no name to show.
   const [name, setName] = useState('')
   // A budget (bot 2.4.0): the session trades with this amount plus its results; checked with `trading check` before starting.
   const [budgetText, setBudgetText] = useState('')
@@ -189,7 +189,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const [refusal, setRefusal] = useState<string | null>(null)
   const budget = readBudget(budgetText)
   const leverage = readLeverage(leverageText)
-  const named = running.some((s) => s.name != null)
+  const named = running.every((s) => s.name != null)
   const typedName = name.trim()
   const nameError = typedName && !SESSION_NAME.test(typedName) ? "1 to 40 letters, digits, spaces, '.', '_' or '-'." : null
   const sameMarket = draft ? running.filter((s) => marketLabel(signalMarket(s)) === draft.market) : []
