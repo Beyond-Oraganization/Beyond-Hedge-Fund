@@ -1,0 +1,2 @@
+import{n as e}from"./rolldown-runtime-WkwZ5CU-.js";import{t}from"./react-BbggMMhK.js";import{yt as n}from"./index-IsAqOmW6.js";var r=e(t(),1);function i(){let e=n(),[t,i]=(0,r.useState)(null),[a,o]=(0,r.useState)(null),[s,c]=(0,r.useState)(null);async function l(t,n){i(t),o(null),c(null);try{let t=await e(n,{invalidate:[`clients`,`portfolio`,`managed`,`overview`]});return c(t.output.trim().split(`
+`)[0]??null),!0}catch(e){return o(e instanceof Error?e.message:String(e)),!1}finally{i(null)}}return{change:l,busy:t,error:a,done:s}}export{i as t};

@@ -100,6 +100,7 @@ describe('where an alert is fixed', () => {
   it.each([
     [alert({ client: 3, kind: 'clientNoPerson' }), '/clients/3'],
     [alert({ kind: 'accountNoClient' }), '/clients'],
+    [alert({ kind: 'visitorAsked' }), '/visitors'],
     [alert({ kind: 'tickLate', session: 'gold' }), '/trading'],
     [alert({ kind: 'notConnected' }), '/trading'],
     [alert({ kind: 'valueOld' }), null],

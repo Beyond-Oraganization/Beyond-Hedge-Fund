@@ -47,6 +47,9 @@ const OVERVIEW: NavSection = { id: 'overview', label: 'Overview', icon: 'overvie
 /** The fund's clients (plan, section 7): staff and the owner set them up and see what each sees. */
 const CLIENTS: NavSection = { id: 'clients', label: 'Clients', icon: 'people', items: [{ to: '/clients', label: 'Clients' }] }
 
+/** Who tried the demo, beside the clients they may become: the owner's, as making one is. */
+const CLIENTS_AND_VISITORS: NavSection = { ...CLIENTS, items: [...CLIENTS.items, { to: '/visitors', label: 'Demo visitors' }] }
+
 const RESEARCH: NavSection = {
   id: 'research',
   label: 'Research',
@@ -90,7 +93,7 @@ const TRUSTED_RESEARCH: NavSection = {
 export function sectionsFor(role: Role, { person = false, trusted = false } = {}): NavSection[] {
   if (role === 'client') return trusted ? [...CLIENT.slice(0, 2), TRUSTED_RESEARCH, ...CLIENT.slice(2)] : CLIENT
   const admin = ADMIN_ITEMS.filter((item) => role === 'owner' || !item.ownerOnly).map(({ to, label }) => ({ to, label }))
-  return [OVERVIEW, TRADING, CLIENTS, RESEARCH, { id: 'admin', label: 'Admin', icon: 'settings', items: person ? [YOUR_SIGN_IN, ...admin] : admin }]
+  return [OVERVIEW, TRADING, role === 'owner' ? CLIENTS_AND_VISITORS : CLIENTS, RESEARCH, { id: 'admin', label: 'Admin', icon: 'settings', items: person ? [YOUR_SIGN_IN, ...admin] : admin }]
 }
 
 const matches = (item: NavItem, path: string) => (item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`))

@@ -8,6 +8,7 @@
  */
 export { Button, ButtonLink } from './Button.tsx'
 export { ConfirmWithCode } from './ConfirmWithCode.tsx'
+export { CopyButton } from './CopyButton.tsx'
 export { Change, KeyFigure, Stat } from './figures.tsx'
 export { Card, PageHeader, type Crumb } from './layout.tsx'
 export { Badge, Banner, EmptyState, type Tone } from './status.tsx'

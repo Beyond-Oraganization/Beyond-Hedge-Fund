@@ -33,9 +33,10 @@ export function parseOverview(result: CommandResult): Parsed<FundOverview> {
 // Values change hourly and alerts within minutes: a minute is often enough.
 export const useOverview = () => useCommand('overview', ['fund', 'overview', '--json'], parseOverview, { refetchInterval: 60_000, staleTime: 30_000, persist: true })
 
-/** Where an alert is fixed: the client's page, or Trading for an account's sessions. */
+/** Where an alert is fixed: the client's page, Trading for an account's sessions, or the demo's visitors. */
 export function placeOf(alert: OverviewAlert): { to: string; label: string } | null {
   if (alert.client != null) return { to: `/clients/${alert.client}`, label: 'Open the client' }
+  if (alert.kind === 'visitorAsked') return { to: '/visitors', label: 'Open Demo visitors' }
   if (alert.kind === 'accountNoClient') return { to: '/clients', label: 'Link it to a client' }
   if (alert.session != null || alert.kind === 'waitingForSignIn' || alert.kind === 'notConnected') return { to: '/trading', label: 'Open Trading' }
   return null

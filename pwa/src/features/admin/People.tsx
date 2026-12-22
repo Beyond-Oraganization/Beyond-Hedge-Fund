@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useAction, useBot } from '../../api/bot.ts'
 import { Section } from '../../components/ui.tsx'
-import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, useOpenedForm, type Column } from '../../shared/ui/index.ts'
+import { Badge, Banner, Button, Card, CopyButton, DataTable, EmptyState, PageHeader, useOpenedForm, type Column } from '../../shared/ui/index.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
 import { signInWords, temporaryPassword, usePeople, type Person } from './admin.ts'
 
@@ -30,7 +30,6 @@ function useChange() {
 }
 
 function TemporaryPassword({ login, value }: { login: string; value: string }) {
-  const [copied, setCopied] = useState(false)
   return (
     <div className="k-stack">
       <p>
@@ -38,9 +37,9 @@ function TemporaryPassword({ login, value }: { login: string; value: string }) {
       </p>
       <p className="k-secret">{value}</p>
       <div className="k-row">
-        <Button variant="secondary" icon="copy" onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true))}>
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
+        <CopyButton text={value} shown>
+          Copy
+        </CopyButton>
       </div>
     </div>
   )

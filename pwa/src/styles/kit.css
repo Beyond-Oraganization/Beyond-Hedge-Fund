@@ -139,6 +139,32 @@
 .k-tries a{text-decoration:underline;text-underline-offset:3px}
 .k-try-mark{display:grid;place-items:center;width:28px;height:28px;border:var(--k-rule) solid var(--c-fg)}
 .k-tries .done .k-try-mark{background:var(--c-fg);color:var(--paper)}
+/* People, a short line each (Demo visitors): who, and under it how to reach them and when they were here; all in one line where a
+   window is wide enough for it. What a line opens takes the whole width under it. */
+.k-people{display:grid;margin:0;padding:0;list-style:none;border:var(--k-rule) solid var(--c-fg);background:var(--paper);color:var(--c-fg)}
+.k-people>li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px var(--k-sp-3);padding:8px var(--k-sp-3);border-top:1px solid var(--grey-3)}
+.k-people>li:first-child{border-top:0}
+.k-people>li>.k-btn{grid-column:2;grid-row:1/3;padding-inline:12px;white-space:nowrap}
+.k-person-who{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;overflow-wrap:anywhere}
+.k-person-more{display:flex;flex-wrap:wrap;gap:0 14px;min-width:0;font:500 var(--k-fs-s)/1.4 var(--f-r);color:var(--grey-8)}
+.k-person-mail{min-width:0;max-width:100%;overflow-wrap:anywhere}
+/* A long address is cut in the closed line, and whole in the open one. */
+.k-people>li:not(.open) .k-person-mail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-person-open{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--k-sp-4);min-width:0;padding:var(--k-sp-3) 0 var(--k-sp-3)}
+.k-person-open p{margin:0}
+.k-person-open a:not(.k-btn){text-decoration:underline;text-underline-offset:3px}
+@container (min-width:1380px){
+  .k-people>li{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) auto;padding:4px var(--k-sp-4)}
+  .k-people>li>.k-btn{grid-column:3;grid-row:1}
+  .k-person-more{display:grid;grid-template-columns:minmax(0,1fr) 124px 64px;gap:var(--k-sp-3)}
+}
+.k-handed{scroll-margin-top:100px}
+.k-handover{display:grid;gap:var(--k-sp-5);margin:0;padding-left:1.4em;list-style:decimal}
+.k-handover h2{margin:0;font:700 var(--k-fs-m)/1.4 var(--f-r);letter-spacing:0;text-transform:none}
+.k-handover li>*+*{margin-top:var(--k-sp-2)}
+.k-letter{padding:var(--k-sp-3) var(--k-sp-4);border:1px solid var(--grey-4);background:var(--grey-1);font:400 var(--k-fs-s)/1.5 var(--f-r);white-space:pre-line;overflow-wrap:anywhere}
+.k-became{display:grid;gap:4px;margin:6px 0 0;padding:0;list-style:none;overflow-wrap:anywhere}
+.k-copy-refused{display:grid;gap:var(--k-sp-2);flex:1 1 100%;min-width:0}
 .k-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--k-sp-5)}
 .k-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--k-sp-3)}
 

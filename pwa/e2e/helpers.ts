@@ -123,6 +123,14 @@ export async function startDemo(page: Page, { name = 'Anna Visitor', email = 'an
   await page.getByRole('heading', { name: 'Three things to try' }).waitFor()
 }
 
+/** Somebody tries the demo on a device of their own, as far as the fund hears of it. */
+export async function tryDemo(name: string, email: string, { asks = false } = {}) {
+  const say = async (...args: string[]) => (await (await fetch(BOT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ args: ['visitors', ...args, '--json'] }) })).json()) as { ok: boolean; json: { token: string } }
+  const joined = await say('join', `--name=${name}`, `--email=${email}`)
+  expect(joined.ok).toBe(true)
+  if (asks) await say('ask', `--token=${joined.json.token}`)
+}
+
 /** Something the mock bot does on request only, such as ending every sign-in as twelve unused hours would. */
 export const mockBot = (what: string) => fetch(`${BOT}/__mock/${what}`, { method: 'POST' })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sectionOf, sectionsFor } from './nav.ts'
 
 // Every screen the app has today, by its route.
-const SCREENS = ['/overview', '/', '/trading', '/clients', '/orders', '/markets', '/backtest', '/strategies', '/published', '/account', '/connections', '/console', '/people', '/menu', '/managed', '/audit', '/system', '/settings', '/install']
+const SCREENS = ['/overview', '/', '/trading', '/clients', '/visitors', '/orders', '/markets', '/backtest', '/strategies', '/published', '/account', '/connections', '/console', '/people', '/menu', '/managed', '/audit', '/system', '/settings', '/install']
 
 describe('the navigation, by role', () => {
   it('gives the owner Overview, Trading, Clients, Research and Admin, with every screen once', () => {
@@ -20,6 +20,7 @@ describe('the navigation, by role', () => {
     expect(routes).toContain('/audit')
     expect(routes).toContain('/managed')
     expect(routes).not.toContain('/people')
+    expect(sectionsFor('staff').flatMap((section) => section.items.map((item) => item.to))).not.toContain('/visitors')
     expect(routes).not.toContain('/console')
     expect(routes).not.toContain('/connections')
     expect(routes).not.toContain('/account')
@@ -39,6 +40,7 @@ describe('which section a screen belongs to', () => {
     ['/clients', 'clients'],
     ['/clients/3', 'clients'],
     ['/clients/3/view', 'clients'],
+    ['/visitors', 'clients'],
     ['/connections', 'admin'],
     ['/system', 'admin'],
   ])('%s is in %s', (path, id) => {
