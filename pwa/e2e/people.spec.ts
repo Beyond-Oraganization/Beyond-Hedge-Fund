@@ -282,6 +282,37 @@ test('a client adds their own trading account with its keys, and it is theirs at
   await expect(page.getByRole('radio', { name: 'Bybit · Demo' })).toHaveCount(1)
 })
 
+test('the owner adds a client an account at an exchange without practice accounts, which the client is not offered', async ({ page, browser }) => {
+  await signIn(page, 'olga')
+  await enterCode(page)
+  await notNow(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await page.goto('#/clients/1')
+
+  const form = page.getByRole('region', { name: 'Add a trading account for Carol Example' })
+  await form.getByRole('radio', { name: 'Sample Exchange' }).check()
+  await expect(form.getByText('Live: you can add only real-money accounts at Sample Exchange here.')).toBeVisible()
+  await form.getByLabel('API key').fill('key-1')
+  await form.getByLabel('API secret').fill('secret-1')
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze()
+  expect(results.violations.map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`)).toEqual([])
+  await form.getByRole('button', { name: 'Add a LIVE account' }).click()
+  await page.getByRole('dialog', { name: 'Add a LIVE account?' }).getByRole('button', { name: 'Add the LIVE account' }).click()
+  // The account stands among hers; the form's own words go when the page is read again under the owner's new reach.
+  await expect(page.getByRole('region', { name: 'Accounts', exact: true }).getByText('c1-sampleexchange-1')).toBeVisible()
+
+  const client = await (await browser.newContext()).newPage()
+  await signIn(client, 'carol')
+  await enterCode(client)
+  await expect(client).toHaveURL(/#\/home$/)
+  await client.goto('#/my-account')
+  const own = client.getByRole('region', { name: 'Add a trading account' })
+  await expect(own.getByRole('radio', { name: 'Bybit' })).toBeVisible()
+  await expect(own.getByRole('radio', { name: 'Sample Exchange' })).toHaveCount(0)
+  // The account the owner added is hers all the same, by its broker's own name.
+  await expect(client.getByRole('radio', { name: 'SampleExchange · Live' })).toHaveCount(1)
+})
+
 test('a client’s app follows the fund unlinking their account, without signing out', async ({ page }) => {
   await signIn(page, 'carol')
   await enterCode(page)

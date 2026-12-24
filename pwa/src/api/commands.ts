@@ -7,8 +7,7 @@
 
 export type SessionSection = 'account' | 'positions' | 'stats' | 'strategies' | 'system'
 
-/** The brokers a trading account can use (Brokers/BrokerFactory.cs), and whether it trades real money. */
-export type Broker = 'CTrader' | 'Bybit'
+/** Whether a trading account trades real money. */
 export type Mode = 'demo' | 'live'
 
 export type StrategyInput = {
@@ -70,8 +69,10 @@ export const cmd = {
   accounts: () => ['accounts', '--json'],
   /** Makes one of this connection's accounts the one commands act on. */
   use: (login: string) => ['use', login],
+  /** Where an account can be added, and what each broker asks for (`broker` below takes its `name`). */
+  brokers: () => ['brokers', '--json'],
   /** A new trading account; a live one only after the app's own confirmation (--confirm-live). */
-  register: (login: string, password: string, broker: Broker, mode: Mode, credentials: [string, string][]) => [
+  register: (login: string, password: string, broker: string, mode: Mode, credentials: [string, string][]) => [
     'register',
     login,
     `--password=${password}`,
@@ -86,7 +87,7 @@ export const cmd = {
    * A client's trading account in one step (`fund add-account`, Beyond-Bot-Bybit ADR 0009): registered, managed, checked with the
    * broker and linked. A client adds their own; staff name the client. A live one only after the app's own confirmation.
    */
-  fundAddAccount: (broker: Broker, mode: Mode, credentials: [string, string][], client: number | null = null) => [
+  fundAddAccount: (broker: string, mode: Mode, credentials: [string, string][], client: number | null = null) => [
     'fund',
     'add-account',
     '--broker',
