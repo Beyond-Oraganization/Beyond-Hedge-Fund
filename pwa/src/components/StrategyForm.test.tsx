@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { MarketRow } from '../api/parse/markets.ts'
 import type { StrategyDefinition } from '../api/parse/strategies.ts'
 import { SAMPLE, LEGACY, MOMENTUM } from '../api/fixtures/catalog.ts'
-import { initialConfig, validateConfig, type StrategyConfig } from '../strategy/config.ts'
+import { initialConfig, toInput, validateConfig, type StrategyConfig } from '../strategy/config.ts'
 import { StrategyForm } from './StrategyForm.tsx'
 
 afterEach(cleanup)
@@ -57,7 +57,7 @@ describe('the rule editor', () => {
     await userEvent.type(candles!, '5')
     expect(last().rules).toEqual(['open short on below ema 20 for 5 candles'])
     expect(average).toHaveValue(20)
-    expect(screen.getByLabelText('threshold')).toHaveValue(0.5)
+    expect(screen.getByLabelText('threshold')).toHaveValue('0.5')
   })
 
   it('keeps the controls while a number is half typed, and says what is missing', async () => {
@@ -147,11 +147,11 @@ describe('the position sizing', () => {
     const { last } = setup([SAMPLE, MOMENTUM])
     const method = screen.getByRole('combobox', { name: 'Position sizing' })
     expect(method).toHaveValue('percent')
-    expect(screen.getByLabelText('Percent of the balance each position is worth')).toHaveValue(50)
+    expect(screen.getByLabelText('Percent of the balance each position is worth')).toHaveValue('50')
 
     await userEvent.selectOptions(method, 'kelly')
     const share = screen.getByLabelText('Percent of the Kelly percent to use')
-    expect(share).toHaveValue(100)
+    expect(share).toHaveValue('100')
     await userEvent.clear(share)
     await userEvent.type(share, '50')
     expect(last().sizing).toEqual({ method: 'kelly', value: '50' })
@@ -167,6 +167,28 @@ describe('the position sizing', () => {
     await userEvent.clear(amount)
     await userEvent.type(amount, '0')
     expect(screen.getByText('amount must be between 0.01 and 1000000000.')).toBeInTheDocument()
+  })
+
+  it('shows the amount it understood, or asks, when the sizing is an amount of money', async () => {
+    const { last } = setup([SAMPLE])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Position sizing' }), 'fixed')
+    const amount = screen.getByLabelText("Amount each position is worth, in the account's currency")
+    await userEvent.clear(amount)
+    await userEvent.type(amount, '1000,50')
+    expect(amount).toHaveAccessibleDescription(/^= 1,000\.50 /)
+    expect(toInput(last(), SAMPLE).sizing).toBe('fixed:1000.5')
+  })
+
+  it('says how a percent or a parameter with a decimal comma was read', async () => {
+    setup([MOMENTUM])
+    const percent = screen.getByLabelText('Percent of the balance each position is worth')
+    await userEvent.clear(percent)
+    await userEvent.type(percent, '12,5')
+    expect(percent).toHaveAccessibleDescription(/^= 12\.5 /)
+    const threshold = screen.getByLabelText('threshold')
+    await userEvent.clear(threshold)
+    await userEvent.type(threshold, '1.000')
+    expect(threshold).toHaveAccessibleDescription(/^= 1 /)
   })
 
   it('is not offered by a bot from before sizing', () => {

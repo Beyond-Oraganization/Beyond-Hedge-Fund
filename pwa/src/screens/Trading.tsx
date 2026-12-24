@@ -1,5 +1,6 @@
 import type { ChangeEvent } from 'react'
-import { TextField } from '../components/Field.tsx'
+import { describedBy, Field, TextField } from '../components/Field.tsx'
+import { AmountInput, ReadInput, showMistakes } from '../components/ReadInput.tsx'
 import { SESSION_NAME, sessionName } from '../api/session.ts'
 import { useAccounts } from '../hooks/accounts.ts'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -27,7 +28,7 @@ import { clockOffset, useSessionData } from '../hooks/session.ts'
 import { type TickEntry, useLogs, useTicks } from '../state/logs.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
 import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
-import { leverageWords } from '../strategy/leverage.ts'
+import { leverageRead, leverageWords } from '../strategy/leverage.ts'
 import { signalMarket, signalWords } from '../strategy/signals.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
 
@@ -157,6 +158,9 @@ function TickLine({ entry }: { entry: TickEntry }) {
   )
 }
 
+/** A start as the form has it. */
+type Start = { config: StrategyConfig; name: string; budget: number | null; leverage: string | null }
+
 function StartForm({ running }: { running: TradingSessionState[] }) {
   const strategies = useStrategies()
   const markets = useMarkets()
@@ -168,6 +172,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const [failure, setFailure] = useState<{ message: string; hint: string | null } | null>(null)
   const [previewing, setPreviewing] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // What the bot was asked about: the confirmation shows it and the start sends it, whatever is typed while the bot checks.
+  const [asked, setAsked] = useState<Start | null>(null)
   const definitions = strategies.data?.parsed.ok ? strategies.data.parsed.value : null
   const marketRows = markets.data?.parsed.ok ? markets.data.parsed.value : null
 
@@ -188,18 +194,21 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const [checking, setChecking] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const budget = readBudget(budgetText)
+  const budgetError = touched ? budget.error : null
   const leverage = readLeverage(leverageText)
+  const leverageError = touched ? leverage.error : null
   const named = running.every((s) => s.name != null)
   const typedName = name.trim()
   const nameError = typedName && !SESSION_NAME.test(typedName) ? "1 to 40 letters, digits, spaces, '.', '_' or '-'." : null
-  const sameMarket = draft ? running.filter((s) => marketLabel(signalMarket(s)) === draft.market) : []
-  const replaced = named ? running.find((s) => typedName && sessionName(s).toLowerCase() === typedName.toLowerCase()) : sameMarket[0]
+  const start = asked ?? (draft ? { config: draft, name: typedName, budget: budget.amount, leverage: leverage.arg } : null)
+  const sameMarket = start ? running.filter((s) => marketLabel(signalMarket(s)) === start.config.market) : []
+  const replaced = named ? running.find((s) => start?.name && sessionName(s).toLowerCase() === start.name.toLowerCase()) : sameMarket[0]
   const replacing = replaced != null
   // A LIVE account trades real money: the bot starts it only with --live, sent after this confirmation.
   const { current } = useAccounts()
   const live = current?.live ?? false
 
-  if (!definitions || !marketRows || !draft)
+  if (!definitions || !marketRows || !draft || !start)
     return strategies.error || markets.error ? <FailurePanel failure={(strategies.error ?? markets.error)!} /> : <Skeleton lines={4} />
 
   const doPreview = async () => {
@@ -218,25 +227,33 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   }
 
   // With a data source the market picked is where the signals come from; the bot says which symbol the orders would go to.
-  const trades = check?.data && check.tradedSymbol ? `${check.tradedSymbol} ${marketLabel(check.data.market).split(' ')[1]}` : draft.market
-  const input = toInput(draft, definition)
-  const sessionArg = named ? typedName || null : null
+  const trades = check?.data && check.tradedSymbol ? `${check.tradedSymbol} ${marketLabel(check.data.market).split(' ')[1]}` : start.config.market
+  const starting = definitions.find((d) => d.name === start.config.strategy)
+  const input = toInput(start.config, starting)
+  const sessionArg = named ? start.name || null : null
 
   // Asks the bot what the start would trade with; a refusal is shown here and nothing opens. A bot from before
   // `trading check` (an unknown command) starts as before, with no check.
-  async function checkThenConfirm() {
+  async function checkThenConfirm(asking: Start) {
+    setAsked(asking)
     setChecking(true)
     setRefusal(null)
     setFailure(null)
     setCheck(null)
     try {
-      const reading = readCheck(await run(cmd.tradingCheck(input, sessionArg, budget.amount, leverage.arg)))
-      if (reading && !reading.wouldStart) return setRefusal(reading.refusal ?? reading.text)
+      const reading = readCheck(await run(cmd.tradingCheck(input, sessionArg, asking.budget, asking.leverage)))
+      if (reading && !reading.wouldStart) {
+        setAsked(null)
+        return setRefusal(reading.refusal ?? reading.text)
+      }
       setCheck(reading)
       setConfirming(true)
     } catch (error) {
-      if (error instanceof CommandFailure && /unknown command 'check'/i.test(error.message) && budget.amount == null && leverage.arg == null) setConfirming(true)
-      else setFailure(error instanceof CommandFailure ? { message: error.message, hint: error.hint } : { message: String(error), hint: null })
+      if (error instanceof CommandFailure && /unknown command 'check'/i.test(error.message) && asking.budget == null && asking.leverage == null) setConfirming(true)
+      else {
+        setAsked(null)
+        setFailure(error instanceof CommandFailure ? { message: error.message, hint: error.hint } : { message: String(error), hint: null })
+      }
     } finally {
       setChecking(false)
     }
@@ -248,8 +265,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        setTouched(true)
-        if (valid && !nameError && !budget.error && !leverage.error) void checkThenConfirm()
+        showMistakes(event.currentTarget, () => setTouched(true))
+        if (valid && !nameError && !budget.error && !leverage.error) void checkThenConfirm(start)
       }}
     >
       <StrategyForm definitions={definitions} markets={marketRows} config={draft} onChange={(next) => {
@@ -265,20 +282,47 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           hint="Several sessions can trade one market, e.g. two variants of one strategy on EURPLN 1h; each closes only its own positions. The same name replaces that session; left empty, the bot names it after the strategy (sample, sample 2, …)."
         />
       ) : null}
-      <TextField
+      <Field
         id="t-budget"
         label="Budget (optional)"
-        registration={{ name: 'budget', value: budgetText, inputMode: 'decimal', onChange: (event: ChangeEvent<HTMLInputElement>) => { setBudgetText(event.target.value); setRefusal(null) } }}
-        error={touched ? (budget.error ?? undefined) : undefined}
+        error={budgetError}
         hint="In the account’s currency, e.g. 4000. The session trades with this amount plus the results of the positions it closes, and holds no more positions at once than it carries. Left empty, it trades the whole balance."
-      />
-      <TextField
+      >
+        <AmountInput
+          id="t-budget"
+          name="budget"
+          className=""
+          value={budgetText}
+          onChange={(typed) => {
+            setBudgetText(typed)
+            setRefusal(null)
+          }}
+          currency={current?.currency}
+          error={budgetError}
+          describedBy={describedBy('t-budget', 'hint', budgetError)}
+        />
+      </Field>
+      <Field
         id="t-leverage"
         label="Leverage (optional)"
-        registration={{ name: 'leverage', value: leverageText, inputMode: 'decimal', placeholder: 'broker', onChange: (event: ChangeEvent<HTMLInputElement>) => { setLeverageText(event.target.value); setRefusal(null) } }}
-        error={touched ? (leverage.error ?? undefined) : undefined}
+        error={leverageError}
         hint="Left empty, each position takes the leverage the broker gives on this market. A number caps it: 10 for at most 1:10, 1 for none. A percent or fixed sizing is the margin, so each position is worth that many times more; Kelly is the position’s worth and stays as it is."
-      />
+      >
+        <ReadInput
+          id="t-leverage"
+          name="leverage"
+          className=""
+          placeholder="broker"
+          value={leverageText}
+          onChange={(typed) => {
+            setLeverageText(typed)
+            setRefusal(null)
+          }}
+          understood={leverageRead(leverageText)}
+          error={leverageError}
+          describedBy={describedBy('t-leverage', 'hint', leverageError)}
+        />
+      </Field>
       {refusal ? (
         <Callout label="It would not start" tone="error">
           <p>{refusal}</p>
@@ -287,13 +331,13 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       {replacing ? (
         <Callout label="Already trading" tone="warn">
           <p>
-            {named ? `“${sessionName(replaced)}” is running (${marketLabel(replaced.market)}).` : `${draft.market} is being traded.`} Starting replaces that session with these settings.
+            {named ? `“${sessionName(replaced)}” is running (${marketLabel(replaced.market)}).` : `${start.config.market} is being traded.`} Starting replaces that session with these settings.
           </p>
         </Callout>
       ) : named && sameMarket.length ? (
         <Callout label="Beside the others">
           <p>
-            {draft.market} is already traded by {sameMarket.map((s) => `“${sessionName(s)}”`).join(', ')}. This starts another session beside {sameMarket.length === 1 ? 'it' : 'them'}.
+            {start.config.market} is already traded by {sameMarket.map((s) => `“${sessionName(s)}”`).join(', ')}. This starts another session beside {sameMarket.length === 1 ? 'it' : 'them'}.
           </p>
         </Callout>
       ) : null}
@@ -309,7 +353,10 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       {preview ? <Decision reading={preview} title={`Right now: ${preview.signalText}`} /> : null}
       <ConfirmSheet
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={() => {
+          setConfirming(false)
+          setAsked(null)
+        }}
         title={live ? `Trade ${trades} with real money?` : replacing ? `Replace ${trades}?` : `Start trading ${trades}?`}
         intro={
           <>
@@ -340,24 +387,24 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
         }
         danger={live}
         review={[
-          ...(named ? [['Session', typedName || 'named by the bot'] as [string, string]] : []),
+          ...(named ? [['Session', start.name || 'named by the bot'] as [string, string]] : []),
           ...(current ? [['Account', `${current.login}, ${current.broker.toLowerCase() === 'bybit' ? 'Bybit' : 'cTrader'} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
-          ['Strategy', `${definition?.name} – ${definition?.title}`],
+          ['Strategy', `${starting?.name} – ${starting?.title}`],
           ['Market', trades],
           ...(check?.data ? [['Signals', signalWords(check.data)] as [string, string]] : []),
           ['Parameters', describeParams(input)],
-          ['Position sizing', describeSizing(input.sizing, definition?.sizing ?? null)],
-          ...(budget.amount != null ? [['Budget', fmtMoney(budget.amount, current?.currency ?? '')] as [string, string]] : []),
-          ...(check?.leverage != null || leverage.arg != null ? [['Leverage', leverageLine(leverage.arg ?? check?.leverage ?? 'broker', check?.effectiveLeverage ?? null)] as [string, string]] : []),
+          ['Position sizing', describeSizing(input.sizing, starting?.sizing ?? null)],
+          ...(start.budget != null ? [['Budget', fmtMoney(start.budget, current?.currency ?? '')] as [string, string]] : []),
+          ...(check?.leverage != null || start.leverage != null ? [['Leverage', leverageLine(start.leverage ?? check?.leverage ?? 'broker', check?.effectiveLeverage ?? null)] as [string, string]] : []),
           ...(check?.text ? [['Before starting', textWithoutWarnings(check)] as [string, string]] : []),
           ...(input.rules?.length ? [['Rules, in order', <ol key="rules" className="rule-list mono">{input.rules.map((rule, index) => <li key={index}>{rule}</li>)}</ol>] as [string, ReactNode]] : []),
           ...(replacing ? [['Replaces', named ? `“${sessionName(replaced)}”` : 'the session trading this market now'] as [string, string]] : []),
         ]}
         confirmLabel={live ? 'Start with real money' : replacing ? 'Replace and start' : 'Start trading'}
         onConfirm={async () => {
-          const answer = await run(cmd.tradingStart(input, live, sessionArg, budget.amount, leverage.arg), { invalidate: ['markets'] })
+          const answer = await run(cmd.tradingStart(input, live, sessionArg, start.budget, start.leverage), { invalidate: ['markets'] })
           const { done } = notices(answer)
-          toast.success('Trading', done[0] ?? `${trades} with ${draft.strategy}`)
+          toast.success('Trading', done[0] ?? `${trades} with ${start.config.strategy}`)
           const reading = parseSignal(answer)
           if (reading.ok) setPreview(reading.value)
         }}

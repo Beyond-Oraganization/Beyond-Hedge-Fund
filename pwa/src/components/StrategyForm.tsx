@@ -6,6 +6,7 @@ import {
   applySetup,
   defaultParams,
   grammarOf,
+  isAmount,
   paramKey,
   ruleKey,
   SIZING_KEY,
@@ -19,7 +20,9 @@ import {
 } from '../strategy/config.ts'
 import { MAX_SETUP_NAME, findSetup, useSetups } from '../strategy/setups.ts'
 import { brokerLabel } from '../features/accounts/brokers.ts'
+import { amountWords, numberWords } from '../words.ts'
 import { describedBy, Field } from './Field.tsx'
+import { ReadInput } from './ReadInput.tsx'
 import { RuleEditor } from './RuleEditor.tsx'
 import { toast } from './Toasts.tsx'
 import { Button, Pill } from './ui.tsx'
@@ -29,19 +32,23 @@ function ParameterField({ parameter, value, error, onChange }: { parameter: Stra
   const hint = `${parameter.meaning ? `${parameter.meaning}. ` : ''}${parameter.min}–${parameter.max}, default ${parameter.default}.`
   return (
     <Field id={id} label={parameter.name} hint={hint} error={error}>
-      <input
-        id={id}
-        className="mono"
-        type="number"
-        inputMode={parameter.whole ? 'numeric' : 'decimal'}
-        min={parameter.min}
-        max={parameter.max}
-        step={parameter.whole ? 1 : 'any'}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-      />
+      {parameter.whole ? (
+        <input
+          id={id}
+          className="mono"
+          type="number"
+          inputMode="numeric"
+          min={parameter.min}
+          max={parameter.max}
+          step={1}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+        />
+      ) : (
+        <ReadInput id={id} value={value} onChange={onChange} understood={numberWords(value)} error={error} describedBy={describedBy(id, hint, error)} />
+      )}
     </Field>
   )
 }
@@ -54,6 +61,7 @@ function SizingField({ catalog, sizing, error, onChange }: { catalog: SizingCata
   const methodId = useId()
   const valueId = useId()
   const method = catalog.methods.find((m) => m.name === sizing?.method)
+  const value = sizing?.value ?? ''
   const hint = method ? `${method.description} ${method.value.min}–${method.value.max}, default ${method.value.default}.` : undefined
   return (
     <div className="form-grid">
@@ -69,18 +77,14 @@ function SizingField({ catalog, sizing, error, onChange }: { catalog: SizingCata
       </Field>
       {method ? (
         <Field id={valueId} label={method.value.meaning || method.value.name} hint={hint} error={error}>
-          <input
+          <ReadInput
             id={valueId}
-            className="mono"
-            type="number"
-            inputMode="decimal"
-            min={method.value.min}
-            max={method.value.max}
-            step="any"
-            value={sizing?.value ?? ''}
-            onChange={(event) => onChange({ method: method.name, value: event.target.value })}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={describedBy(valueId, hint, error)}
+            value={value}
+            onChange={(typed) => onChange({ method: method.name, value: typed })}
+            steady={sizing != null && isAmount(sizing)}
+            understood={sizing && isAmount(sizing) ? amountWords(value) : numberWords(value)}
+            error={error}
+            describedBy={describedBy(valueId, hint, error)}
           />
         </Field>
       ) : null}

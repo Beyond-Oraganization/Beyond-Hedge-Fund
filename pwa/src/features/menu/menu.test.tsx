@@ -17,7 +17,7 @@ import type { CommandResult } from '../../api/types.ts'
 import { useConnections } from '../../state/connections.ts'
 import ClientStrategies from './ClientStrategies.tsx'
 import { LimitsCard } from './LimitsCard.tsx'
-import { offered, offerLink, sizingWords } from './menu.ts'
+import { limitsArgs, offered, offerLink, sizingWords } from './menu.ts'
 import MenuEditor from './MenuEditor.tsx'
 
 /**
@@ -163,6 +163,65 @@ describe('A client’s Strategies', () => {
     expect(sentStart()).toEqual(['trading', 'start', '--setup', '1', '--budget', '2000'])
     // The new session, under the menu's name.
     expect(await within(screen.getByRole('region', { name: 'Trading for you' })).findByText('Gold trend, steady')).toBeInTheDocument()
+  })
+
+  it('reads a budget typed with a decimal comma, says so under the field, and starts with exactly that', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await user.click(await screen.findByRole('button', { name: 'Choose Gold trend, steady' }))
+    const budget = await screen.findByLabelText('Budget, in EUR')
+
+    await user.type(budget, '1.000')
+    expect(budget).toHaveAccessibleDescription(/^Do you mean 1000 or 1\? Write 1000 or 1\.00\./)
+    traded = []
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    expect(traded).toEqual([])
+    expect(budget).toBeInvalid()
+    expect(budget).toHaveFocus()
+
+    await user.type(budget, ',50')
+    expect(budget).toHaveAccessibleDescription(/^= 1,000\.50 EUR/)
+    await user.click(screen.getByRole('button', { name: 'Check' }))
+    await user.click(await screen.findByRole('button', { name: 'Start Gold trend, steady' }))
+
+    expect(await screen.findByText(/^Gold trend, steady is trading for you with 1,000\.50 EUR\./)).toBeInTheDocument()
+    expect(sentStart()).toEqual(['trading', 'start', '--setup', '1', '--budget', '1000.5'])
+  })
+
+  it.each(['1.000', '0.005', '1000,505', 'abc'])('offers no Start for “%s” after a check without a budget: that would trade the whole balance', async (typed) => {
+    menu.run(['clients', 'limits', '1', '--max-budget-percent', 'none'], null)
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await user.click(await screen.findByRole('button', { name: 'Choose Gold trend, steady' }))
+    await user.click(await screen.findByRole('button', { name: 'Check' }))
+    expect(await screen.findByRole('button', { name: 'Start Gold trend, steady' })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Budget, in EUR'), typed)
+
+    expect(screen.queryByRole('button', { name: 'Start Gold trend, steady' })).not.toBeInTheDocument()
+    expect(screen.queryByText('It would start')).not.toBeInTheDocument()
+    expect(sentStart()).toBeUndefined()
+  })
+
+  it('does not scold while an amount is being typed, only once the field is left', async () => {
+    const user = userEvent.setup()
+    show(<ClientStrategies />)
+    await user.click(await screen.findByRole('button', { name: 'Choose Gold trend, steady' }))
+    const budget = await screen.findByLabelText('Budget, in EUR')
+    const NEEDED = /An amount above 0, in the account’s currency/
+
+    // Half of "1 000,50".
+    await user.type(budget, '1 0')
+    expect(budget).toBeValid()
+    expect(screen.queryByText(NEEDED)).not.toBeInTheDocument()
+    await user.tab()
+    expect(budget).toBeInvalid()
+    expect(budget).toHaveAccessibleDescription(NEEDED)
+    // What they may use stays there beside the mistake.
+    expect(await screen.findByText(/^At most [\d,]+\.\d\d EUR on this account\./)).toBeInTheDocument()
+
+    await user.type(budget, '00,50')
+    expect(budget).toHaveAccessibleDescription(/^= 1,000\.50 EUR/)
   })
 
   it('stops a strategy after asking in place, saying what stays open', async () => {
@@ -423,6 +482,102 @@ describe('A client’s Limits', () => {
     expect(sent.find((args) => args[1] === 'limits' && args.includes('--setups'))).toEqual(
       ['clients', 'limits', '1', '--setups', '1', '--max-budget', '3000', '--max-budget-percent', '40', '--max-sessions', '2', '--live', 'no', '--json'],
     )
+  })
+
+  describe('typed the way people write amounts at home', () => {
+    const budget = () => screen.findByLabelText('Largest budget (amount)')
+    const save = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Save limits' }))
+    const saved = () => sent.find((args) => args[1] === 'limits' && args.includes('--setups'))
+    const sentAs = (option: string) => saved()?.[saved()!.indexOf(option) + 1]
+
+    it.each([
+      ['1000,50', '= 1,000.50 EUR', '1000.5'],
+      ['1.000,50', '= 1,000.50 EUR', '1000.5'],
+      ['0,01', '= 0.01 EUR', '0.01'],
+      ['3,000', '= 3,000.00 EUR', '3000'],
+    ])('“%s” stands under the field as “%s” and reaches the bot as %s', async (typed, understood, argument) => {
+      const user = userEvent.setup()
+      show(<LimitsCard client={1} currencies={['EUR']} />)
+
+      await user.type(await budget(), typed)
+      expect(await budget()).toHaveAccessibleDescription(understood)
+      await save(user)
+
+      expect(await screen.findByText(/^Limits saved/)).toBeInTheDocument()
+      expect(sentAs('--max-budget')).toBe(argument)
+    })
+
+    it('names every currency of a client with accounts in several: the amount counts in each account’s own', async () => {
+      const user = userEvent.setup()
+      show(<LimitsCard client={1} currencies={['EUR', 'USDT']} />)
+
+      await user.type(await budget(), '1000,50')
+
+      expect(await budget()).toHaveAccessibleDescription('= 1,000.50 on each account, in its own currency (EUR, USDT)')
+    })
+
+    it('saves nothing while the amount could be two, and says how to write either', async () => {
+      const user = userEvent.setup()
+      show(<LimitsCard client={1} currencies={['EUR']} />)
+
+      await user.type(await budget(), '1.000')
+      await save(user)
+
+      expect(screen.getAllByText('Do you mean 1000 or 1? Write 1000 or 1.00.')).toHaveLength(1)
+      expect(await budget()).toBeInvalid()
+      expect(await budget()).toHaveFocus()
+      expect(saved()).toBeUndefined()
+
+      await user.clear(await budget())
+      await user.type(await budget(), '1.000,00')
+      await save(user)
+      expect(await screen.findByText(/^Limits saved/)).toBeInTheDocument()
+      expect(sentAs('--max-budget')).toBe('1000')
+    })
+
+    it('takes a decimal comma in the percent, and refuses half a session instead of saving 25', async () => {
+      const user = userEvent.setup()
+      show(<LimitsCard client={1} />)
+      const percent = await screen.findByLabelText('Largest budget (% of the balance)')
+      const sessions = screen.getByLabelText('Sessions at once')
+      await user.clear(percent)
+      await user.type(percent, '12,5%')
+      expect(percent).toHaveAccessibleDescription('= 12.5')
+      await user.clear(sessions)
+      await user.type(sessions, '2,5')
+      await save(user)
+
+      expect(sessions).toHaveAccessibleDescription('A whole number, e.g. 2, or empty for no limit.')
+      expect(saved()).toBeUndefined()
+
+      await user.clear(sessions)
+      await save(user)
+      expect(await screen.findByText(/^Limits saved/)).toBeInTheDocument()
+      expect([sentAs('--max-budget-percent'), sentAs('--max-sessions')]).toEqual(['12.5', 'none'])
+    })
+  })
+
+  it.each([
+    ['Largest budget (amount)', 'ten', 'An amount above 0, e.g. 3000, or empty for no limit.'],
+    ['Largest budget (% of the balance)', '12,5,1', 'A percent, e.g. 40, or empty for no limit.'],
+    ['Sessions at once', '2.000', 'A whole number, e.g. 2, or empty for no limit.'],
+  ])('%s: “%s” is refused, and never saved as no limit', async (label, typed, why) => {
+    const user = userEvent.setup()
+    show(<LimitsCard client={1} />)
+    const field = await screen.findByLabelText(label)
+    await user.clear(field)
+    await user.type(field, typed)
+    await user.click(screen.getByRole('button', { name: 'Save limits' }))
+
+    expect(field).toHaveAccessibleDescription(why)
+    expect(field).toHaveFocus()
+    expect(sent.some((args) => args[1] === 'limits' && args.includes('--setups'))).toBe(false)
+  })
+
+  it('sends “none” for an empty limit only: one that cannot be read reaches the bot as what it refuses', () => {
+    const limits = (typed: string) => limitsArgs(1, [1], { budget: typed, percent: typed, sessions: typed }, false).slice(5, 11)
+    expect(limits(' ')).toEqual(['--max-budget', 'none', '--max-budget-percent', 'none', '--max-sessions', 'none'])
+    expect(limits('abc')).toEqual(['--max-budget', 'NaN', '--max-budget-percent', 'NaN', '--max-sessions', 'NaN'])
   })
 
   it('says a client without limits may start nothing', async () => {

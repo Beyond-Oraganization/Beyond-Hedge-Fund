@@ -120,6 +120,24 @@ describe('Several strategies', () => {
     expect(jobs).toEqual([])
   })
 
+  it('lists a leg with the budget and the sizing it understood, whichever way they were typed', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a leg' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add a leg' })
+    await user.clear(within(sheet).getByLabelText('Budget'))
+    await user.type(within(sheet).getByLabelText('Budget'), '1.000,50')
+    expect(within(sheet).getByLabelText('Budget')).toHaveAccessibleDescription(/^= 1,000\.50 EUR/)
+    const share = within(sheet).getByLabelText(/^Percent of the balance/)
+    await user.clear(share)
+    await user.type(share, '12,5')
+    await user.click(within(sheet).getByRole('button', { name: 'Add the leg' }))
+
+    const legs = await screen.findByRole('table', { name: 'Legs' })
+    expect(within(legs).getByText('1,000.50 EUR')).toBeInTheDocument()
+    expect(within(legs).getByText('percent:12.5')).toBeInTheDocument()
+  })
+
   it('backtests every leg on this device in EUR with its own budget, then adds them up', async () => {
     show()
     const user = userEvent.setup()

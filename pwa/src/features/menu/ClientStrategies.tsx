@@ -1,8 +1,10 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAction, useRead } from '../../api/bot.ts'
+import { plainNumber } from '../../api/commands.ts'
 import { sessionName } from '../../api/session.ts'
 import type { TradingSessionState } from '../../api/types.ts'
+import { AmountInput, showMistakes } from '../../components/ReadInput.tsx'
 import { Section, Skeleton } from '../../components/ui.tsx'
 import { fmtMoney } from '../../format.ts'
 import { ACCOUNT_SESSIONS, useAccountSessions } from '../../hooks/accountSessions.ts'
@@ -114,7 +116,12 @@ function AddForm({ setup, logins, nameOf, narrowed, onDone }: { setup: MenuSetup
   const [busy, setBusy] = useState<'check' | 'start' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const budget = readBudget(text)
-  const checked = check && check.account === picked && check.budget === budget.amount ? check.result : null
+  // Half of "1 000,50" is no mistake yet: only once the field is left, or Check is pressed.
+  const [finished, setFinished] = useState(false)
+  const mistake = finished ? budget.error : null
+  const form = useRef<HTMLDivElement>(null)
+  // A budget that cannot be read is null too, like none at all: a check without a budget says nothing about it.
+  const checked = check && !budget.error && check.account === picked && check.budget === budget.amount ? check.result : null
   const most = largest?.account === picked ? largest.amount : null
 
   // The largest budget their limits allow on this account, from a check without one.
@@ -138,11 +145,12 @@ function AddForm({ setup, logins, nameOf, narrowed, onDone }: { setup: MenuSetup
   }
 
   async function runCheck() {
-    if (budget.error || !picked) return
+    if (!picked) return
+    if (budget.error) return showMistakes(form.current, () => setFinished(true))
     setBusy('check')
     setError(null)
     try {
-      const result = readCheck(await read(['trading', 'check', '--setup', String(setup.id), ...(budget.amount != null ? ['--budget', String(budget.amount)] : []), '--json'], undefined, picked))
+      const result = readCheck(await read(['trading', 'check', '--setup', String(setup.id), ...(budget.amount != null ? ['--budget', plainNumber(budget.amount)] : []), '--json'], undefined, picked))
       if (result) setCheck({ account: picked, budget: budget.amount, result })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
@@ -152,11 +160,11 @@ function AddForm({ setup, logins, nameOf, narrowed, onDone }: { setup: MenuSetup
   }
 
   async function start() {
-    if (!picked) return
+    if (!picked || budget.error) return
     setBusy('start')
     setError(null)
     try {
-      await run(['trading', 'start', '--setup', String(setup.id), ...(budget.amount != null ? ['--budget', String(budget.amount)] : []), ...(live ? ['--live'] : [])], {
+      await run(['trading', 'start', '--setup', String(setup.id), ...(budget.amount != null ? ['--budget', plainNumber(budget.amount)] : []), ...(live ? ['--live'] : [])], {
         invalidate: CHANGED,
         account: picked,
       })
@@ -169,26 +177,33 @@ function AddForm({ setup, logins, nameOf, narrowed, onDone }: { setup: MenuSetup
   }
 
   return (
-    <div className="k-stack k-add">
+    <div className="k-stack k-add" ref={form}>
       {several ? <AccountSwitch legend="Trade on" logins={logins} nameOf={nameOf} value={picked} onChange={pick} disabled={busy !== null} /> : null}
       {picked ? (
         <>
           <div className="k-field">
             <label htmlFor={id}>Budget{currency ? `, in ${currency}` : ''}</label>
-            <input
+            <AmountInput
+              kit
               id={id}
-              className="k-input"
-              inputMode="decimal"
               value={text}
-              onChange={(event) => {
-                setText(event.target.value)
+              onChange={(typed) => {
+                setText(typed)
+                setFinished(false)
                 setError(null)
               }}
-              aria-invalid={budget.error ? true : undefined}
-              aria-describedby={`${id}-hint`}
+              onBlur={() => setFinished(true)}
+              currency={currency}
+              error={mistake}
+              describedBy={mistake ? `${id}-error ${id}-hint` : `${id}-hint`}
             />
+            {mistake ? (
+              <p className="k-field-error" id={`${id}-error`}>
+                {mistake}
+              </p>
+            ) : null}
             <p className="k-hint" id={`${id}-hint`}>
-              {budget.error ?? (most != null ? `At most ${fmtMoney(most, currency)} on this account. The strategy trades with this money plus what it makes or loses.` : 'The strategy trades with this money plus what it makes or loses.')}
+              {most != null ? `At most ${fmtMoney(most, currency)} on this account. The strategy trades with this money plus what it makes or loses.` : 'The strategy trades with this money plus what it makes or loses.'}
             </p>
           </div>
           {live ? <Banner tone="warn" title="This account trades real money" /> : null}
@@ -210,7 +225,7 @@ function AddForm({ setup, logins, nameOf, narrowed, onDone }: { setup: MenuSetup
                 {several ? `Start on ${nameOf(picked)}` : `Start ${setup.name}`}
               </Button>
             ) : (
-              <Button variant="primary" busy={busy === 'check'} disabled={busy !== null || Boolean(budget.error)} onClick={() => void runCheck()}>
+              <Button variant="primary" busy={busy === 'check'} disabled={busy !== null} onClick={() => void runCheck()}>
                 Check
               </Button>
             )}

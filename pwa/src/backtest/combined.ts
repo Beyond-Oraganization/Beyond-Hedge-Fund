@@ -14,9 +14,10 @@ import type {
   SplitRule,
 } from '../engine/types.ts'
 import { fmtPercent } from '../format.ts'
-import { fmtRatio } from '../language/numbers.ts'
+import { fmtRatio, readAmount } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
 import type { StrategyConfig } from '../strategy/config.ts'
+import { amountError, TYPE_AN_AMOUNT } from '../words.ts'
 import { conditionErrors, conditionsRequest, quoteOf, readNumber, type ConditionErrors, type ConditionsForm } from './conditions.ts'
 import type { PreparedConversion } from './prepare.ts'
 import { dayTime } from './runs.ts'
@@ -52,8 +53,8 @@ export type LegErrors = ConditionErrors & { budget?: string; label?: string }
 /** What is wrong with a leg beyond its strategy setup: its budget, its costs, a name another leg has. */
 export function legErrors(leg: LegForm, others: LegForm[]): LegErrors {
   const errors: LegErrors = { ...conditionErrors(leg.conditions) }
-  const budget = readNumber(leg.budget)
-  if (budget == null || !(budget > 0)) errors.budget = 'The budget must be above 0.'
+  const budget = amountError(leg.budget, 'The budget must be above 0.', TYPE_AN_AMOUNT)
+  if (budget) errors.budget = budget
   if (others.some((other) => other.id !== leg.id && legName(other).toLowerCase() === legName(leg).toLowerCase())) errors.label = 'Another leg has this name; give this one its own.'
   return errors
 }
@@ -73,7 +74,7 @@ const utcDay = (day: string) => (day ? `${day}T00:00:00` : null)
 
 /** One leg's engine request: its setup, its budget as its starting money, its costs and fill, in the combined currency. */
 export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSizing['kelly'], form: CombinedForm, conversion: PreparedConversion['conversion']): EngineRequest {
-  const budget = readNumber(leg.budget) ?? 0
+  const budget = readAmount(leg.budget).value ?? 0
   return {
     strategy: input.strategy,
     symbol: input.symbol,

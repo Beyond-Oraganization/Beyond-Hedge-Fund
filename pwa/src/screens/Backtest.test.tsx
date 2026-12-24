@@ -155,12 +155,38 @@ describe('Backtest', () => {
     await user.type(screen.getByLabelText('Swap long, % a year'), '−4')
     await user.click(screen.getByRole('radio', { name: 'The next candle’s open' }))
     await user.click(screen.getByRole('checkbox', { name: 'Trade like a live budget of the starting balance' }))
-    expect(screen.getByLabelText('Budget')).toHaveValue(1000)
+    expect(screen.getByLabelText('Budget')).toHaveValue('1000')
     await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
 
     await screen.findByRole('heading', { name: 'Monte Carlo' })
     expect(asked[0]!.request).toMatchObject({ costs: { spread: 0.3, slippage: 0, commission: 0, swapLong: -4, swapShort: 0 }, fill: 'NextOpen', budget: 1000 })
     expect(simulated[0]!.request).toMatchObject({ costs: { spread: 0.3 }, fill: 'NextOpen', budget: 1000 })
+  })
+
+  it('starts with the balance typed with a decimal comma, and shows the amount it understood', async () => {
+    show()
+    const user = userEvent.setup()
+    const balance = await screen.findByLabelText('Starting balance')
+    await user.clear(balance)
+    await user.type(balance, '1.000,50')
+    expect(balance).toHaveAccessibleDescription(/^= 1,000\.50 USD/)
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+
+    await screen.findByRole('heading', { name: 'Monte Carlo' })
+    expect(asked[0]!.request.balance).toBe(1000.5)
+    expect(summed[0]!.initialBalance).toBe(1000.5)
+  })
+
+  it('does not run while the balance could be two amounts', async () => {
+    show()
+    const user = userEvent.setup()
+    const balance = await screen.findByLabelText('Starting balance')
+    await user.clear(balance)
+    await user.type(balance, '1.000')
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+
+    expect(screen.getAllByText('Do you mean 1000 or 1? Write 1000 or 1.00.')).toHaveLength(1)
+    expect(asked).toEqual([])
   })
 
   it('refuses a cost no market charges, before running', async () => {

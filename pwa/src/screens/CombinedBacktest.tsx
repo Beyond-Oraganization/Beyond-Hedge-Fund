@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useBot, useRead } from '../api/bot.ts'
 import { CommandFailure } from '../api/client.ts'
 import {
@@ -23,7 +23,7 @@ import {
   type CombinedRun,
   type LegForm,
 } from '../backtest/combined.ts'
-import { costsKey, costsPart, CURRENCIES, NO_CONDITIONS, readNumber, storedMarkets } from '../backtest/conditions.ts'
+import { costsKey, costsPart, CURRENCIES, NO_CONDITIONS, storedMarkets } from '../backtest/conditions.ts'
 import {
   prepareCandles,
   prepareConversion,
@@ -48,6 +48,7 @@ import {
 import { ConditionsFields } from '../components/backtest/ConditionsFields.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { describedBy, Field, Segmented } from '../components/Field.tsx'
+import { AmountInput, showMistakes } from '../components/ReadInput.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { StrategyForm } from '../components/StrategyForm.tsx'
@@ -58,12 +59,12 @@ import type { BacktestJob } from '../engine/engine.ts'
 import type { DeviceBacktest, EngineRequest, PathMethod } from '../engine/types.ts'
 import { keepsEverything } from '../storage/local-store.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedPercent, fmtTime, tone } from '../format.ts'
-import { fmtRatio } from '../language/numbers.ts'
+import { fmtRatio, readAmount } from '../language/numbers.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { db } from '../state/db.ts'
 import type { StrategyDefinition } from '../api/parse/strategies.ts'
 import type { MarketRow } from '../api/parse/markets.ts'
-import { initialConfig, toInput, validateConfig } from '../strategy/config.ts'
+import { initialConfig, sizingArg, toInput, validateConfig } from '../strategy/config.ts'
 
 type Phase =
   | (PreparePhase & { leg: string })
@@ -288,13 +289,13 @@ export default function CombinedBacktest() {
                       header: 'Budget',
                       card: 'sub',
                       align: 'right',
-                      render: (leg) => fmtMoney(readNumber(leg.budget), form.currency),
+                      render: (leg) => fmtMoney(readAmount(leg.budget).value, form.currency),
                     },
                     {
                       key: 'sizing',
                       header: 'Sizing',
                       render: (leg) =>
-                        leg.config.sizing ? `${leg.config.sizing.method}:${leg.config.sizing.value}` : 'the default',
+                        leg.config.sizing ? sizingArg(leg.config.sizing) : 'the default',
                     },
                     {
                       key: 'conditions',
@@ -676,8 +677,8 @@ function LegSheet({
   const configErrors = validateConfig(draft.config, definition)
   const errors = legErrors(draft, others)
   const shown = touched ? errors : {}
-  const save = () => {
-    setTouched(true)
+  const save = (event: MouseEvent<HTMLButtonElement>) => {
+    showMistakes(event.currentTarget.closest('dialog'), () => setTouched(true))
     if (!Object.keys(configErrors).length && !Object.keys(errors).length) onSave(draft)
   }
   return (
@@ -724,15 +725,13 @@ function LegSheet({
           hint={`This leg’s own money, in ${currency}: it sizes from it and its own closed results.`}
           error={shown.budget}
         >
-          <input
+          <AmountInput
             id={ids.budget}
-            className="mono"
-            type="text"
-            inputMode="decimal"
             value={draft.budget}
-            onChange={(event) => setDraft({ ...draft, budget: event.target.value })}
-            aria-invalid={shown.budget ? true : undefined}
-            aria-describedby={describedBy(ids.budget, 'hint', shown.budget)}
+            onChange={(budget) => setDraft({ ...draft, budget })}
+            currency={currency}
+            error={shown.budget}
+            describedBy={describedBy(ids.budget, 'hint', shown.budget)}
           />
         </Field>
         <ConditionsFields

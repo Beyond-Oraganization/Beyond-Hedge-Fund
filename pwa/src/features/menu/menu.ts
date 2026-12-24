@@ -2,7 +2,9 @@ import { useCommand } from '../../api/bot.ts'
 import { plainNumber, type StrategyInput } from '../../api/commands.ts'
 import { parsed, unreadable, type Parsed } from '../../api/parse/blocks.ts'
 import type { CommandResult } from '../../api/types.ts'
+import { asTyped, readAmount, readDecimal, readWhole } from '../../language/numbers.ts'
 import { configFromInput, type StrategyConfig } from '../../strategy/config.ts'
+import { amountError } from '../../words.ts'
 
 /**
  * The fund's strategy menu and each client's limits (`menu list --json`, `clients limits --json`; Fund/Menu.cs in
@@ -65,6 +67,39 @@ export function parseLimits(result: CommandResult): Parsed<ClientLimits> {
 
 export const useMenu = (all = false) => useCommand(all ? 'menu-all' : 'menu', ['menu', 'list', ...(all ? ['--all'] : []), '--json'], parseMenu, { staleTime: 10_000, persist: true })
 export const useLimits = (client: number) => useCommand('limits', ['clients', 'limits', String(client), '--json'], parseLimits, { staleTime: 10_000 })
+
+/** A client's limits as the form holds them, typed; an empty one is no limit. */
+export type TypedLimits = { budget: string; percent: string; sessions: string }
+export const typedLimits = (limits: ClientLimits): TypedLimits => {
+  const typed = (value: number | null) => (value == null ? '' : asTyped(value))
+  return { budget: typed(limits.maxBudget), percent: typed(limits.maxBudgetPercent), sessions: typed(limits.maxSessions) }
+}
+
+/** "40", or "40 %" as people write it. */
+export const readPercent = (typed: string) => readDecimal(typed.replace(/\s*%\s*$/, ''))
+
+/** Why a limit typed cannot be read. Whether it makes sense (a percent above 100) is the bot's to say. */
+export function limitErrors({ budget, percent, sessions }: TypedLimits): Partial<Record<keyof TypedLimits, string>> {
+  const errors: Partial<Record<keyof TypedLimits, string>> = {}
+  const amount = budget.trim() ? amountError(budget, 'An amount above 0, e.g. 3000, or empty for no limit.') : null
+  if (amount) errors.budget = amount
+  if (percent.trim() && readPercent(percent) == null) errors.percent = 'A percent, e.g. 40, or empty for no limit.'
+  if (sessions.trim() && readWhole(sessions) == null) errors.sessions = 'A whole number, e.g. 2, or empty for no limit.'
+  return errors
+}
+
+/**
+ * `clients limits`: the setups a client may start and the limits read from the form. "none", no limit at all, only for one left
+ * empty: should one that cannot be read ever get this far, the bot is sent what it refuses.
+ */
+export function limitsArgs(client: number, setups: number[], { budget, percent, sessions }: TypedLimits, live: boolean): string[] {
+  const limit = (typed: string, value: number | null) => (typed.trim() ? plainNumber(value ?? NaN) : 'none')
+  return [
+    'clients', 'limits', String(client), '--setups', setups.length ? setups.join(',') : 'none',
+    '--max-budget', limit(budget, readAmount(budget).value), '--max-budget-percent', limit(percent, readPercent(percent)), '--max-sessions', limit(sessions, readWhole(sessions)),
+    '--live', live ? 'yes' : 'no', '--json',
+  ]
+}
 
 /** `menu add`: a setup from a strategy as the app's forms make it, with the words clients read. */
 export function menuAddArgs(input: StrategyInput, words: { name: string; description: string; risk: Risk }): string[] {

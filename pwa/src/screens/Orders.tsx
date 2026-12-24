@@ -6,12 +6,15 @@ import { parseOrders, readFill, type OrderRow } from '../api/parse/orders.ts'
 import { Answer } from '../components/Answer.tsx'
 import { DataTable, type Column } from '../components/DataTable.tsx'
 import { describedBy, Field, Segmented } from '../components/Field.tsx'
+import { ReadInput, showMistakes } from '../components/ReadInput.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { ConfirmSheet } from '../components/Sheet.tsx'
 import { toast } from '../components/Toasts.tsx'
 import { Button, Callout, EmptyState, Pill, Section } from '../components/ui.tsx'
 import { fmtNumber, fmtPrice, fmtTime } from '../format.ts'
 import { useSessionData } from '../hooks/session.ts'
+import { readDecimal } from '../language/numbers.ts'
+import { numberWords } from '../words.ts'
 
 const columns: Column<OrderRow>[] = [
   { key: 'symbol', header: 'Symbol', card: 'title', render: (o) => o.symbol },
@@ -33,12 +36,14 @@ function PlaceOrder({ broker }: { broker: string }) {
   const [quantity, setQuantity] = useState('1')
   const [errors, setErrors] = useState<{ symbol?: string; quantity?: string }>({})
   const [reviewing, setReviewing] = useState(false)
+  const size = readDecimal(quantity)
 
-  const review = () => {
+  const review = (form: HTMLFormElement) => {
     const found: typeof errors = {}
     if (!/^[A-Z0-9._-]{2,20}$/.test(symbol.trim().toUpperCase())) found.symbol = 'Enter a symbol, like XAUUSD.'
-    if (!(Number(quantity) > 0)) found.quantity = 'The quantity must be above 0.'
-    setErrors(found)
+    if (size == null && quantity.trim()) found.quantity = 'Type a number, e.g. 0.5 or 1000.'
+    else if (size == null || size <= 0) found.quantity = 'The quantity must be above 0.'
+    showMistakes(form, () => setErrors(found))
     if (!Object.keys(found).length) setReviewing(true)
   }
 
@@ -48,7 +53,7 @@ function PlaceOrder({ broker }: { broker: string }) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        review()
+        review(event.currentTarget)
       }}
     >
       <div className="form-grid">
@@ -56,7 +61,17 @@ function PlaceOrder({ broker }: { broker: string }) {
           <input id={symbolId} className="mono" value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} autoComplete="off" spellCheck={false} aria-invalid={errors.symbol ? true : undefined} aria-describedby={describedBy(symbolId, null, errors.symbol)} />
         </Field>
         <Field id={qtyId} label="Quantity" error={errors.quantity} hint="In the broker’s units for this symbol.">
-          <input id={qtyId} className="mono" type="number" min="0" step="any" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-invalid={errors.quantity ? true : undefined} aria-describedby={describedBy(qtyId, 'hint', errors.quantity)} />
+          <ReadInput
+            id={qtyId}
+            value={quantity}
+            onChange={(typed) => {
+              setQuantity(typed)
+              setErrors((current) => ({ ...current, quantity: undefined }))
+            }}
+            understood={numberWords(quantity)}
+            error={errors.quantity}
+            describedBy={describedBy(qtyId, 'hint', errors.quantity)}
+          />
         </Field>
       </div>
       <Segmented name="side" legend="Side" value={side} onChange={setSide} options={[{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }]} />
@@ -71,13 +86,14 @@ function PlaceOrder({ broker }: { broker: string }) {
         review={[
           ['Order', `market ${side}`],
           ['Symbol', symbol.trim().toUpperCase()],
-          ['Quantity', fmtNumber(Number(quantity))],
+          ['Quantity', fmtNumber(size)],
           ['Account', broker],
         ]}
         confirmLabel={`Place the ${side}`}
         danger={broker.includes('LIVE')}
         onConfirm={async () => {
-          const answer = await run(cmd.ordersPlace(symbol.trim().toUpperCase(), side, Number(quantity)), { invalidate: ['orders-broker', 'orders-records'] })
+          if (size == null) return
+          const answer = await run(cmd.ordersPlace(symbol.trim().toUpperCase(), side, size), { invalidate: ['orders-broker', 'orders-records'] })
           const line = notices(answer).done[0] ?? ''
           const fill = readFill(line)
           toast.success('Order filled', fill ? `${fill.side} ${fmtNumber(fill.quantity)} ${fill.symbol} @ ${fmtPrice(fill.price)} (id ${fill.id})` : line)

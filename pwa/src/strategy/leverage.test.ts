@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leverageOf, leverageWords } from './leverage.ts'
+import { leverageOf, leverageRead, leverageWords } from './leverage.ts'
 
 describe('a leverage as typed', () => {
   it.each([
@@ -18,6 +18,22 @@ describe('a leverage as typed', () => {
     ['-5', null],
   ])('“%s” is %s', (text, value) => {
     expect(leverageOf(text)).toBe(value)
+  })
+})
+
+describe('what a leverage field understood', () => {
+  it.each([
+    ['2,5', '= 1:2.5'],
+    ['1:2,5', '= 1:2.5'],
+    ['1,000', '= 1:1'],
+    ['1.000', '= 1:1'],
+    ['10', null],
+    ['1:10', null],
+    ['2.5', null],
+    ['', null],
+    ['broker', null],
+  ])('“%s” reads %j', (typed, words) => {
+    expect(leverageRead(typed)).toBe(words)
   })
 })
 

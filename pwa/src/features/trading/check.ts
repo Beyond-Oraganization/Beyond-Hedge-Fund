@@ -1,5 +1,8 @@
+import { plainNumber } from '../../api/commands.ts'
 import type { CommandResult, MarketIdJson, SessionData } from '../../api/types.ts'
+import { readAmount } from '../../language/numbers.ts'
 import { LEVERAGE_ERROR, leverageOf } from '../../strategy/leverage.ts'
+import { amountError } from '../../words.ts'
 
 /**
  * `trading check --json` (Cli/Rendering/SizingViews.cs TradingCheckJson, bot 2.4.0): what a start would trade with, before
@@ -72,14 +75,11 @@ export function readLeverage(text: string): { arg: string | null; error: string 
   const trimmed = text.trim()
   if (!trimmed || /^broker('s|’s)?$/i.test(trimmed)) return { arg: null, error: null }
   const value = leverageOf(trimmed)
-  return value == null ? { arg: null, error: `“broker”, or ${LEVERAGE_ERROR.charAt(0).toLowerCase()}${LEVERAGE_ERROR.slice(1)}` } : { arg: String(value), error: null }
+  return value == null ? { arg: null, error: `“broker”, or ${LEVERAGE_ERROR.charAt(0).toLowerCase()}${LEVERAGE_ERROR.slice(1)}` } : { arg: plainNumber(value), error: null }
 }
 
-/** A budget as typed: an amount above 0 ("4,000" and "4000.50" are fine), or why not; empty means none. */
+/** A budget as typed: an amount above 0 ("4,000", "4000.50" and "4000,50" are fine), or why not; empty means none. */
 export function readBudget(text: string): { amount: number | null; error: string | null } {
-  const trimmed = text.trim().replace(/[,\s]/g, '')
-  if (!trimmed) return { amount: null, error: null }
-  const amount = Number(trimmed)
-  if (!Number.isFinite(amount) || amount <= 0) return { amount: null, error: 'An amount above 0, in the account’s currency, e.g. 4000.' }
-  return { amount: Math.round(amount * 100) / 100, error: null }
+  const error = text.trim() ? amountError(text, 'An amount above 0, in the account’s currency, e.g. 4000.') : null
+  return { amount: error ? null : readAmount(text).value, error }
 }

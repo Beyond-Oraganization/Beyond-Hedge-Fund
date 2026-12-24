@@ -25,6 +25,10 @@ let sent: string[][] = []
 let perAccount: Record<string, unknown[]> | null = null
 /** A bot from before session names: what it runs has none. */
 let beforeNames = false
+/** The next check fails, as when the bot cannot be reached. */
+let failCheck = false
+/** Holds the bot's answer to a check back until it is resolved. */
+let slowCheck: Promise<void> | null = null
 
 const ok = (json: unknown, command = 'x') => HttpResponse.json({ command, exitCode: 0, ok: true, elapsedMs: 3, output: '', blocks: [], error: null, json } satisfies CommandResult)
 
@@ -35,6 +39,11 @@ const server = setupServer(
     if (perAccount && args[0] === 'accounts')
       return ok(Object.keys(perAccount).map((login, index) => ({ login, broker: 'CTrader', mode: 'Demo', current: index === 0, connected: true, accountId: '1', balance: 10000, currency: 'EUR', strategies: 1, signedInAt: '2026-11-15T08:00:00Z', error: null })))
     if (perAccount && args[0] === 'session' && args[1] === 'strategies') return ok(perAccount[request.headers.get(ACCOUNT_HEADER) ?? ''] ?? [])
+    if (slowCheck && args[1] === 'check') await slowCheck
+    if (failCheck && args[1] === 'check') {
+      failCheck = false
+      return HttpResponse.error()
+    }
     const result = await bot.run(args)
     if (beforeNames && args[0] === 'session') for (const session of (result.json as { strategies?: { name?: string }[] } | null)?.strategies ?? []) delete session.name
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 5, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
@@ -60,6 +69,8 @@ beforeEach(() => {
   sent = []
   perAccount = null
   beforeNames = false
+  slowCheck = null
+  failCheck = false
 })
 afterEach(() => {
   cleanup()
@@ -116,6 +127,96 @@ describe('A budget for a new session', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(sent.find((args) => args[1] === 'start')).toEqual(expect.arrayContaining(['--budget', '4000']))
+  })
+
+  it('typed with a decimal comma is that amount, said under the field and sent to the bot', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.type(await screen.findByLabelText('Budget (optional)'), '1000,50')
+    expect(screen.getByText('= 1,000.50 EUR')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('1,000.50 EUR')).toBeInTheDocument()
+    expect(sent.find((args) => args[1] === 'check')).toEqual(expect.arrayContaining(['--budget', '1000.5']))
+  })
+
+  it('starts with what was checked, whatever is typed while the bot checks', async () => {
+    const user = userEvent.setup()
+    let answer = () => {}
+    slowCheck = new Promise((resolve) => (answer = resolve))
+    show()
+    await fillBudget(user, '4000')
+    const budget = screen.getByLabelText('Budget (optional)')
+    await user.clear(budget)
+    await user.type(budget, '1.000')
+    answer()
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('4,000.00 EUR')).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+
+    await waitFor(() => expect(sent.find((args) => args[1] === 'start')).toEqual(expect.arrayContaining(['--budget', '4000'])))
+  })
+
+  describe('is checked afresh with another amount', () => {
+    const budgets = (command: string) => sent.filter((args) => args[1] === command).map((args) => args[args.indexOf('--budget') + 1])
+    async function another(user: ReturnType<typeof userEvent.setup>) {
+      const budget = screen.getByLabelText('Budget (optional)')
+      await user.clear(budget)
+      await user.type(budget, '500')
+      await user.click(screen.getByRole('button', { name: 'Start trading' }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getByText('500.00 EUR')).toBeInTheDocument()
+      await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+      await waitFor(() => expect(budgets('start')).toEqual(['500']))
+    }
+
+    it('after the bot refused the first', async () => {
+      const user = userEvent.setup()
+      show()
+      await fillBudget(user, '999999')
+      expect(await screen.findByText('It would not start')).toBeInTheDocument()
+
+      await another(user)
+      expect(budgets('check')).toEqual(['999999', '500'])
+    })
+
+    it('after the check itself failed', async () => {
+      failCheck = true
+      const user = userEvent.setup()
+      show()
+      await fillBudget(user, '4000')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Start trading' })).toBeEnabled())
+
+      await another(user)
+      expect(budgets('check').at(-1)).toBe('500')
+    })
+
+    it('after the confirmation was closed', async () => {
+      const user = userEvent.setup()
+      show()
+      await fillBudget(user, '4000')
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+      await another(user)
+      expect(budgets('check')).toEqual(['4000', '500'])
+    })
+  })
+
+  it('that could be two amounts is asked about, and nothing is sent', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await fillBudget(user, '1.000')
+
+    expect(screen.getAllByText('Do you mean 1000 or 1? Write 1000 or 1.00.')).toHaveLength(1)
+    expect(screen.getByLabelText('Budget (optional)')).toHaveAccessibleDescription(/^Do you mean 1000 or 1\?/)
+    // The form is long: the field that is wrong comes into view, and a screen reader hears why.
+    expect(screen.getByLabelText('Budget (optional)')).toHaveFocus()
+    expect(sent.some((args) => args[1] === 'check' || args[1] === 'start')).toBe(false)
   })
 
   it('that the balance does not carry is refused before anything opens, with the bot’s reason', async () => {
@@ -241,6 +342,11 @@ describe('reading a budget and a check', () => {
     ['', null, null],
     ['4000', 4000, null],
     ['4,000.50', 4000.5, null],
+    ['1000,50', 1000.5, null],
+    ['0,01', 0.01, null],
+    ['1.000,50', 1000.5, null],
+    ['1.000', null, 'Do you mean 1000 or 1? Write 1000 or 1.00.'],
+    ['0.005', null, 'An amount has at most two decimals, e.g. 1000.50.'],
     [' 250 ', 250, null],
     ['0', null, 'An amount above 0, in the account’s currency, e.g. 4000.'],
     ['-5', null, 'An amount above 0, in the account’s currency, e.g. 4000.'],

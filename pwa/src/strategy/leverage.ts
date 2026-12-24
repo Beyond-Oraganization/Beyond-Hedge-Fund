@@ -1,4 +1,5 @@
 import { fmtNumber } from '../format.ts'
+import { readDecimal } from '../language/numbers.ts'
 
 /**
  * Leverage as the bot takes it (Beyond-Bot-Bybit ADR 0010, bot 2.12.0 on): exposure ÷ margin, from 1 (none) to 1:1000. A
@@ -10,9 +11,14 @@ export const MAX_LEVERAGE = 1000
 /** "10", "1:10" or "10x" as typed: 10; null for anything else, or outside 1 to 1000. */
 export function leverageOf(text: string): number | null {
   const match = /^(?:1\s*:\s*)?(\d+(?:[.,]\d+)?)\s*[x×]?$/i.exec(text.trim())
-  if (!match) return null
-  const value = Number(match[1]!.replace(',', '.'))
-  return value >= 1 && value <= MAX_LEVERAGE ? value : null
+  const value = match ? readDecimal(match[1]!) : null
+  return value != null && value >= 1 && value <= MAX_LEVERAGE ? value : null
+}
+
+/** What a leverage field understood, where a comma or a mark before three digits could be read another way: "2,5" is "= 1:2.5". */
+export function leverageRead(text: string): string | null {
+  const value = leverageOf(text)
+  return value != null && /,|\.\d{3}\b/.test(text) ? `= 1:${fmtNumber(value)}` : null
 }
 
 /** What is wrong with a leverage typed for a number: none when it is one. */

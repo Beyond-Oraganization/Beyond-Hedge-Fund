@@ -7,6 +7,7 @@ import {
   costsKey,
   NO_CONDITIONS,
   NO_COSTS,
+  quoteOf,
   storedMarkets,
   type ConditionsForm,
   type MarketCosts,
@@ -21,6 +22,7 @@ import {
   estimateSeconds,
   estimateWords,
   keepTrial,
+  listOf,
   loadSweeps,
   NO_VARY,
   OBJECTIVES,
@@ -53,6 +55,7 @@ import {
 } from '../components/backtest/SweepReport.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { describedBy, Field, Segmented } from '../components/Field.tsx'
+import { AmountInput, ReadInput, showMistakes } from '../components/ReadInput.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { StrategyForm } from '../components/StrategyForm.tsx'
 import { Button, ButtonLink, Callout, EmptyState, Section, Skeleton } from '../components/ui.tsx'
@@ -61,8 +64,10 @@ import { EngineCancelled, poolSize } from '../engine/engine.ts'
 import type { SweepRequest, SweepTrial } from '../engine/types.ts'
 import { fmtCount, fmtTime } from '../format.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
+import { asTyped } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
 import { initialConfig, toInput, validateConfig, type StrategyConfig } from '../strategy/config.ts'
+import { listWords } from '../words.ts'
 
 type Phase =
   | (PreparePhase & { label: string })
@@ -85,7 +90,7 @@ const now = () => Date.now()
 /** "/backtest?strategy=…&market=…&set=…&rule=…": the chosen trial on the one-strategy screen. */
 function backtestLink(strategy: string, market: string, parameters: Record<string, number>, rules: string[]) {
   const query = new URLSearchParams({ strategy, market })
-  for (const [name, value] of Object.entries(parameters)) query.append('set', `${name}=${value}`)
+  for (const [name, value] of Object.entries(parameters)) query.append('set', `${name}=${asTyped(value)}`)
   for (const rule of rules) query.append('rule', rule)
   return `/backtest?${query}`
 }
@@ -190,7 +195,6 @@ export default function Sweep() {
       : null
 
   const start = async () => {
-    setTouched(true)
     if (
       !connection ||
       !draft ||
@@ -221,6 +225,15 @@ export default function Sweep() {
       const earlierTrials = form.countEarlier ? earlier : 0
       let first: SweepRequest | null = null
       let plannedAxes = axes
+      // The costs entered are this market's; another market sweeps with its own, as remembered on this device.
+      const costsOf = new Map<string, ConditionsForm>()
+      for (const market of marketList) {
+        const [symbol = ''] = market.split(' ')
+        const costs = market === draft.market ? conditions : { ...conditions, ...((await db.get<MarketCosts>(costsKey(connection.id, symbol))) ?? NO_COSTS) }
+        if (Object.keys(conditionErrors(costs)).length)
+          return setProblem(`The costs remembered for ${symbol} cannot be read: choose that market above, and correct them under Costs and conditions.`)
+        costsOf.set(market, costs)
+      }
       const runs: MarketRun[] = []
       for (const market of marketList) {
         const [symbol = '', interval = ''] = market.split(' ')
@@ -229,11 +242,6 @@ export default function Sweep() {
           onPhase: (step: PreparePhase) => setPhase({ ...step, label: market }),
         }
         const candles = await prepareCandles(connection.id, market, read, preparing)
-        // The costs entered are this market's; another market sweeps with its own, as remembered on this device.
-        const costs =
-          market === draft.market
-            ? conditions
-            : { ...conditions, ...((await db.get<MarketCosts>(costsKey(connection.id, symbol))) ?? NO_COSTS) }
         const { conversion, columns } = await prepareConversion(
           engine(),
           connection.id,
@@ -246,7 +254,7 @@ export default function Sweep() {
         const request = sweepRequest(
           form,
           { ...input, symbol, interval, rules: baseRules },
-          costs,
+          costsOf.get(market)!,
           axes,
           sets,
           conversion,
@@ -370,6 +378,7 @@ export default function Sweep() {
               noValidate
               onSubmit={(event) => {
                 event.preventDefault()
+                showMistakes(event.currentTarget, () => setTouched(true))
                 void start()
               }}
             >
@@ -425,13 +434,13 @@ export default function Sweep() {
               </fieldset>
               <div className="form-grid">
                 <Field id={ids.balance} label="Starting balance" error={touched ? errors.balance : undefined}>
-                  <input
+                  <AmountInput
                     id={ids.balance}
-                    className="mono"
-                    type="text"
-                    inputMode="decimal"
                     value={form.balance}
-                    onChange={(event) => setForm({ ...form, balance: event.target.value })}
+                    onChange={(balance) => setForm({ ...form, balance })}
+                    currency={conditions.currency || (quoteOf(marketSymbol) ?? undefined)}
+                    error={touched ? errors.balance : undefined}
+                    describedBy={describedBy(ids.balance, null, touched ? errors.balance : null)}
                   />
                 </Field>
                 <Field id={ids.from} label="From (UTC, optional)">
@@ -706,13 +715,14 @@ function VaryRow({
           />
           {form.mode === 'list' ? (
             <Field id={`${base}-list`} label={`${parameter.name}: values`} hint="e.g. 10, 20, 30" error={error}>
-              <input
+              <ReadInput
                 id={`${base}-list`}
-                className="mono"
-                type="text"
+                inputMode="text"
                 value={form.list}
-                onChange={(event) => onChange({ ...form, list: event.target.value })}
-                aria-describedby={describedBy(`${base}-list`, 'hint', error)}
+                onChange={(list) => onChange({ ...form, list })}
+                understood={listWords(listOf(form, parameter))}
+                error={error}
+                describedBy={describedBy(`${base}-list`, 'hint', error)}
               />
             </Field>
           ) : (
