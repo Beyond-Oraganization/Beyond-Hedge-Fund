@@ -10,6 +10,7 @@ group('describe (port of CommandRunnerTests.Describe_HidesSecrets)', () => {
     ['signin sam --password=*** --code=***', ['signin', 'sam', '--password=a', '--code=123456']],
     ['signin --challenge=c_1 --passkey=*** --device=Safari', ['signin', '--challenge=c_1', '--passkey=eyJ', '--device=Safari']],
     ['keys add --kind=pin --pin=*** --public-key=*** --signature=***', ['keys', 'add', '--kind=pin', '--pin=294817', '--public-key=MFk', '--signature=-ab']],
+    ['visitors ask --token=*** --json', ['visitors', 'ask', '--token=v_1', '--json']],
     ['register bob --credential CLIENT_SECRET=*** --credential CLIENT_ID=***', ['register', 'bob', '--credential', 'CLIENT_SECRET=x', '--credential', 'CLIENT_ID=1']],
     ['register bob --credential=ACCESS_TOKEN=***', ['register', 'bob', '--credential=ACCESS_TOKEN=t']],
     ['market list', ['market', 'list']],
