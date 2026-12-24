@@ -10,13 +10,13 @@ import { overview } from './overview.mjs'
 import { seesStrategies } from './policy.mjs'
 import { createPortfolio } from './portfolio.mjs'
 import { createPublished } from './published.mjs'
+import { SECRET_OPTIONS } from './secrets.mjs'
 import { createVisitors } from './visitors.mjs'
 
 export { openToAnyone } from './visitors.mjs'
 
 const TERMINAL_ONLY = new Set(['run', 'serve', 'ui', 'shell', 'exit', 'quit'])
 const WATCHABLE = new Set(['session', 'balance', 'positions'])
-const SECRET = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key', '--token']
 /** What a client with several accounts has to name the account for: it trades, and the default one could be the wrong one. */
 const NAMES_ACCOUNT = ['trading start', 'trading check', 'trading stop', 'orders close']
 
@@ -38,8 +38,8 @@ export function describe(args) {
   const out = []
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
-    const inline = SECRET.find((o) => a.length > o.length && a.startsWith(o) && (a[o.length] === '=' || a[o.length] === ':'))
-    if (SECRET.includes(a) && i + 1 < args.length) out.push(a, hide(a, args[++i]))
+    const inline = SECRET_OPTIONS.find((o) => a.length > o.length && a.startsWith(o) && (a[o.length] === '=' || a[o.length] === ':'))
+    if (SECRET_OPTIONS.includes(a) && i + 1 < args.length) out.push(a, hide(a, args[++i]))
     else if (inline) out.push(a.slice(0, inline.length + 1) + hide(inline, a.slice(inline.length + 1)))
     else out.push(a)
   }

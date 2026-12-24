@@ -6,7 +6,18 @@ import type { CommandError } from './types.ts'
 
 const TERMINAL_ONLY = new Set(['run', 'serve', 'ui', 'shell', 'exit', 'quit'])
 const WATCHABLE = new Set(['session', 'balance', 'positions'])
-const SECRET_OPTIONS = ['--password', '--new-password', '--credential', '--code', '--pin', '--passkey', '--signature', '--public-key', '--token']
+// The same list as the real bot's (Api/CommandRunner.cs) and the mock bot's (mock-bot/secrets.mjs).
+export const SECRET_OPTIONS = [
+  '--password',
+  '--new-password',
+  '--credential',
+  '--code',
+  '--pin',
+  '--passkey',
+  '--signature',
+  '--public-key',
+  '--token',
+]
 
 /** Splits a typed line like the shell: on whitespace; "double quotes" group words. */
 export function splitCommandLine(line: string): string[] {
