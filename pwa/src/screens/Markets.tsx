@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useAction } from '../api/bot.ts'
 import { CommandFailure } from '../api/client.ts'
 import { cmd } from '../api/commands.ts'
-import { CTRADER_INTERVALS, expectedCandles, parseInterval } from '../api/intervals.ts'
+import { expectedCandles, intervalsOf, parseInterval } from '../api/intervals.ts'
 import { notices } from '../api/parse/blocks.ts'
 import { parseMarketSync, type MarketRow, type SyncRow } from '../api/parse/markets.ts'
 import { Answer, FailurePanel } from '../components/Answer.tsx'
@@ -17,8 +17,9 @@ import { fmtCount, fmtDuration, fmtElapsed, fmtTime } from '../format.ts'
 import { useNow, useWakeLock } from '../hooks/env.ts'
 import { useAccounts } from '../hooks/accounts.ts'
 import { useMarkets } from '../hooks/data.ts'
-import { brokerLabel } from '../features/accounts/brokers.ts'
+import { brokerLabel, findBroker } from '../features/accounts/brokers.ts'
 import { symbolMeant, useDataSources, useSymbols } from '../features/accounts/sources.ts'
+import { useBrokers } from '../features/accounts/useBrokers.ts'
 
 const SUGGESTED = ['XAUUSD', 'XAGUSD', 'EURUSD', 'EURPLN', 'GBPUSD', 'USDJPY']
 type Download = { symbol: string; interval: string; started: number; estimate: number; state: 'running' | 'done' | 'failed' | 'cancelled'; message?: string; hint?: string | null }
@@ -84,26 +85,34 @@ function DownloadPanel({ download, onCancel, onResume }: { download: Download; o
 }
 
 /**
- * What can be added on the current account: the symbols of the broker its candles come from, which is its data source's when it
+ * What can be added on the current account: the symbols and intervals of the broker its candles come from, its data source's when it
  * has one (bot 2.13.0, ADR 0011). None when this device does not reach that account, or the bot is from before.
  */
 function useAddable() {
   const { accounts, current } = useAccounts()
   const sources = useDataSources()
+  const { brokers } = useBrokers()
   const from = sources.data?.parsed.ok ? (sources.data.parsed.value.find((s) => s.login === current?.login)?.from ?? null) : null
   const feed = from ?? current?.login ?? null
   const reached = accounts.find((account) => account.login === feed) ?? null
   const symbols = useSymbols(reached?.login ?? null)
-  return { symbols: symbols.data?.parsed.ok ? symbols.data.parsed.value : [], broker: reached ? brokerLabel(reached.broker) : null, from }
+  return {
+    symbols: symbols.data?.parsed.ok ? symbols.data.parsed.value : [],
+    broker: reached ? brokerLabel(reached.broker, brokers) : null,
+    codes: reached ? (findBroker(reached.broker, brokers)?.intervals ?? null) : null,
+    from,
+  }
 }
 
 function AddMarket({ onClose }: { onClose: () => void }) {
   const run = useAction()
-  const { symbols, broker, from } = useAddable()
+  const { symbols, broker, codes, from } = useAddable()
   const [params] = useSearchParams()
   const symbolId = useId()
   const [symbol, setSymbol] = useState((params.get('add') ?? 'XAUUSD').toUpperCase())
-  const [interval, setInterval] = useState(parseInterval(params.get('interval'))?.code ?? '1h')
+  const [picked, setPicked] = useState(parseInterval(params.get('interval'))?.code ?? '1h')
+  const intervals = intervalsOf(codes)
+  const interval = (intervals.find((i) => i.code === picked) ?? intervals.find((i) => i.code === '1h') ?? intervals[0]!).code
   const [error, setError] = useState<string | null>(null)
   const [download, setDownload] = useState<Download | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -154,7 +163,7 @@ function AddMarket({ onClose }: { onClose: () => void }) {
             {symbols.length ? symbols.map((s) => <option key={s.symbol} value={s.symbol} label={s.instrument} />) : SUGGESTED.map((s) => <option key={s} value={s} />)}
           </datalist>
         </Field>
-        <Segmented name="add-interval" legend="Candle interval" value={interval} onChange={setInterval} options={CTRADER_INTERVALS.map((i) => ({ value: i.code, label: i.code }))} hint="cTrader’s intervals. 1m is a minute, 1M a month." />
+        <Segmented name="add-interval" legend="Candle interval" value={interval} onChange={setPicked} options={intervals.map((i) => ({ value: i.code, label: i.code }))} hint={`${codes ? broker : 'cTrader'}’s intervals. 1m is a minute, 1M a month.`} />
         <div className="btn-row">
           <Button type="submit" icon="plus" busy={download?.state === 'running'}>
             Add and download
@@ -171,6 +180,7 @@ function AddMarket({ onClose }: { onClose: () => void }) {
 
 export default function Markets() {
   const markets = useMarkets()
+  const { brokers } = useBrokers()
   const run = useAction()
   const [params] = useSearchParams()
   const [adding, setAdding] = useState(params.has('add'))
@@ -244,7 +254,7 @@ export default function Markets() {
                       ),
                   },
                   { key: 'state', header: 'State', card: 'sub', render: (row) => (row.trading ? <Pill tone="solid">Trading</Pill> : stale(row) ? <Pill tone="accent">Stale</Pill> : <Pill>Stored</Pill>) },
-                  ...(value.some((row) => row.feed) ? [{ key: 'feed', header: 'From', render: (row: MarketRow) => (row.feed ? brokerLabel(row.feed) : '–') }] : []),
+                  ...(value.some((row) => row.feed) ? [{ key: 'feed', header: 'From', render: (row: MarketRow) => (row.feed ? brokerLabel(row.feed, brokers) : '–') }] : []),
                   { key: 'candles', header: 'Candles', align: 'right', render: (row) => fmtCount(row.candles) },
                   { key: 'first', header: 'First (UTC)', render: (row) => fmtTime(row.first) },
                   { key: 'newest', header: 'Newest (UTC)', render: (row) => fmtTime(row.newest) },

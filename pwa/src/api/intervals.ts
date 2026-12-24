@@ -36,6 +36,9 @@ export const INTERVALS: IntervalInfo[] = [
 
 export const CTRADER_INTERVALS = INTERVALS.filter((interval) => interval.ctrader)
 
+/** The intervals a broker has candles of, from the codes the bot names for it; cTrader's when it names none. */
+export const intervalsOf = (codes: string[] | null): IntervalInfo[] => (codes ? INTERVALS.filter((interval) => codes.includes(interval.code)) : CTRADER_INTERVALS)
+
 /** Accepts a code (case-sensitive), an enum name or a broker alias (case-insensitive), like Intervals.TryParse. */
 export function parseInterval(text: string | null | undefined): IntervalInfo | null {
   const value = (text ?? '').trim()
@@ -52,7 +55,7 @@ export const intervalCode = (name: IntervalName | string) => parseInterval(name)
 export const marketLabel = (market: { symbol: string; interval: string }) => `${market.symbol} ${intervalCode(market.interval)}`
 
 /** Symbols that never store or trade weekend candles (Domain/MarketCalendar.cs). */
-export const WEEKEND_CLOSED = new Set(['XAUUSD', 'XAGUSD', 'XAUTUSDT', 'XAGUSDT', 'EURPLN', 'EURUSD'])
+export const WEEKEND_CLOSED = new Set(['XAUUSD', 'XAGUSD', 'XAUTUSDT', 'XAGUSDT', 'EURPLN', 'EURUSD', 'PF_XAUUSD', 'PF_XAGUSD', 'PF_XAUTUSD', 'PF_PAXGUSD', 'PF_EURUSD'])
 
 /** The bot downloads history since this date (Market/MarketDataSync.cs). */
 export const HISTORY_START = Date.UTC(2019, 0, 1)
