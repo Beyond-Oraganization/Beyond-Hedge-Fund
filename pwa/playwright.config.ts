@@ -20,9 +20,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
     serviceWorkers: 'allow',
   },
+  // Never reuse a server that is already running: it may belong to another checkout, and the tests would then check that one's app and bot.
   webServer: [
-    { command: 'node scripts/serve-app.mjs 4300', url: 'http://localhost:4300/Beyond-Hedge-Fund/app/', reuseExistingServer: !process.env.CI },
-    { command: 'node mock-bot/server.mjs --port 4400 --control --quiet --add-delay 2500', url: 'http://127.0.0.1:4400/', reuseExistingServer: !process.env.CI },
+    { command: 'node scripts/serve-app.mjs 4300', url: 'http://localhost:4300/Beyond-Hedge-Fund/app/', reuseExistingServer: false },
+    { command: 'node mock-bot/server.mjs --port 4400 --control --quiet --add-delay 2500', url: 'http://127.0.0.1:4400/', reuseExistingServer: false },
   ],
   projects: [
     { name: 'phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
