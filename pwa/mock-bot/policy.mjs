@@ -1,8 +1,25 @@
 // What each role may run on the mock bot (Fund/CommandPolicy.cs in Beyond-Bot-Bybit), in the real bot's words. Apart from people.mjs
 // because the app's demo needs it too, in a browser.
-// The real bot's table: each command's lowest role (client < staff < owner); one it does not know is the owner's alone.
-const BRANCHES = new Set(['market', 'candles', 'indicators', 'trading', 'orders', 'people', 'fund', 'clients', 'cashflows', 'menu', 'published', 'data-source', 'keys', 'visitors'])
+// The commands that have commands of their own under them, one a line. Add a new one next to a related one, not simply at the end:
+// two branches that add at different places then merge without a conflict.
+const BRANCHES = new Set([
+  'market',
+  'candles',
+  'indicators',
+  'trading',
+  'orders',
+  'people',
+  'fund',
+  'clients',
+  'cashflows',
+  'menu',
+  'published',
+  'data-source',
+  'keys',
+  'visitors',
+])
 const RANK = { client: 0, staff: 1, owner: 2 }
+// The real bot's table: each command's lowest role (client < staff < owner); one it does not know is the owner's alone.
 const RULES = {
   help: 'client', me: 'client', signin: 'client', signout: 'client',
   'visitors join': 'client', 'visitors seen': 'client', 'visitors ask': 'client', 'visitors leave': 'client', 'visitors list': 'owner', 'visitors promote': 'owner', 'visitors remove': 'owner',
