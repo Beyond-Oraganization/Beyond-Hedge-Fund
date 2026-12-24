@@ -6,7 +6,7 @@ import { barPath, ChartTip, LossHatch, useWidth } from './charting.tsx'
 
 const HEIGHT = 230
 const M = { top: 22, right: 12, bottom: 30, left: 40 }
-const percent = (fraction: number) => fmtSignedPercent(fraction * 100).replace(/\.00%$/, '%')
+const percent = (fraction: number) => fmtSignedPercent(fraction * 100, { bareWhole: true })
 
 /**
  * How the trades' returns spread (the price move in each position's favour): losing trades left of 0 (hatched), winning

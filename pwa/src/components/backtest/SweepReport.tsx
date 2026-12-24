@@ -3,13 +3,14 @@ import { chosenOf, sortTrials, trialWords, VERDICTS, type KeptTrial } from '../.
 import { dayTime } from '../../backtest/runs.ts'
 import type { MarketSweepSummary, SweepAxis, SweepObjective } from '../../engine/types.ts'
 import { fmtCount, fmtPercent, fmtSignedPercent } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { Chart } from '../Chart.tsx'
 import { DataTable } from '../DataTable.tsx'
 import { Field } from '../Field.tsx'
 import { Button, Callout, Figure } from '../ui.tsx'
 import { useWidth } from './charting.tsx'
 
-const ratio = (value: number | null | undefined, digits = 2) => (value == null ? '–' : value.toFixed(digits))
+const ratio = (value: number | null | undefined, digits = 2) => fmtRatio(value, digits)
 const OBJECTIVE_NAMES: Record<SweepObjective, string> = {
   Sharpe: 'Sharpe',
   Sortino: 'Sortino',
@@ -53,7 +54,7 @@ export function SweepVerdictBox({
           value={market.deflated ? fmtPercent(market.deflated.dsr * 100, 0) : '–'}
           sub={
             market.deflated
-              ? `against ${market.deflated.luckSharpe.toFixed(2)}, the best of ${fmtCount(market.deflated.trials)} worthless trials`
+              ? `against ${fmtRatio(market.deflated.luckSharpe, 2)}, the best of ${fmtCount(market.deflated.trials)} worthless trials`
               : 'too few days'
           }
           tone={
@@ -373,7 +374,7 @@ export function OverfittingPanel({ market }: { market: MarketSweepSummary }) {
         <h4 className="label">The winners, in sample against out of sample</h4>
         <WinnersScatter points={o.points} slope={o.degradationSlope} />
         <p className="hint">
-          Slope {o.degradationSlope.toFixed(2)}: well below 1 means most of the in-sample edge vanishes out of sample.
+          Slope {fmtRatio(o.degradationSlope, 2)}: well below 1 means most of the in-sample edge vanishes out of sample.
         </p>
       </div>
       <div className="stack-sm">
@@ -382,7 +383,7 @@ export function OverfittingPanel({ market }: { market: MarketSweepSummary }) {
           {market.cpcv.groups} groups, {market.cpcv.testGroups} tested at a time: {market.cpcv.splits.length} splits
           making {market.cpcv.pathSharpes.length} complete paths, each trial purged for its longest holding and{' '}
           {market.cpcv.embargoDays} days of embargo. Out-of-sample Sharpe of the paths:{' '}
-          {market.cpcv.pathSharpes.map((sharpe) => sharpe.toFixed(2)).join(', ')}.
+          {market.cpcv.pathSharpes.map((sharpe) => fmtRatio(sharpe, 2)).join(', ')}.
         </p>
         <PathDots sharpes={market.cpcv.pathSharpes} />
       </div>
@@ -445,7 +446,7 @@ function WinnersScatter({ points, slope }: { points: { inSample: number; outOfSa
         width={width}
         height={height}
         role="img"
-        aria-label={`${points.length} winners’ Sharpe ratios in sample against out of sample; slope ${slope.toFixed(2)}.`}
+        aria-label={`${points.length} winners’ Sharpe ratios in sample against out of sample; slope ${fmtRatio(slope, 2)}.`}
       >
         <line x1={x(lo)} y1={y(lo)} x2={x(hi)} y2={y(hi)} className="average" />
         <line x1={x(0)} x2={x(0)} y1={PLOT.top} y2={PLOT.top + plotH} className="grid" />
@@ -485,7 +486,7 @@ function PathDots({ sharpes }: { sharpes: number[] }) {
         width={width}
         height={height}
         role="img"
-        aria-label={`The ${sharpes.length} paths’ Sharpe ratios out of sample: ${sharpes.map((s) => s.toFixed(2)).join(', ')}.`}
+        aria-label={`The ${sharpes.length} paths’ Sharpe ratios out of sample: ${sharpes.map((s) => fmtRatio(s, 2)).join(', ')}.`}
       >
         <line x1={x(0)} x2={x(0)} y1={8} y2={height - 24} className="zero" />
         {sharpes.map((sharpe, i) => (
@@ -522,7 +523,7 @@ export function SensitivityBars({ market }: { market: MarketSweepSummary }) {
           header: 'Change per step',
           card: 'sub',
           align: 'right',
-          render: (row) => (row.perStep == null ? '–' : `${row.perStep >= 0 ? '+' : ''}${row.perStep.toFixed(2)}`),
+          render: (row) => (row.perStep == null ? '–' : `${row.perStep >= 0 ? '+' : ''}${fmtRatio(row.perStep, 2)}`),
         },
         {
           key: 'profile',
@@ -552,7 +553,7 @@ export function WalkForwardLine({ market }: { market: MarketSweepSummary }) {
       />
       <p className="hint">
         At each step the trial with the best Sharpe ratio on every day before it was chosen, then run on the step:{' '}
-        {walk.steps.map((step) => `#${step.chosen} (${step.testSharpe.toFixed(2)})`).join(', ')}.
+        {walk.steps.map((step) => `#${step.chosen} (${fmtRatio(step.testSharpe, 2)})`).join(', ')}.
       </p>
     </div>
   )
@@ -569,7 +570,7 @@ export function CrossMarkets({
     <Callout label="Across the markets">
       {pairs.map((pair) => (
         <p key={`${pair.first}-${pair.second}`}>
-          {pair.first} and {pair.second} ranked the {fmtCount(pair.trials)} trials alike at {pair.spearman.toFixed(2)}{' '}
+          {pair.first} and {pair.second} ranked the {fmtCount(pair.trials)} trials alike at {fmtRatio(pair.spearman, 2)}{' '}
           (Spearman):{' '}
           {pair.spearman > 0.7
             ? 'the same settings work on both'

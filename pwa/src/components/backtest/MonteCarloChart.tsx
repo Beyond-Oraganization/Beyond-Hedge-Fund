@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { extent, niceTicks, valueBins, type ValueBin } from '../../backtest/bins.ts'
 import { fmtCount, fmtMoney, fmtTime } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { barPath, ChartTip, LossHatch, timeTicks, useChartColors, useWidth } from './charting.tsx'
 
 const M = { top: 14, bottom: 30, left: 58 }
 const GAP = 14
-const compact = (value: number) => (Math.abs(value) >= 10_000 ? `${(value / 1000).toFixed(Math.abs(value) >= 100_000 ? 0 : 1)}k` : fmtCount(value))
+const compact = (value: number) => (Math.abs(value) >= 10_000 ? `${fmtRatio(value / 1000, Math.abs(value) >= 100_000 ? 0 : 1)}k` : fmtCount(value))
 
 export type MonteCarloChartProps = {
   start: number
@@ -84,7 +85,7 @@ export function MonteCarloChart({ start, times, meanPath, paths, finals, meanFin
       setHover({ x: x(point), y: offsetY, text: [`${fmtTime(times[point])} UTC`, `Average ${fmtMoney(meanPath[point])} · real history ${fmtMoney(real[point])}`] })
     } else {
       const bin = bins.find((candidate) => y(candidate.from) >= offsetY && y(candidate.to) <= offsetY)
-      setHover(bin ? { x: offsetX - 220, y: offsetY, text: [`${fmtMoney(bin.from)} to ${fmtMoney(bin.to)}`, `${fmtCount(bin.count)} scenarios (${((bin.count / finals.length) * 100).toFixed(1)}%)`] } : null)
+      setHover(bin ? { x: offsetX - 220, y: offsetY, text: [`${fmtMoney(bin.from)} to ${fmtMoney(bin.to)}`, `${fmtCount(bin.count)} scenarios (${fmtRatio((bin.count / finals.length) * 100, 1)}%)`] } : null)
     }
   }
 

@@ -22,4 +22,12 @@ describe('the app shows the bot’s digits (Format.cs)', () => {
     expect(fmtElapsed(184)).toBe('184 ms')
     expect(fmtElapsed(1240)).toBe('1.24 s')
   })
+
+  it('leaves a whole figure’s zeros away where asked, as on a chart’s axis, and only those', () => {
+    const bareWhole = { bareWhole: true }
+    expect([1000, 1000.5, 1010.1, -200, 0].map((value) => fmtMoney(value, '', bareWhole))).toEqual(['1,000', '1,000.50', '1,010.10', '-200', '0'])
+    expect(fmtMoney(1000, 'EUR', bareWhole)).toBe('1,000 EUR')
+    expect([500, 500.25, -500].map((value) => fmtSignedMoney(value, '', bareWhole))).toEqual(['+500', '+500.25', '-500'])
+    expect([2, 2.5, -10, 0].map((value) => fmtSignedPercent(value, bareWhole))).toEqual(['+2%', '+2.50%', '-10%', '0%'])
+  })
 })

@@ -14,6 +14,7 @@ import type {
   SplitRule,
 } from '../engine/types.ts'
 import { fmtPercent } from '../format.ts'
+import { fmtRatio } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
 import type { StrategyConfig } from '../strategy/config.ts'
 import { conditionErrors, conditionsRequest, quoteOf, readNumber, type ConditionErrors, type ConditionsForm } from './conditions.ts'
@@ -272,17 +273,17 @@ export function combinedVerdict(result: CombinedResult): string {
   const returns = result.returns
   parts.push(
     returns
-      ? `Sharpe ${returns.sharpe.toFixed(2)} [${returns.sharpeLow.toFixed(2)}, ${returns.sharpeHigh.toFixed(2)}], ${fmtPercent(returns.psr * 100, 0)} likely above 0.`
+      ? `Sharpe ${fmtRatio(returns.sharpe, 2)} [${fmtRatio(returns.sharpeLow, 2)}, ${fmtRatio(returns.sharpeHigh, 2)}], ${fmtPercent(returns.psr * 100, 0)} likely above 0.`
       : `No Sharpe ratio: ${result.returnsMissing ?? 'too few days'}.`,
   )
   const ratio = result.diversificationRatio
   if (ratio != null)
     parts.push(
       ratio >= 1.2
-        ? `The legs offset each other’s swings: diversification ${ratio.toFixed(2)}.`
+        ? `The legs offset each other’s swings: diversification ${fmtRatio(ratio, 2)}.`
         : ratio >= 1.05
-          ? `Some diversification (${ratio.toFixed(2)}).`
-          : `Little diversification (${ratio.toFixed(2)}): the legs move together.`,
+          ? `Some diversification (${fmtRatio(ratio, 2)}).`
+          : `Little diversification (${fmtRatio(ratio, 2)}): the legs move together.`,
     )
   const heaviest = [...result.legs].filter((leg) => leg.riskShare != null).sort((a, b) => b.riskShare! - a.riskShare!)[0]
   if (heaviest && heaviest.riskShare! - heaviest.weight > 0.15)

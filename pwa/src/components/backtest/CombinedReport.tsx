@@ -4,6 +4,7 @@ import { dayTime } from '../../backtest/runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from '../../backtest/verdict.ts'
 import type { CombinedLeg, CombinedResult } from '../../engine/types.ts'
 import { arrow, fmtCount, fmtMoney, fmtPercent, fmtSignedMoney, fmtSignedPercent, tone } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { Chart } from '../Chart.tsx'
 import { DataTable } from '../DataTable.tsx'
 import { Segmented } from '../Field.tsx'
@@ -11,10 +12,10 @@ import { Callout, Figure } from '../ui.tsx'
 import { ScenarioOutcomes } from './Report.tsx'
 import { ChartTip, useWidth } from './charting.tsx'
 
-const ratio = (value: number | null | undefined, digits = 2) => (value == null ? '–' : value.toFixed(digits))
+const ratio = (value: number | null | undefined, digits = 2) => fmtRatio(value, digits)
 const share = (fraction: number | null | undefined) => (fraction == null ? '–' : fmtPercent(fraction * 100, 0))
 const range = (low: number | null | undefined, high: number | null | undefined) =>
-  low == null || high == null ? '' : ` [${low.toFixed(2)}, ${high.toFixed(2)}]`
+  low == null || high == null ? '' : ` [${fmtRatio(low, 2)}, ${fmtRatio(high, 2)}]`
 
 /** The five figures a combined backtest heads with, and the sentence that reads them together. */
 export function CombinedFigures({ run }: { run: CombinedRun }) {
@@ -34,8 +35,8 @@ export function CombinedFigures({ run }: { run: CombinedRun }) {
         {returns ? (
           <Figure
             label="Sharpe a year"
-            value={returns.sharpe.toFixed(2)}
-            sub={`[${returns.sharpeLow.toFixed(2)}, ${returns.sharpeHigh.toFixed(2)}] · ${fmtPercent(returns.psr * 100, 0)} likely above 0`}
+            value={fmtRatio(returns.sharpe, 2)}
+            sub={`[${fmtRatio(returns.sharpeLow, 2)}, ${fmtRatio(returns.sharpeHigh, 2)}] · ${fmtPercent(returns.psr * 100, 0)} likely above 0`}
             tone={sharpeTone(returns.psrEvidence)}
           />
         ) : (
@@ -54,7 +55,7 @@ export function CombinedFigures({ run }: { run: CombinedRun }) {
             sub={
               markets.alphaT == null
                 ? 'after every market’s beta'
-                : `t ${markets.alphaT.toFixed(2)} · ${alphaWords(markets.alphaEvidence)}, after every market’s beta`
+                : `t ${fmtRatio(markets.alphaT, 2)} · ${alphaWords(markets.alphaEvidence)}, after every market’s beta`
             }
             tone={alphaTone(markets.annualAlpha, markets.alphaEvidence)}
           />
@@ -125,7 +126,7 @@ export function LegsTable({ run }: { run: CombinedRun }) {
           render: (row) =>
             row.summary.annualAlpha == null
               ? '–'
-              : `${fmtSignedPercent(row.summary.annualAlpha * 100)}${row.summary.alphaT == null ? '' : ` (${row.summary.alphaT.toFixed(2)})`}`,
+              : `${fmtSignedPercent(row.summary.annualAlpha * 100)}${row.summary.alphaT == null ? '' : ` (${fmtRatio(row.summary.alphaT, 2)})`}`,
         },
         {
           key: 'drawdown',
@@ -147,7 +148,7 @@ export function LegsTable({ run }: { run: CombinedRun }) {
           header: 'Beta to its currency',
           align: 'right',
           render: (row) =>
-            row.leg.currencyBeta ? `${row.leg.currencyBeta.beta.toFixed(2)} to ${row.leg.currencyBeta.name}` : '–',
+            row.leg.currencyBeta ? `${fmtRatio(row.leg.currencyBeta.beta, 2)} to ${row.leg.currencyBeta.name}` : '–',
         },
       ]}
     />
@@ -197,12 +198,12 @@ export function MarketBetas({ result }: { result: CombinedResult }) {
         rowKey={(row) => row.name}
         columns={[
           { key: 'market', header: 'Market', card: 'title', render: (row) => row.name },
-          { key: 'beta', header: 'Beta', card: 'sub', align: 'right', render: (row) => row.beta.toFixed(2) },
+          { key: 'beta', header: 'Beta', card: 'sub', align: 'right', render: (row) => fmtRatio(row.beta, 2) },
           {
             key: 'range',
             header: '95% between',
             align: 'right',
-            render: (row) => `${row.low.toFixed(2)} and ${row.high.toFixed(2)}`,
+            render: (row) => `${fmtRatio(row.low, 2)} and ${fmtRatio(row.high, 2)}`,
           },
           { key: 't', header: 't', align: 'right', render: (row) => ratio(row.t) },
         ]}
@@ -210,7 +211,7 @@ export function MarketBetas({ result }: { result: CombinedResult }) {
       <p className="hint">
         Alpha after them {fmtSignedPercent(markets.annualAlpha * 100)} a year (95% between{' '}
         {fmtSignedPercent(markets.annualAlphaLow * 100)} and {fmtSignedPercent(markets.annualAlphaHigh * 100)}), R²{' '}
-        {markets.rSquared.toFixed(2)} over {fmtCount(markets.days)} days.
+        {fmtRatio(markets.rSquared, 2)} over {fmtCount(markets.days)} days.
       </p>
       {markets.merged.map((note) => (
         <p key={note} className="hint">
@@ -248,7 +249,7 @@ export function CorrelationMatrix({ result }: { result: CombinedResult }) {
     const strength = Math.round(Math.min(1, Math.abs(value)) * 85)
     return `color-mix(in oklab, ${value >= 0 ? 'var(--grey-7)' : 'var(--warn-5)'} ${strength}%, var(--bg))`
   }
-  const name = (i: number, j: number) => `${labels[i]} and ${labels[j]}: ${values[i]![j]!.toFixed(2)}`
+  const name = (i: number, j: number) => `${labels[i]} and ${labels[j]}: ${fmtRatio(values[i]![j]!, 2)}`
   return (
     <div className="stack-sm">
       {correlation.stressValues ? (
@@ -311,7 +312,7 @@ export function CorrelationMatrix({ result }: { result: CombinedResult }) {
                   className="cell-value"
                   fill={i !== j && Math.abs(value) > 0.55 ? 'var(--bg)' : 'var(--fg)'}
                 >
-                  {value.toFixed(2)}
+                  {fmtRatio(value, 2)}
                 </text>
               </g>
             )),
@@ -460,8 +461,8 @@ export function CombinedNotes({ result }: { result: CombinedResult }) {
         {result.daysPerYear === 261
           ? '261 days: every leg trades on weekdays only'
           : '365 days: a leg trades every day'}
-        . Held together at most {result.exposure.maxLeverage.toFixed(2)}× the combined equity (
-        {fmtMoney(result.exposure.maxGross, result.currency)}), {result.exposure.averageLeverage.toFixed(2)}× on
+        . Held together at most {fmtRatio(result.exposure.maxLeverage, 2)}× the combined equity (
+        {fmtMoney(result.exposure.maxGross, result.currency)}), {fmtRatio(result.exposure.averageLeverage, 2)}× on
         average.
       </p>
       {result.overlaps.length ? (
@@ -480,7 +481,7 @@ export function CombinedNotes({ result }: { result: CombinedResult }) {
 /** How the combined scenarios were made, in a sentence. */
 function combinedMadeBy(mc: CombinedScenarios): string {
   if (mc.method === 'Bootstrap')
-    return `Made by the bootstrap: whole UTC days of real moves, in blocks of about ${(mc.meanBlockDays ?? 1).toFixed(0)} days, the same days for every market.`
+    return `Made by the bootstrap: whole UTC days of real moves, in blocks of about ${fmtRatio(mc.meanBlockDays ?? 1, 0)} days, the same days for every market.`
   return 'Made by Brownian motion: each market a random walk with its own real drift and volatility, the markets correlated as they were.'
 }
 
@@ -502,7 +503,7 @@ export function CombinedMonteCarlo({ mc, currency }: { mc: CombinedScenarios; cu
       </p>
       {pairs.length ? (
         <p className="hint">
-          Correlations used: {pairs.map((pair) => `${pair.first} and ${pair.second} ${pair.value.toFixed(2)}`).join('; ')}.
+          Correlations used: {pairs.map((pair) => `${pair.first} and ${pair.second} ${fmtRatio(pair.value, 2)}`).join('; ')}.
         </p>
       ) : null}
       <ScenarioOutcomes summary={mc.summary} times={mc.times} real={mc.real} finals={mc.finals} paths={mc.paths} method={mc.method} seed={mc.seed} />

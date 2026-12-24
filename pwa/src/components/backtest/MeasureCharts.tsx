@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { dayTime } from '../../backtest/runs.ts'
 import type { RollingPoint } from '../../engine/types.ts'
 import { fmtPercent } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { Chart, type ChartLine } from '../Chart.tsx'
 
 /**
@@ -34,5 +35,5 @@ const series = (points: RollingPoint[], key: 'beta' | 'sharpe') =>
 
 function range(points: RollingPoint[], key: 'beta' | 'sharpe'): string {
   const values = points.flatMap((point) => (point[key] == null ? [] : [point[key]!]))
-  return values.length ? `${Math.min(...values).toFixed(2)} to ${Math.max(...values).toFixed(2)}` : 'no values'
+  return values.length ? `${fmtRatio(Math.min(...values), 2)} to ${fmtRatio(Math.max(...values), 2)}` : 'no values'
 }

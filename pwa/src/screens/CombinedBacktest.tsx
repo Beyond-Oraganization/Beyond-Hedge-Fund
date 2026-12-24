@@ -58,6 +58,7 @@ import type { BacktestJob } from '../engine/engine.ts'
 import type { DeviceBacktest, EngineRequest, PathMethod } from '../engine/types.ts'
 import { keepsEverything } from '../storage/local-store.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedPercent, fmtTime, tone } from '../format.ts'
+import { fmtRatio } from '../language/numbers.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { db } from '../state/db.ts'
 import type { StrategyDefinition } from '../api/parse/strategies.ts'
@@ -511,13 +512,13 @@ export default function CombinedBacktest() {
                 key: 'sharpe',
                 header: 'Sharpe',
                 align: 'right',
-                render: (run) => run.combined.returns?.sharpe.toFixed(2) ?? '–',
+                render: (run) => fmtRatio(run.combined.returns?.sharpe, 2),
               },
               {
                 key: 'dr',
                 header: 'Diversification',
                 align: 'right',
-                render: (run) => run.combined.diversificationRatio?.toFixed(2) ?? '–',
+                render: (run) => fmtRatio(run.combined.diversificationRatio, 2),
               },
               {
                 key: 'above',

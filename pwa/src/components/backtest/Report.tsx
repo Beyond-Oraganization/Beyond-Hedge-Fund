@@ -4,6 +4,7 @@ import { isDeviceRun, METHOD_NAMES, type KeptScenarios, type SavedRun } from '..
 import type { PathMethod, ScenarioSummary } from '../../engine/types.ts'
 import { verdictOf } from '../../backtest/verdict.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedPercent } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { useSettings } from '../../state/settings.ts'
 import { DataTable } from '../DataTable.tsx'
 import { Callout, Figure } from '../ui.tsx'
@@ -67,7 +68,7 @@ function madeBy(mc: KeptScenarios): string {
   if (mc.method === 'Bootstrap')
     return `Made by the bootstrap: real candle moves of this market, glued in blocks of about ${fmtCount(mc.meanBlockLength)} candles taken from random places.`
   const drift = (mc.drift ?? 0) * 100
-  return `Made by Brownian motion: a random walk with the real drift (${drift > 0 ? '+' : ''}${drift.toFixed(4)}%) and volatility (${fmtPercent((mc.volatility ?? 0) * 100, 3)}) per candle.`
+  return `Made by Brownian motion: a random walk with the real drift (${drift > 0 ? '+' : ''}${fmtRatio(drift, 4)}%) and volatility (${fmtPercent((mc.volatility ?? 0) * 100, 3)}) per candle.`
 }
 
 /**
@@ -170,7 +171,7 @@ export function ScenarioOutcomes({
               ...(closedDrawdown ? [{ key: 'dd', header: 'Drawdown, closed', align: 'right' as const, render: (row: Row) => fmtPercent(row.maxDrawdownPercent) }] : []),
               ...(marked ? [{ key: 'marked', header: 'Drawdown, marked', align: 'right' as const, render: (row: Row) => fmtPercent(row.equityDrawdownPercent ?? row.maxDrawdownPercent) }] : []),
               ...(summary.percentiles.some((row) => row.sharpe != null)
-                ? [{ key: 'sharpe', header: 'Sharpe', align: 'right' as const, render: (row: Row) => row.sharpe?.toFixed(2) ?? '–' }]
+                ? [{ key: 'sharpe', header: 'Sharpe', align: 'right' as const, render: (row: Row) => fmtRatio(row.sharpe, 2) }]
                 : []),
             ]}
           />

@@ -1,8 +1,9 @@
 import type { SessionSizing, Signal, TickOutcome, TickReport } from './api/types.ts'
 import { fmtMoney, fmtPercent } from './format.ts'
+import { fmtRatio, fmtShort } from './language/numbers.ts'
 
 /** A percent as the bot writes it in sentences: at most two decimals, no trailing zeros ("50%", "8.75%"). */
-const percent = (value: number | null | undefined) => (value == null ? '–' : `${Number(value.toFixed(2))}%`)
+const percent = (value: number | null | undefined) => (value == null ? '–' : `${fmtShort(value, 2)}%`)
 
 const POSITION_SIDE: Record<string, string> = { Buy: 'long', Sell: 'short' }
 
@@ -61,8 +62,7 @@ export function sizingWords(sizing: SessionSizing | null | undefined): string {
 export function kellyBasisWords(sizing: SessionSizing | null | undefined): string | null {
   const kelly = sizing?.kelly
   if (!kelly) return null
-  const payoff = kelly.estimate.payoffRatio != null ? kelly.estimate.payoffRatio.toFixed(2) : '–'
-  return `backtest #${kelly.backtestId}: ${kelly.estimate.trades} trades, win rate ${fmtPercent(kelly.estimate.winProbability * 100, 1)}, payoff ${payoff}`
+  return `backtest #${kelly.backtestId}: ${kelly.estimate.trades} trades, win rate ${fmtPercent(kelly.estimate.winProbability * 100, 1)}, payoff ${fmtRatio(kelly.estimate.payoffRatio, 2)}`
 }
 
 /**

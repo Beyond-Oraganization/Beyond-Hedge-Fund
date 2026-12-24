@@ -1,6 +1,7 @@
 import type { StrategyInput } from '../api/commands.ts'
 import type { StrategyParameter } from '../api/parse/strategies.ts'
 import type { EngineRequest, MarketSweepSummary, SweepAxis, SweepObjective, SweepProblem, SweepRequest, SweepSummary, SweepTrial, SweepVerdict } from '../engine/types.ts'
+import { roundTo } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
 import { conditionsRequest, readNumber, type ConditionsForm } from './conditions.ts'
 import type { PreparedConversion } from './prepare.ts'
@@ -64,7 +65,7 @@ export function valuesOf(vary: VaryForm, parameter: StrategyParameter): { values
     if (count > MAX_TRIALS) return { error: `That is ${count} values; a sweep runs at most ${MAX_TRIALS} trials.` }
     // Rounded to the step's decimals, so 0.1 steps do not drift to 0.30000000000000004.
     const decimals = (vary.step.split(/[.,]/)[1] ?? '').length
-    values = Array.from({ length: count }, (_, i) => Number((from + i * step).toFixed(decimals)))
+    values = Array.from({ length: count }, (_, i) => roundTo(from + i * step, decimals))
   }
   const outside = values.find((value) => value < parameter.min || value > parameter.max)
   if (outside != null) return { error: `${parameter.name} takes ${parameter.min} to ${parameter.max}; ${outside} is outside.` }

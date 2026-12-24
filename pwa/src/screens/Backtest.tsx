@@ -53,6 +53,7 @@ import { useEngine, useEngineVersion } from '../engine/context.ts'
 import { EngineCancelled } from '../engine/engine.ts'
 import type { PathMethod } from '../engine/types.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
+import { fmtRatio } from '../language/numbers.ts'
 import { useMarkets, useStatus, useStrategies } from '../hooks/data.ts'
 import { keepsEverything } from '../storage/local-store.ts'
 import { db } from '../state/db.ts'
@@ -794,7 +795,7 @@ const COMPARED_ROWS: CompareRow[] = [
     'Sharpe a year',
     (run) =>
       isDeviceRun(run) && run.result.analysis?.returns
-        ? `${run.result.analysis.returns.sharpe.toFixed(2)} (${fmtPercent(run.result.analysis.returns.psr * 100, 0)} likely above 0)`
+        ? `${fmtRatio(run.result.analysis.returns.sharpe, 2)} (${fmtPercent(run.result.analysis.returns.psr * 100, 0)} likely above 0)`
         : '–',
   ],
   [
@@ -802,7 +803,7 @@ const COMPARED_ROWS: CompareRow[] = [
     (run) => {
       const beta = isDeviceRun(run) ? run.result.marketBeta : null
       return beta
-        ? `${beta.beta.toFixed(2)}${beta.betaLow == null || beta.betaHigh == null ? '' : ` [${beta.betaLow.toFixed(2)}, ${beta.betaHigh.toFixed(2)}]`}`
+        ? `${fmtRatio(beta.beta, 2)}${beta.betaLow == null || beta.betaHigh == null ? '' : ` [${fmtRatio(beta.betaLow, 2)}, ${fmtRatio(beta.betaHigh, 2)}]`}`
         : '–'
     },
   ],
@@ -811,7 +812,7 @@ const COMPARED_ROWS: CompareRow[] = [
     (run) => {
       const beta = isDeviceRun(run) ? run.result.marketBeta : null
       return beta
-        ? `${fmtSignedPercent(beta.annualAlpha * 100)}${beta.alphaT == null ? '' : ` (t ${beta.alphaT.toFixed(2)})`}`
+        ? `${fmtSignedPercent(beta.annualAlpha * 100)}${beta.alphaT == null ? '' : ` (t ${fmtRatio(beta.alphaT, 2)})`}`
         : '–'
     },
   ],

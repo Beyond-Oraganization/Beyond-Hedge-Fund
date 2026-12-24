@@ -1,5 +1,6 @@
 import type { AlphaEvidence, MarketBeta, ReturnStats, SharpeEvidence } from '../engine/types.ts'
 import { fmtPercent, fmtSignedPercent } from '../format.ts'
+import { fmtRatio } from '../language/numbers.ts'
 import type { DeviceResult } from './runs.ts'
 
 /**
@@ -27,13 +28,13 @@ function betaAndAlpha(beta: MarketBeta, market: string): string[] {
       : beta.beta < 0.5 && beta.inMarketPercent < 50 && luck
         ? 'Less exposure, not necessarily skill: '
         : ''
-  const r2 = `R² ${beta.rSquared.toFixed(2)}`
+  const r2 = `R² ${fmtRatio(beta.rSquared, 2)}`
   const linked = beta.betaLow != null && beta.betaHigh != null && beta.betaLow <= 0 && beta.betaHigh >= 0
   const moves = linked
-    ? `no clear link to ${market} (beta ${beta.beta.toFixed(2)}, ${r2}).`
+    ? `no clear link to ${market} (beta ${fmtRatio(beta.beta, 2)}, ${r2}).`
     : beta.beta < 0
-      ? `moves against ${market}, ${Math.abs(beta.beta).toFixed(2)}× its daily move (${r2}).`
-      : `moves ${beta.beta.toFixed(2)}× with ${market} (${r2}).`
+      ? `moves against ${market}, ${fmtRatio(Math.abs(beta.beta), 2)}× its daily move (${r2}).`
+      : `moves ${fmtRatio(beta.beta, 2)}× with ${market} (${r2}).`
   const first = reading ? `${reading}${moves}` : `${moves[0]!.toUpperCase()}${moves.slice(1)}`
   return [first, alphaSentence(beta)]
 }
@@ -41,7 +42,7 @@ function betaAndAlpha(beta: MarketBeta, market: string): string[] {
 function alphaSentence(beta: MarketBeta): string {
   const alpha = `Alpha ${fmtSignedPercent(beta.annualAlpha * 100)} a year`
   if (beta.alphaT == null) return `${alpha}.`
-  const t = `t ${beta.alphaT.toFixed(2)}`
+  const t = `t ${fmtRatio(beta.alphaT, 2)}`
   return {
     Luck: `${alpha} can't be told apart from luck (${t}).`,
     Suggestive: `${alpha} is suggestive (${t}): it has to hold out of sample.`,
@@ -50,7 +51,7 @@ function alphaSentence(beta: MarketBeta): string {
 }
 
 function sharpeSentence(returns: ReturnStats): string {
-  const sharpe = `Sharpe ${returns.sharpe.toFixed(2)} [${returns.sharpeLow.toFixed(2)}, ${returns.sharpeHigh.toFixed(2)}], ${fmtPercent(returns.psr * 100, 0)} likely above 0.`
+  const sharpe = `Sharpe ${fmtRatio(returns.sharpe, 2)} [${fmtRatio(returns.sharpeLow, 2)}, ${fmtRatio(returns.sharpeHigh, 2)}], ${fmtPercent(returns.psr * 100, 0)} likely above 0.`
   return returns.sharpeApproximate ? `${sharpe} Approximate: one day's return follows the day before's.` : sharpe
 }
 
