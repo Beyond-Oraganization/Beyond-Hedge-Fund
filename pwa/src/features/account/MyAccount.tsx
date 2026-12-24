@@ -10,6 +10,7 @@ import { clockOffset } from '../../hooks/session.ts'
 import { Card, EmptyState } from '../../shared/ui/index.ts'
 import { AccountSwitch } from '../accounts/AccountSwitch.tsx'
 import { AddAccountForm } from '../accounts/AddAccountForm.tsx'
+import { useBrokers } from '../accounts/useBrokers.ts'
 import { AccountBand } from './AccountBand.tsx'
 import { PositionsTable } from './PositionsTable.tsx'
 import { SessionStats } from './SessionStats.tsx'
@@ -56,6 +57,18 @@ export function TradingAccount({ login, name = null, preview = false }: { login:
   )
 }
 
+const either = new Intl.ListFormat('en', { type: 'disjunction' })
+
+/** In place of the form in the demo, where somebody could paste their real keys. */
+function AddNothingHere() {
+  const { brokers } = useBrokers()
+  return (
+    <Card title="Add a trading account">
+      <p className="k-hint">As a client you add your own account at {either.format(brokers.map((broker) => broker.label))} here. The demo has two practice accounts of its own: never type the keys of a real one here.</p>
+    </Card>
+  )
+}
+
 /**
  * A client's Trading account place: their account, or a choice of them when the fund linked several, and adding one. The form
  * keeps its place whatever the accounts above it do, so its answer stays on screen while the new account is read in.
@@ -93,9 +106,7 @@ export default function MyAccount() {
       <Section>
         <div className="k-stack k-narrow">
           {demo ? (
-            <Card title="Add a trading account">
-              <p className="k-hint">As a client you add your own account at cTrader or Bybit here. The demo has two practice accounts of its own: never type the keys of a real one here.</p>
-            </Card>
+            <AddNothingHere />
           ) : (
             <AddAccountForm />
           )}

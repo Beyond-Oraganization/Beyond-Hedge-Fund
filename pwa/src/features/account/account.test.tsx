@@ -6,9 +6,10 @@ import { setupServer } from 'msw/node'
 import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createBot, type MockBot } from '../../../mock-bot/bot.mjs'
+import { brokers } from '../../../mock-bot/brokers.mjs'
 import { queryClient } from '../../api/bot.ts'
 import type { CommandResult } from '../../api/types.ts'
-import { useConnections } from '../../state/connections.ts'
+import { useConnections, type DemoVisit } from '../../state/connections.ts'
 import MyAccount, { TradingAccount } from './MyAccount.tsx'
 
 /**
@@ -26,6 +27,9 @@ let accounts: string[] = ['demo']
 let estimated = false
 /** What the bot says to know about the balance, as for a Bybit account holding other coins. */
 let note: string | null = null
+/** The broker of the account shown, and who asks for the list of brokers. */
+let broker: string | null = null
+let role = 'client'
 
 const server = setupServer(
   http.post(`${BOT_URL}/`, async ({ request }) => {
@@ -36,7 +40,8 @@ const server = setupServer(
       const json = accounts.map((login, i) => ({ login, broker: 'CTrader', mode: 'Demo', current: i === 0, connected: true, balance: 1000, currency: 'EUR', strategies: 0 }))
       return HttpResponse.json({ command: args.join(' '), exitCode: 0, ok: true, elapsedMs: 1, output: '', blocks: [], error: null, json } satisfies CommandResult)
     }
-    const result = await bot.run(args)
+    const result = args[0] === 'brokers' ? brokers(args, { login: 'someone', role }) : await bot.run(args)
+    if (broker && args[0] === 'session') (result.json as { account: { broker: string } }).account.broker = broker
     if (args[0] === 'session') (result.json as { account: { note: string | null } }).account.note = note
     if (estimated && args[0] === 'session') for (const position of (result.json as { positions: { marginEstimated: boolean }[] }).positions) position.marginEstimated = true
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 7, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
@@ -44,9 +49,9 @@ const server = setupServer(
 )
 
 let n = 0
-function show(element: React.ReactElement, path = '/my-account') {
+function show(element: React.ReactElement, path = '/my-account', demo?: DemoVisit) {
   const id = `account-${++n}`
-  useConnections.setState({ loaded: true, connections: [{ id, name: 'Test bot', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0 }], activeId: id, keys: { [id]: KEY } })
+  useConnections.setState({ loaded: true, connections: [{ id, name: 'Test bot', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0, demo }], activeId: id, keys: { [id]: KEY } })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>
@@ -61,6 +66,8 @@ beforeEach(() => {
   accounts = ['demo']
   estimated = false
   note = null
+  broker = null
+  role = 'client'
 })
 afterEach(() => {
   cleanup()
@@ -114,6 +121,24 @@ describe('a client’s Trading account', () => {
     expect(close.account).toBe('demo')
   })
 
+  it.each([
+    { at: 'cTrader', as: 'client', says: 'The bot asks cTrader DEMO to close the position at the market price.' },
+    { at: 'Bybit', as: 'client', says: 'The bot asks Bybit DEMO to close the position at the market price. Bybit keeps one position per side: this closes your whole XAUUSD Buy position.' },
+    { at: 'Sample Exchange', as: 'staff', says: 'The bot asks Sample Exchange DEMO to close the position at the market price. Sample Exchange keeps all trades in XAUUSD as one position: this closes all of them on this account.' },
+    // A client's list leaves out what the fund does not offer them, though the fund may have added them an account there.
+    { at: 'Sample Exchange', as: 'client', says: 'The bot asks Sample Exchange DEMO to close the position at the market price. Sample Exchange may keep all trades in XAUUSD as one position. If so, this closes all of them.' },
+  ])('says before closing what else closes with it, at $at for $as', async ({ at, as, says }) => {
+    broker = at
+    role = as
+    const user = userEvent.setup()
+    show(<MyAccount />)
+    const table = within(await screen.findByRole('table', { name: /Open positions/ }))
+    await waitForRequest((request) => request.args[0] === 'brokers')
+
+    await user.click(table.getAllByRole('button', { name: 'Close' })[0]!)
+    expect(await within(await screen.findByRole('dialog')).findByText(says)).toBeInTheDocument()
+  })
+
   it('offers a choice when the fund linked several accounts, and keeps it in the address', async () => {
     accounts = ['demo', 'second']
     const user = userEvent.setup()
@@ -151,6 +176,13 @@ describe('a client’s Trading account', () => {
     const table = within(await screen.findByRole('table', { name: /Open positions/ }))
     expect(table.getByText(/^≈ 1\d\d\.\d\d EUR$/)).toBeInTheDocument()
     expect(screen.getByText(/≈ before a margin: worked out from the account’s leverage, since cTrader does not report it per position/)).toBeInTheDocument()
+  })
+
+  it('names the bot’s brokers in the demo, and takes no keys there', async () => {
+    role = 'staff'
+    show(<MyAccount />, '/my-account', { email: 'anna@example.com', mayWrite: false, seed: 1, skipped: 0, tried: [], token: null, toldAt: null, askedAt: null, askTold: false })
+    expect(await screen.findByText(/^As a client you add your own account at cTrader, Bybit, or Sample Exchange here\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add the account' })).toBeNull()
   })
 
   it('shows staff a client’s account without Close', async () => {
