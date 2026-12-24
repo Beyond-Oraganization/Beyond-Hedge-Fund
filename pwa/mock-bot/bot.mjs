@@ -1,6 +1,7 @@
 // A simulated Beyond Bot for development, tests and screenshots. It answers commands the way the real bot's
 // HTTP command API does (Api/CommandRunner.cs, Api/OutputRecorder.cs): the same blocks, table columns, grid rows,
 // texts, exit codes and error hints, with markets, a broker account, strategies and orders kept in memory.
+import { brokerAsking, brokerNamed, modeAt } from './brokers.mjs'
 import * as F from './format.mjs'
 
 export const INTERVALS = [
@@ -270,13 +271,11 @@ export function createBot(options = {}) {
   const books = new Map()
   /** A registered account, or one `fund add-account` made (clients.mjs); anything unknown is a cTrader practice account. */
   const kindOf = (login) => users.get(login.toLowerCase()) ?? options.dataSources?.().accountOf(login) ?? { broker: 'CTrader', mode: 'Demo' }
-  const atBroker = ({ broker, mode }) =>
-    fair
-      // Empty until money is paid in, so its first deposit is on its records like every other.
-      ? { broker: broker === 'Bybit' ? 'Bybit' : 'cTrader', mode, accountId: String((broker === 'Bybit' ? 24017000 : 5012345) + books.size), balance: 0, currency: broker === 'Bybit' ? 'USDT' : 'EUR', leverage: broker === 'Bybit' ? 10 : 30 }
-    : broker === 'Bybit'
-      ? { broker: 'Bybit', mode, accountId: String(24017000 + books.size), balance: 5000, currency: 'USDT', leverage: 10 }
-      : { broker: 'cTrader', mode, accountId: String(5012345 + books.size), balance: 10000, currency: 'EUR', leverage: 30 }
+  const atBroker = ({ broker: name, mode }) => {
+    const { label, opens } = brokerNamed(name)
+    // Fair: empty until money is paid in, so its first deposit is on its records like every other.
+    return { broker: label, mode, ...opens, accountId: String(opens.accountId + books.size), balance: fair ? 0 : opens.balance }
+  }
   function bookOf(login) {
     const key = login.toLowerCase()
     if (!books.has(key))
@@ -826,7 +825,7 @@ export function createBot(options = {}) {
     const mode = (user?.mode ?? 'Demo') === 'Live' ? 'LIVE' : 'DEMO'
     o.text(`Connecting to ${user?.broker ?? 'CTrader'} ${mode === 'LIVE' ? 'LIVE' : 'Demo'}…`)
     o.text(`✓ Welcome, ${s.user}.`)
-    o.text(`  ${user?.broker === 'Bybit' ? 'Bybit' : 'cTrader'} ${mode} account ${s.account.accountId}: balance ${F.money(s.account.balance, s.account.currency)}, ${s.positions.length} open position(s). Run session for details.`)
+    o.text(`  ${s.account.broker} ${mode} account ${s.account.accountId}: balance ${F.money(s.account.balance, s.account.currency)}, ${s.positions.length} open position(s). Run session for details.`)
   }
 
   const describeAccount = (login, current) => {
@@ -855,7 +854,7 @@ export function createBot(options = {}) {
         x.grid([
           ['Version', `${VERSION}, up ${F.duration((now() - startedAt) / 1000)}`],
           ['Database', s.databaseDown ? 'unavailable (Cannot reach MySQL at localhost:3306.)' : 'connected in 3 ms: BeyondBotDB@localhost:3306, schema v2'],
-          ['User', s.user ?? 'not logged in'], ['Broker', s.user ? `connected to ${users.get(s.user.toLowerCase())?.broker === 'Bybit' ? 'Bybit' : 'cTrader'} ${users.get(s.user.toLowerCase())?.mode === 'Live' ? 'LIVE' : 'DEMO'}` : 'connects after login'],
+          ['User', s.user ?? 'not logged in'], ['Broker', s.user ? `connected to ${s.account.broker} ${s.account.mode === 'Live' ? 'LIVE' : 'DEMO'}` : 'connects after login'],
           ['Trading', `${s.sessions.size} strategy session(s)`], ['Credentials', '/var/lib/beyondbot/Credentials'], ['Log', snapshotLog()],
         ]),
       )
@@ -944,18 +943,21 @@ export function createBot(options = {}) {
     register: (o, argv) => {
       const { pos, opt } = readArgs(argv, { '--password': { value: true }, '--credential': { value: true, multiple: true }, '--broker': { value: true }, '--mode': { value: true }, '--confirm-live': {} })
       const login = pos[0]
-      const broker = { ctrader: 'CTrader', bybit: 'Bybit' }[String(opt.broker ?? 'ctrader').toLowerCase()]
-      if (!broker) throw new Exit(1, `Unknown broker '${opt.broker}'. Use one of: CTrader, Bybit.`)
-      const mode = { demo: 'Demo', live: 'Live' }[String(opt.mode ?? 'demo').toLowerCase()]
-      if (!mode) throw new Exit(1, `Unknown mode '${opt.mode}'. Use Demo or Live.`)
-      const fields = broker === 'Bybit' ? ['API_KEY', 'API_SECRET'] : ['CLIENT_ID', 'CLIENT_SECRET', 'ACCESS_TOKEN', 'REFRESH_TOKEN', 'ACCOUNT_ID']
+      if (!['demo', 'live'].includes(String(opt.mode ?? 'demo').toLowerCase())) throw new Exit(1, `Unknown mode '${opt.mode}'. Use Demo or Live.`)
+      let where, mode
+      try {
+        where = brokerNamed(String(opt.broker ?? 'CTrader'))
+        mode = modeAt(where, String(opt.mode ?? 'demo'))
+      } catch (error) {
+        throw new Exit(1, error.message)
+      }
+      const broker = where.name
       const credentials = {}
       for (const pair of opt.credential ?? []) {
         const at = pair.indexOf('=')
         if (at <= 0) throw new Exit(1, 'Write each credential as --credential KEY=VALUE, e.g. --credential CLIENT_ID=12345.')
         const key = pair.slice(0, at).toUpperCase()
-        if (!['CLIENT_ID', 'CLIENT_SECRET', 'ACCESS_TOKEN', 'REFRESH_TOKEN', 'ACCOUNT_ID', 'API_KEY', 'API_SECRET'].includes(key))
-          throw new Exit(1, `Unknown credential '${key}'. Use one of: CLIENT_ID, CLIENT_SECRET, ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_ID, API_KEY, API_SECRET.`)
+        if (!brokerAsking(key)) throw new Exit(1, `Unknown credential '${key}'. Use one of: CLIENT_ID, CLIENT_SECRET, ACCESS_TOKEN, REFRESH_TOKEN, ACCOUNT_ID, API_KEY, API_SECRET.`)
         if (key in credentials) throw new Exit(1, `--credential ${key} is given twice.`)
         credentials[key] = pair.slice(at + 1)
       }
@@ -967,11 +969,10 @@ export function createBot(options = {}) {
       if (opt.password.length < 8) throw new Exit(1, 'A password has at least 8 characters.')
       if (mode === 'Live' && !opt['confirm-live']) throw new Exit(1, `Register '${login}' as a LIVE ${broker} account? Its strategies trade real money. Pass --confirm-live to confirm without being asked.`)
       for (const key of Object.keys(credentials))
-        if (!fields.includes(key)) throw new Exit(1, `${key} is a ${broker === 'Bybit' ? 'CTrader' : 'Bybit'} field; this account trades through ${broker}.`)
-      const required = broker === 'Bybit' ? [['API_KEY', 'API key'], ['API_SECRET', 'API secret']] : [['CLIENT_ID', 'Client ID'], ['CLIENT_SECRET', 'Client secret'], ['ACCESS_TOKEN', 'Access token'], ['ACCOUNT_ID', 'Account ID']]
-      for (const [key, label] of required)
+        if (!where.fields.some((field) => field.key === key)) throw new Exit(1, `${key} is a ${brokerAsking(key).name} field; this account trades through ${broker}.`)
+      for (const { key, label } of where.fields.filter((field) => field.required))
         if (!credentials[key]) throw new Exit(1, `${label} is required; pass it with --credential ${key}=….`)
-      if (broker === 'CTrader' && !/^\d+$/.test(credentials.ACCOUNT_ID)) throw new Exit(1, 'The account ID is a number.')
+      if (credentials.ACCOUNT_ID && !/^\d+$/.test(credentials.ACCOUNT_ID)) throw new Exit(1, 'The account ID is a number.')
       users.set(login.toLowerCase(), { login, password: opt.password, credentials, broker, mode })
       o.text(`✓ Registered ${login} (${broker} ${mode === 'Live' ? 'LIVE' : 'DEMO'}); credentials encrypted in /var/lib/beyondbot/Credentials. Log in with: login ${login}`)
     },

@@ -27,6 +27,7 @@ const RULES = {
   portfolio: 'client', activity: 'client', statement: 'client',
   'menu list': 'client', 'session strategies': 'client', session: 'client', 'orders close': 'client', 'session system': 'staff', 'fund add-account': 'client', 'trading start': 'client', 'trading check': 'client', 'trading stop': 'client',
   'menu add': 'owner', 'menu change': 'owner', 'menu withdraw': 'owner', 'clients limits': 'staff',
+  brokers: 'client',
   accounts: 'client', use: 'client', balance: 'client', positions: 'client', 'trading status': 'client', 'orders list': 'client',
   status: 'staff', audit: 'staff', login: 'staff', logout: 'staff',
   'market list': 'staff', 'market add': 'staff', 'market sync': 'staff', 'candles show': 'staff', 'candles export': 'staff', 'candles oldest': 'staff',
