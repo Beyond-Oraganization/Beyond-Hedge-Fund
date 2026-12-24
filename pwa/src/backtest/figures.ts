@@ -1,4 +1,5 @@
 import { arrow, fmtCount, fmtElapsed, fmtMoney, fmtNumber, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
+import { fmtRatio } from '../language/numbers.ts'
 import { kellyBasisWords, sizingWords } from '../words.ts'
 import { isDeviceRun, type DeviceResult, type SavedRun } from './runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from './verdict.ts'
@@ -39,7 +40,7 @@ export function figuresOf(run: SavedRun): { headline: Headline[]; groups: Figure
 function costRows(r: DeviceResult, cur: string): [label: string, value: string][] {
   const costs = r.analysis?.costs
   if (!costs) return []
-  const sharpe = (value: number | null) => (value == null ? '–' : value.toFixed(2))
+  const sharpe = (value: number | null) => fmtRatio(value, 2)
   return [
     ['Costs paid', `${fmtMoney(costs.paid, cur)} by the closed trades`],
     ['Before and after costs', `${fmtSignedMoney(costs.grossProfitLoss, cur)} before, ${fmtSignedMoney(costs.netProfitLoss, cur)} after`],
@@ -48,7 +49,7 @@ function costRows(r: DeviceResult, cur: string): [label: string, value: string][
       'Break-even',
       costs.breakEvenMultiple == null
         ? `none: ${costs.breakEvenMissing ?? ''}`
-        : `the Sharpe ratio stays above 0 up to about ${costs.breakEvenMultiple.toFixed(1)}× these costs (approximate: the sizing does not follow them)`,
+        : `the Sharpe ratio stays above 0 up to about ${fmtRatio(costs.breakEvenMultiple, 1)}× these costs (approximate: the sizing does not follow them)`,
     ],
   ]
 }
@@ -62,13 +63,13 @@ function kellyRows(r: DeviceResult): [label: string, value: string][] {
   if (kelly.openTogether >= 1.05 && kelly.concurrencyAdjustedPercent != null && !kelly.net.whyUnusable)
     rows.push([
       'Kelly per position',
-      `${fmtPercent(kelly.concurrencyAdjustedPercent)} of the balance: Kelly over the ${kelly.openTogether.toFixed(1)} positions open together on average, which are nearly one bet`,
+      `${fmtPercent(kelly.concurrencyAdjustedPercent)} of the balance: Kelly over the ${fmtRatio(kelly.openTogether, 1)} positions open together on average, which are nearly one bet`,
     ])
   return rows
 }
 
 const kellyWords = (kelly: DeviceResult['kelly']) =>
-  kelly.whyUnusable ? `not usable: ${kelly.whyUnusable}` : `${fmtPercent(kelly.percent)} of the balance (win rate ${fmtPercent(kelly.winProbability * 100, 1)}, payoff ${kelly.payoffRatio?.toFixed(2) ?? '–'})`
+  kelly.whyUnusable ? `not usable: ${kelly.whyUnusable}` : `${fmtPercent(kelly.percent)} of the balance (win rate ${fmtPercent(kelly.winProbability * 100, 1)}, payoff ${fmtRatio(kelly.payoffRatio, 2)})`
 
 /** The five figures a run from engine 2.7.0 on heads with. */
 function measuredHeadline(r: DeviceResult, cur: string): Headline[] {
@@ -80,19 +81,19 @@ function measuredHeadline(r: DeviceResult, cur: string): Headline[] {
   return [
     { label: 'Return', value: `${arrow(r.profitLoss)}${fmtSignedPercent(r.returnPercent)}`, sub: `${fmtSignedMoney(r.profitLoss, cur)}, final equity ${fmtMoney(r.finalEquity ?? r.finalBalance, cur)}${costs ? `, after ${fmtMoney(costs.paid, cur)} of costs` : ''}`, tone: tone(r.profitLoss) },
     returns
-      ? { label: 'Sharpe a year', value: returns.sharpe.toFixed(2), sub: `[${returns.sharpeLow.toFixed(2)}, ${returns.sharpeHigh.toFixed(2)}] · ${fmtPercent(returns.psr * 100, 0)} likely above 0`, tone: sharpeTone(returns.psrEvidence) }
+      ? { label: 'Sharpe a year', value: fmtRatio(returns.sharpe, 2), sub: `[${fmtRatio(returns.sharpeLow, 2)}, ${fmtRatio(returns.sharpeHigh, 2)}] · ${fmtPercent(returns.psr * 100, 0)} likely above 0`, tone: sharpeTone(returns.psrEvidence) }
       : { label: 'Sharpe a year', value: '–', sub: r.analysis?.returnsMissing ?? undefined, tone: 'mute' },
     beta
-      ? { label: `Beta to ${r.market.symbol}`, value: beta.beta.toFixed(2), sub: `${interval(beta.betaLow, beta.betaHigh)}R² ${beta.rSquared.toFixed(2)}` }
+      ? { label: `Beta to ${r.market.symbol}`, value: fmtRatio(beta.beta, 2), sub: `${interval(beta.betaLow, beta.betaHigh)}R² ${fmtRatio(beta.rSquared, 2)}` }
       : { label: `Beta to ${r.market.symbol}`, value: '–', sub: r.marketBetaMissing ?? undefined, tone: 'mute' },
     beta
-      ? { label: 'Alpha a year', value: fmtSignedPercent(beta.annualAlpha * 100), sub: beta.alphaT == null ? undefined : `t ${beta.alphaT.toFixed(2)} · ${alphaWords(beta.alphaEvidence)}`, tone: alphaTone(beta.annualAlpha, beta.alphaEvidence) }
+      ? { label: 'Alpha a year', value: fmtSignedPercent(beta.annualAlpha * 100), sub: beta.alphaT == null ? undefined : `t ${fmtRatio(beta.alphaT, 2)} · ${alphaWords(beta.alphaEvidence)}`, tone: alphaTone(beta.annualAlpha, beta.alphaEvidence) }
       : { label: 'Alpha a year', value: '–', tone: 'mute' },
     { label: 'Drawdown, marked', value: fmtPercent(drawdowns.maxDrawdownPercent), sub: longest, tone: drawdowns.maxDrawdownPercent < 0 ? 'loss' : null },
   ]
 }
 
-const interval = (low: number | undefined, high: number | undefined) => (low == null || high == null ? '' : `[${low.toFixed(2)}, ${high.toFixed(2)}] · `)
+const interval = (low: number | undefined, high: number | undefined) => (low == null || high == null ? '' : `[${fmtRatio(low, 2)}, ${fmtRatio(high, 2)}] · `)
 
 /** The Sharpe ratio and its companions. */
 function riskAdjustedRows(r: DeviceResult): [label: string, value: string][] {
@@ -101,15 +102,15 @@ function riskAdjustedRows(r: DeviceResult): [label: string, value: string][] {
   const rows: [string, string][] = []
   if (returns) {
     rows.push(
-      ['Sharpe a year', `${returns.sharpe.toFixed(2)}, 95% between ${returns.sharpeLow.toFixed(2)} and ${returns.sharpeHigh.toFixed(2)}${returns.sharpeApproximate ? ' (approximate: one day’s return follows the day before’s)' : ''}`],
+      ['Sharpe a year', `${fmtRatio(returns.sharpe, 2)}, 95% between ${fmtRatio(returns.sharpeLow, 2)} and ${fmtRatio(returns.sharpeHigh, 2)}${returns.sharpeApproximate ? ' (approximate: one day’s return follows the day before’s)' : ''}`],
       ['Likely above 0', `${fmtPercent(returns.psr * 100, 1)} (the probabilistic Sharpe ratio, over ${fmtCount(returns.days)} days)`],
-      ['Sortino a year', returns.sortino == null ? '– (no day below 0)' : returns.sortino.toFixed(2)],
+      ['Sortino a year', returns.sortino == null ? '– (no day below 0)' : fmtRatio(returns.sortino, 2)],
       ['Volatility a year', fmtPercent(returns.volatility * 100)],
-      ['Skew and kurtosis', `${returns.skew.toFixed(2)} and ${returns.kurtosis.toFixed(2)} (a normal spread has 0 and 3)`],
+      ['Skew and kurtosis', `${fmtRatio(returns.skew, 2)} and ${fmtRatio(returns.kurtosis, 2)} (a normal spread has 0 and 3)`],
       ['A bad day in 20', `${fmtSignedPercent(returns.valueAtRisk * 100)} or worse; those days average ${fmtSignedPercent(returns.expectedShortfall * 100)}`],
     )
   } else rows.push(['Sharpe ratio', `none: ${a.returnsMissing ?? ''}`])
-  rows.push(['Growth a year', a.cagr == null ? '– (under a month)' : fmtSignedPercent(a.cagr * 100)], ['Calmar', a.calmar == null ? '–' : a.calmar.toFixed(2)])
+  rows.push(['Growth a year', a.cagr == null ? '– (under a month)' : fmtSignedPercent(a.cagr * 100)], ['Calmar', a.calmar == null ? '–' : fmtRatio(a.calmar, 2)])
   return rows
 }
 
@@ -123,7 +124,7 @@ function riskRows(r: DeviceResult, cur: string): [label: string, value: string][
       `Fall ${index + 1}`,
       `${fmtPercent(episode.depthPercent)} from ${fmtTime(Date.parse(episode.peak))}, ${episode.recovered ? `back after ${fmtCount(episode.underwaterDays)} days` : `not back after ${fmtCount(episode.underwaterDays)} days`}`,
     ]),
-    ['Held at once', `${fmtCount(exposure.mostOpenAtOnce)} positions at most; ${exposure.maxLeverage.toFixed(2)}× the equity at most, ${exposure.averageLeverage.toFixed(2)}× on average`],
+    ['Held at once', `${fmtCount(exposure.mostOpenAtOnce)} positions at most; ${fmtRatio(exposure.maxLeverage, 2)}× the equity at most, ${fmtRatio(exposure.averageLeverage, 2)}× on average`],
     ...marginRows(r, cur),
   ]
 }
@@ -149,7 +150,7 @@ function marginRows(r: DeviceResult, cur: string): [label: string, value: string
 function tradeRows(r: DeviceResult, cur: string): [label: string, value: string][] {
   const t = r.analysis!.trades
   const rows: [string, string][] = [
-    ['Profit factor', t.profitFactor == null ? '– (no loss)' : t.profitFactor.toFixed(2)],
+    ['Profit factor', t.profitFactor == null ? '– (no loss)' : fmtRatio(t.profitFactor, 2)],
     ['Expectancy', `${fmtSignedPercent(t.expectancyReturn * 100)} a trade, per position`],
     ['Long and short', `${fmtSignedMoney(t.longProfitLoss, cur)} long, ${fmtSignedMoney(t.shortProfitLoss, cur)} short`],
   ]
@@ -226,13 +227,13 @@ function marketRows(r: DeviceResult): [label: string, value: string][] {
   const m = r.marketBeta
   if (m) {
     const riskFree = m.riskFree ? `, after ${fmtPercent(m.riskFree * 100)} a year risk-free` : ''
-    const betaRange = m.betaLow == null || m.betaHigh == null ? '' : ` (95% between ${m.betaLow.toFixed(2)} and ${m.betaHigh.toFixed(2)})`
+    const betaRange = m.betaLow == null || m.betaHigh == null ? '' : ` (95% between ${fmtRatio(m.betaLow, 2)} and ${fmtRatio(m.betaHigh, 2)})`
     const alphaRange =
       m.annualAlphaLow == null || m.annualAlphaHigh == null ? '' : ` (95% between ${fmtSignedPercent(m.annualAlphaLow * 100)} and ${fmtSignedPercent(m.annualAlphaHigh * 100)})`
     return [
-      ['Beta', `${m.beta.toFixed(2)}: ${betaWords(m.beta)}${betaRange}`],
-      ['Alpha', `${fmtSignedPercent(m.annualAlpha * 100)} a year${m.alphaT == null ? '' : `, t ${m.alphaT.toFixed(1)}`}${riskFree}${alphaRange}`],
-      ['Fit', `R² ${m.rSquared.toFixed(2)} over ${fmtCount(m.days)} days`],
+      ['Beta', `${fmtRatio(m.beta, 2)}: ${betaWords(m.beta)}${betaRange}`],
+      ['Alpha', `${fmtSignedPercent(m.annualAlpha * 100)} a year${m.alphaT == null ? '' : `, t ${fmtRatio(m.alphaT, 1)}`}${riskFree}${alphaRange}`],
+      ['Fit', `R² ${fmtRatio(m.rSquared, 2)} over ${fmtCount(m.days)} days`],
       ['In the market', `${fmtPercent(m.inMarketPercent, 0)} of days`],
       ...checkRows(r),
     ]
@@ -247,14 +248,14 @@ function checkRows(r: DeviceResult): [label: string, value: string][] {
   if (!checks) return []
   const rows: [string, string][] = []
   if (checks.lagged)
-    rows.push(['Against the day before', `beta ${checks.lagged.beta.toFixed(2)}${Math.abs(checks.lagged.beta) > 0.2 && checks.lagged.rSquared > 0.1 ? ': look for look-ahead or stale prices' : ': none, as it should be'}`])
+    rows.push(['Against the day before', `beta ${fmtRatio(checks.lagged.beta, 2)}${Math.abs(checks.lagged.beta) > 0.2 && checks.lagged.rSquared > 0.1 ? ': look for look-ahead or stale prices' : ': none, as it should be'}`])
   if (checks.firstHalf && checks.secondHalf)
-    rows.push(['Each half', `beta ${checks.firstHalf.beta.toFixed(2)} then ${checks.secondHalf.beta.toFixed(2)}; alpha ${fmtSignedPercent(checks.firstHalf.annualAlpha * 100)} then ${fmtSignedPercent(checks.secondHalf.annualAlpha * 100)} a year`])
-  if (checks.informationRatio != null) rows.push(['Information ratio', `${checks.informationRatio.toFixed(2)} a year`])
+    rows.push(['Each half', `beta ${fmtRatio(checks.firstHalf.beta, 2)} then ${fmtRatio(checks.secondHalf.beta, 2)}; alpha ${fmtSignedPercent(checks.firstHalf.annualAlpha * 100)} then ${fmtSignedPercent(checks.secondHalf.annualAlpha * 100)} a year`])
+  if (checks.informationRatio != null) rows.push(['Information ratio', `${fmtRatio(checks.informationRatio, 2)} a year`])
   if (checks.buyAndHold)
     rows.push([
       'Holding the market',
-      `${fmtSignedPercent(checks.buyAndHold.returnPercent)}, Sharpe ${checks.buyAndHold.sharpe?.toFixed(2) ?? '–'}, down ${fmtPercent(checks.buyAndHold.maxDrawdownPercent)} at most`,
+      `${fmtSignedPercent(checks.buyAndHold.returnPercent)}, Sharpe ${fmtRatio(checks.buyAndHold.sharpe, 2)}, down ${fmtPercent(checks.buyAndHold.maxDrawdownPercent)} at most`,
     ])
   return rows
 }

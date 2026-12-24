@@ -1,7 +1,9 @@
 import type { StrategyInput } from '../api/commands.ts'
 import type { StrategyParameter } from '../api/parse/strategies.ts'
 import type { EngineRequest, MarketSweepSummary, SweepAxis, SweepObjective, SweepProblem, SweepRequest, SweepSummary, SweepTrial, SweepVerdict } from '../engine/types.ts'
+import { readAmount, readDecimal, readList, readWhole, roundTo, type ReadList } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
+import { amountError, listWords, TYPE_AN_AMOUNT } from '../words.ts'
 import { conditionsRequest, readNumber, type ConditionsForm } from './conditions.ts'
 import type { PreparedConversion } from './prepare.ts'
 
@@ -44,27 +46,40 @@ export const OBJECTIVES: { value: SweepObjective; label: string }[] = [
   { value: 'AlphaT', label: 'Alpha’s t' },
 ]
 
-/** A list of numbers as people type them: commas, semicolons or spaces between them. */
-const listOf = (text: string) => text.split(/[\s,;]+/).filter(Boolean)
+/**
+ * The values typed as a list. For a parameter that takes whole numbers a comma only separates. Where it could group thousands
+ * instead ("1,500"), the person is asked, or has to write it another way: semicolons between the numbers make it clear.
+ */
+export function listOf(vary: VaryForm, parameter: StrategyParameter): ReadList {
+  if (!parameter.whole) return readList(vary.list)
+  const text = vary.list.trim()
+  const [, first, second] = /^([1-9]\d{0,2}),(\d{3})$/.exec(text) ?? []
+  if (first && second) return { values: [], problem: null, either: [Number(first + second), [Number(first), Number(second)]] }
+  const thousands = /\.\d{3}(?!\d)/.test(text) || (/\s/.test(text) && !text.includes(';') && /(^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(text))
+  return thousands ? { values: [], problem: 'not a number' } : readList(text.replaceAll(',', ' '))
+}
 
 /** The values a varied parameter takes, checked against its range and whole-number rule; or what is wrong. */
 export function valuesOf(vary: VaryForm, parameter: StrategyParameter): { values: number[] } | { error: string } {
   let values: number[]
   if (vary.mode === 'list') {
-    const read = listOf(vary.list).map((text) => readNumber(text))
-    if (!read.length) return { error: 'Give the values, e.g. 10, 20, 30.' }
-    if (read.some((value) => value == null)) return { error: 'Type numbers, e.g. 10, 20, 30.' }
-    values = read as number[]
+    const read = listOf(vary, parameter)
+    if (read.problem) return { error: 'Type numbers, e.g. 10, 20, 30.' }
+    if (!read.values.length) return { error: (read.either && listWords(read)) ?? 'Give the values, e.g. 10, 20, 30.' }
+    values = read.values
   } else {
-    const [from, to, step] = [readNumber(vary.from), readNumber(vary.to), readNumber(vary.step)]
-    if (from == null || to == null || step == null || !vary.from.trim() || !vary.to.trim() || !vary.step.trim()) return { error: 'Give from, to and a step.' }
+    const [from, to, step] = [readDecimal(vary.from), readDecimal(vary.to), readDecimal(vary.step)]
+    if (from == null || to == null || step == null) return { error: 'Give from, to and a step.' }
+    // "1.000" would be 1 here; a number that is no whole one is told so below.
+    if (parameter.whole && [vary.from, vary.to, vary.step].some((typed) => Number.isInteger(readDecimal(typed)) && readWhole(typed) == null))
+      return { error: `${parameter.name} takes whole numbers, written without a mark: 1000.` }
     if (!(step > 0)) return { error: 'The step must be above 0.' }
     if (to < from) return { error: '“To” must be at least “from”.' }
     const count = Math.floor((to - from) / step + 1e-9) + 1
     if (count > MAX_TRIALS) return { error: `That is ${count} values; a sweep runs at most ${MAX_TRIALS} trials.` }
     // Rounded to the step's decimals, so 0.1 steps do not drift to 0.30000000000000004.
     const decimals = (vary.step.split(/[.,]/)[1] ?? '').length
-    values = Array.from({ length: count }, (_, i) => Number((from + i * step).toFixed(decimals)))
+    values = Array.from({ length: count }, (_, i) => roundTo(from + i * step, decimals))
   }
   const outside = values.find((value) => value < parameter.min || value > parameter.max)
   if (outside != null) return { error: `${parameter.name} takes ${parameter.min} to ${parameter.max}; ${outside} is outside.` }
@@ -96,10 +111,11 @@ export function sweepErrors(form: SweepForm, axes: SweepAxis[], ruleSets: number
   if (!axes.length && ruleSets < 2) errors.vary = 'Vary a parameter, or try another rule set.'
   const trials = trialCount(axes, ruleSets)
   if (trials > MAX_TRIALS) errors.vary = `That is ${trials.toLocaleString('en')} trials; a sweep runs at most ${MAX_TRIALS.toLocaleString('en')}.`
-  if (!((readNumber(form.balance) ?? 0) > 0)) errors.balance = 'The starting balance must be above 0.'
+  const balance = amountError(form.balance, 'The starting balance must be above 0.', TYPE_AN_AMOUNT)
+  if (balance) errors.balance = balance
   if (form.from && form.to && form.from >= form.to) errors.to = 'The end must be after the start.'
-  const trades = readNumber(form.minimumTrades)
-  if (trades == null || trades < 0 || !Number.isInteger(trades)) errors.minimumTrades = 'A whole number of trades, 0 or more.'
+  const trades = form.minimumTrades.trim() ? readWhole(form.minimumTrades) : 0
+  if (trades == null || trades < 0) errors.minimumTrades = 'A whole number of trades, 0 or more.'
   const drawdown = readNumber(form.maxDrawdown)
   if (form.maxDrawdown.trim() && (drawdown == null || drawdown <= 0 || drawdown > 100)) errors.maxDrawdown = 'A percent from above 0 to 100, e.g. 25.'
   return errors
@@ -116,7 +132,7 @@ export function sweepRequest(
   earlierTrials: number,
   heatMap: { x: string; y: string } | null,
 ): SweepRequest {
-  const balance = readNumber(form.balance) ?? 1000
+  const balance = readAmount(form.balance).value ?? 1000
   const base: EngineRequest = {
     strategy: input.strategy,
     symbol: input.symbol,
@@ -130,7 +146,7 @@ export function sweepRequest(
     ...conditionsRequest({ ...conditions, currency: '' }, balance),
     ...(conversion ? { conversion } : {}),
   }
-  const drawdown = form.maxDrawdown.trim() ? readNumber(form.maxDrawdown) : null
+  const drawdown = readDecimal(form.maxDrawdown)
   return {
     base,
     vary: axes,

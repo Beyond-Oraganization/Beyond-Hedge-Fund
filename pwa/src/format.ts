@@ -3,6 +3,8 @@
  * (invariant culture: "," groups thousands, "." is the decimal point, "–" means no value), so the app and the
  * console show the same digits.
  */
+import { fmtRatio } from './language/numbers.ts'
+
 export const DASH = '–'
 
 const grouped = (value: number, minFraction: number, maxFraction: number) =>
@@ -15,26 +17,31 @@ export const fmtNumber = (value: number | null | undefined) => (value == null ? 
 /** "#,0" */
 export const fmtCount = (value: number | null | undefined) => (value == null ? DASH : grouped(Math.round(value), 0, 0))
 
+/** `bareWhole` leaves a whole figure's zeros away, where there is little room (a chart's axis): "1,000", but "1,000.50". */
+type Written = { bareWhole?: boolean }
+/** A figure with two decimals, or without them (and their mark, whichever it is) when they are zeros. */
+const twoDecimals = (text: string, { bareWhole = false }: Written) => (bareWhole && text.endsWith('00') ? text.slice(0, -3) : text)
+
 /** "1,000.00 USD" (no currency: "1,000.00") */
-export function fmtMoney(value: number | null | undefined, currency = ''): string {
+export function fmtMoney(value: number | null | undefined, currency = '', written: Written = {}): string {
   if (value == null) return DASH
-  return `${grouped(value, 2, 2)} ${currency}`.trim()
+  return `${twoDecimals(grouped(value, 2, 2), written)} ${currency}`.trim()
 }
 
 /** "+15.03 USD" for a gain, "-29.14 USD" for a loss. */
-export function fmtSignedMoney(value: number | null | undefined, currency = ''): string {
+export function fmtSignedMoney(value: number | null | undefined, currency = '', written: Written = {}): string {
   if (value == null) return DASH
-  return value > 0 ? `+${fmtMoney(value, currency)}` : fmtMoney(value, currency)
+  return value > 0 ? `+${fmtMoney(value, currency, written)}` : fmtMoney(value, currency, written)
 }
 
 /** "+1.50%" / "-2.80%" / "0.00%" */
-export function fmtSignedPercent(value: number | null | undefined): string {
+export function fmtSignedPercent(value: number | null | undefined, written: Written = {}): string {
   if (value == null) return DASH
-  const text = `${value.toFixed(2)}%`
-  return value > 0 ? `+${text}` : value === 0 ? '0.00%' : text
+  const text = `${twoDecimals(fmtRatio(value, 2), written)}%`
+  return value > 0 ? `+${text}` : text
 }
 
-export const fmtPercent = (value: number | null | undefined, digits = 2) => (value == null ? DASH : `${value.toFixed(digits)}%`)
+export const fmtPercent = (value: number | null | undefined, digits = 2) => (value == null ? DASH : `${fmtRatio(value, digits)}%`)
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
@@ -73,11 +80,11 @@ export function fmtDuration(seconds: number | null | undefined): string {
 export function fmtElapsed(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms)) return DASH
   if (ms < 1000) return `${Math.round(ms)} ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`
+  if (ms < 60_000) return `${fmtRatio(ms / 1000, 2)} s`
   return fmtDuration(ms / 1000)
 }
 
-export const fmtBytes = (bytes: number | null | undefined) => (bytes == null ? DASH : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+export const fmtBytes = (bytes: number | null | undefined) => (bytes == null ? DASH : `${fmtRatio(bytes / 1024 / 1024, 1)} MB`)
 
 /** Up/down marker so a gain or loss is never told by colour alone. */
 export const arrow = (value: number | null | undefined) => (value == null || value === 0 ? '' : value > 0 ? '▲ ' : '▼ ')

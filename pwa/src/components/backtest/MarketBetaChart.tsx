@@ -4,12 +4,13 @@ import { niceTicks } from '../../backtest/bins.ts'
 import { lineInSquare, nearestDot, scatterLimit } from '../../backtest/scatter.ts'
 import type { MarketBeta } from '../../engine/types.ts'
 import { fmtCount, fmtSignedPercent } from '../../format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import { ChartTip, useWidth } from './charting.tsx'
 
 const M = { top: 14, right: 14, bottom: 30, left: 48 }
 const LARGEST = 440
 // Ticks are sums of steps, so 0 can come out as 1e-18: that is 0, not +0%.
-const percent = (fraction: number) => fmtSignedPercent(Math.abs(fraction) < 1e-12 ? 0 : fraction * 100).replace(/\.00%$/, '%')
+const percent = (fraction: number) => fmtSignedPercent(Math.abs(fraction) < 1e-12 ? 0 : fraction * 100, { bareWhole: true })
 
 /**
  * Beta and alpha as a picture: one dot a day, the market's return across and the strategy's up, both axes through 0
@@ -33,8 +34,8 @@ export function MarketBetaChart({ dots, beta }: { dots: [number, number][]; beta
   const ticks = niceTicks(-limit, limit, Math.max(3, Math.floor(side / 70)))
   const line = lineInSquare(beta.alpha, beta.beta, limit)
   const label =
-    `${fmtCount(dots.length)} days. Beta ${beta.beta.toFixed(2)}: ${betaWords(beta.beta)}. ` +
-    `Alpha ${fmtSignedPercent(beta.annualAlpha * 100)} a year${beta.alphaT == null ? '' : ` (t ${beta.alphaT.toFixed(1)})`}.`
+    `${fmtCount(dots.length)} days. Beta ${fmtRatio(beta.beta, 2)}: ${betaWords(beta.beta)}. ` +
+    `Alpha ${fmtSignedPercent(beta.annualAlpha * 100)} a year${beta.alphaT == null ? '' : ` (t ${fmtRatio(beta.alphaT, 1)})`}.`
 
   const point = (event: PointerEvent<SVGSVGElement>) => {
     // From the svg's own corner for the data, from the frame's for the note: the svg sits centred in the frame.
@@ -97,7 +98,7 @@ export function MarketBetaChart({ dots, beta }: { dots: [number, number][]; beta
           <i className="dot" /> A day ({fmtCount(dots.length)})
         </span>
         <span>
-          <i className="thick" /> The fitted line: beta {beta.beta.toFixed(2)}
+          <i className="thick" /> The fitted line: beta {fmtRatio(beta.beta, 2)}
         </span>
         <span>
           <i className="dash" /> Holding the market

@@ -1,4 +1,5 @@
 import { parseIso, parseTimeSpan } from '../../api/parse/format.ts'
+import { fmtRatio } from '../../language/numbers.ts'
 import type { SessionSnapshot } from '../../api/types.ts'
 import { Section, StatTile } from '../../components/ui.tsx'
 import { fmtDuration, fmtMoney, fmtTime, tone } from '../../format.ts'
@@ -18,7 +19,7 @@ export function SessionStats({ snapshot, title = 'Since sign-in', where = null }
       <div className="tiles">
         <StatTile label="Trades" value={`${s.tradesOpened} / ${s.tradesClosed}`} sub="opened / closed by strategies" />
         <StatTile label="Realized P/L" value={signedMoney(s.realizedProfit, currency)} tone={tone(s.realizedProfit)} sub="every close at the broker" />
-        <StatTile label="Wins / losses" value={`${s.wins} / ${s.losses}`} sub={closes ? `win rate ${((s.wins / closes) * 100).toFixed(1)}%` : 'no closes yet'} />
+        <StatTile label="Wins / losses" value={`${s.wins} / ${s.losses}`} sub={closes ? `win rate ${fmtRatio((s.wins / closes) * 100, 1)}%` : 'no closes yet'} />
         <StatTile label="Start balance" value={fmtMoney(s.startBalance, currency)} sub={`signed in as ${s.user ?? '–'}`} />
         <StatTile label="Started" value={fmtTime(parseIso(s.startedAt))} sub={`UTC, up ${fmtDuration(parseTimeSpan(s.uptime))}`} />
       </div>

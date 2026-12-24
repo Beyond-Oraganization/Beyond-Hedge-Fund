@@ -104,6 +104,29 @@ describe('withStrategy, applySetup and usesDefaultRules', () => {
   })
 })
 
+describe('a whole-number parameter', () => {
+  it('takes no mark between thousands: 1.000 would silently be 1', () => {
+    const errors = (length: string) => validateConfig(sampleConfig({ params: { length, spread: '1', lines: '2' } }), SAMPLE)
+    expect(errors('1.000')).toEqual({ 'param:length': 'length must be a whole number, written without a mark: 1000.' })
+    expect(errors('20')).toEqual({})
+  })
+})
+
+describe('a parameter typed with a decimal comma', () => {
+  it('is checked and sent as the number it is', () => {
+    const config = { ...withStrategy(sampleConfig(), MOMENTUM), params: { threshold: '1,25' } }
+    expect(validateConfig(config, MOMENTUM)).toEqual({})
+    expect(toInput(config, MOMENTUM).params).toEqual({ threshold: 1.25 })
+  })
+
+  it('begins at the strategy’s default, however small', () => {
+    const tiny = { ...MOMENTUM, parameters: [{ ...MOMENTUM.parameters[0]!, default: 1e-7, min: 0 }] }
+    const config = withStrategy(sampleConfig(), tiny)
+    expect(config.params).toEqual({ threshold: '0.0000001' })
+    expect(toInput(config, tiny).params).toEqual({ threshold: 1e-7 })
+  })
+})
+
 describe('position sizing', () => {
   it('starts from the bot’s default sizing, and has none on a bot from before sizing', () => {
     expect(initialConfig([SAMPLE], markets)?.sizing).toEqual({ method: 'percent', value: '50' })
@@ -115,6 +138,7 @@ describe('position sizing', () => {
     expect(validateConfig(sampleConfig({ sizing: { method: 'kelly', value: '' } }), SAMPLE)).toEqual({ [SIZING_KEY]: 'share must be a number.' })
     expect(validateConfig(sampleConfig({ sizing: { method: 'martingale', value: '2' } }), SAMPLE)).toEqual({ [SIZING_KEY]: 'Choose a position sizing.' })
     expect(validateConfig(sampleConfig({ sizing: { method: 'fixed', value: '250.5' } }), SAMPLE)).toEqual({})
+    expect(validateConfig(sampleConfig({ sizing: { method: 'fixed', value: '1.000' } }), SAMPLE)).toEqual({ [SIZING_KEY]: 'Do you mean 1000 or 1? Write 1000 or 1.00.' })
   })
 
   it('sends --sizing METHOD:VALUE to backtest and trading start, never to signal, and none to a bot before sizing', () => {
@@ -126,6 +150,13 @@ describe('position sizing', () => {
     const legacy = toInput(withStrategy(sampleConfig(), LEGACY), LEGACY)
     expect(legacy.sizing).toBeUndefined()
     expect(cmd.tradingStart(legacy)).not.toContain('--sizing')
+  })
+
+  it('reads a fixed sizing as an amount of money, the others as a percent', () => {
+    const sent = (method: string, value: string) => toInput(sampleConfig({ sizing: { method, value } }), SAMPLE).sizing
+    expect(sent('fixed', '1000,50')).toBe('fixed:1000.5')
+    expect(sent('fixed', '1,000')).toBe('fixed:1000')
+    expect(sent('percent', '12,5')).toBe('percent:12.5')
   })
 
   it('keeps the sizing when the strategy changes, and reads it back from a saved run', () => {

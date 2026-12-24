@@ -1,5 +1,6 @@
 import type { MarketRow } from '../api/parse/markets.ts'
 import type { ConversionHop, ConversionPlanStep, CostsRequest, FillAt } from '../engine/types.ts'
+import { readDecimal } from '../language/numbers.ts'
 import { LEVERAGE_ERROR, leverageOf } from '../strategy/leverage.ts'
 
 /**
@@ -42,16 +43,8 @@ export const CURRENCIES = ['EUR', 'USD', 'PLN', 'GBP', 'CHF'] as const
 
 export type ConditionErrors = Partial<Record<keyof MarketCosts | 'leverage', string>>
 
-/**
- * A number as people type it: a decimal comma or point, spaces between thousands, a minus sign or the typographic one.
- * Empty is 0; anything else unreadable is null.
- */
-export function readNumber(text: string): number | null {
-  const cleaned = text.trim().replace(/\s/g, '').replace('−', '-').replace(',', '.')
-  if (!cleaned) return 0
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null
-  return Number(cleaned)
-}
+/** A cost or a percent as people type it; left empty it is 0. Null for anything unreadable. Money is `readAmount`'s. */
+export const readNumber = (text: string): number | null => (text.trim() ? readDecimal(text) : 0)
 
 /** The leverage typed, or null when it is not one; empty (or none, in a run saved before 2.12.0) is 1. */
 export const leverageNumber = (text: string | undefined): number | null => (text?.trim() ? leverageOf(text) : 1)

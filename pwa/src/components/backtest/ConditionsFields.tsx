@@ -8,7 +8,10 @@ import {
   type MarketCosts,
 } from '../../backtest/conditions.ts'
 import type { FillAt } from '../../engine/types.ts'
+import { leverageRead } from '../../strategy/leverage.ts'
+import { numberWords } from '../../words.ts'
 import { describedBy, Field, Segmented } from '../Field.tsx'
+import { ReadInput } from '../ReadInput.tsx'
 
 const FILLS: { value: FillAt; label: string }[] = [
   { value: 'Close', label: 'The signal’s close' },
@@ -92,17 +95,14 @@ export function ConditionsFields({
             const id = `${base}-${key}`
             return (
               <Field key={key} id={id} label={label} hint={hint} error={errors[key]}>
-                <input
+                <ReadInput
                   id={id}
-                  className="mono"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
                   placeholder="0"
                   value={form[key]}
-                  onChange={(event) => set({ [key]: event.target.value })}
-                  aria-invalid={errors[key] ? true : undefined}
-                  aria-describedby={describedBy(id, hint, errors[key])}
+                  onChange={(typed) => set({ [key]: typed })}
+                  understood={numberWords(form[key])}
+                  error={errors[key]}
+                  describedBy={describedBy(id, hint, errors[key])}
                 />
               </Field>
             )
@@ -133,17 +133,14 @@ export function ConditionsFields({
           </p>
         </div>
         <Field id={leverageId} label="Leverage" hint={leverageHint} error={errors.leverage}>
-          <input
+          <ReadInput
             id={leverageId}
-            className="mono"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
             placeholder="1"
             value={form.leverage ?? ''}
-            onChange={(event) => set({ leverage: event.target.value })}
-            aria-invalid={errors.leverage ? true : undefined}
-            aria-describedby={describedBy(leverageId, leverageHint, errors.leverage)}
+            onChange={(leverage) => set({ leverage })}
+            understood={leverageRead(form.leverage ?? '')}
+            error={errors.leverage}
+            describedBy={describedBy(leverageId, leverageHint, errors.leverage)}
           />
         </Field>
         {withCurrency ? (

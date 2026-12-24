@@ -56,7 +56,7 @@ export function ValueChart({ series, currency, title }: { series: DayValue[]; cu
   const flows = series.map((day, index) => ({ day, index })).filter(({ day }) => day.cashFlow !== 0)
   // Labels for the last three flows at most; older ones keep their mark.
   const labelled = new Set(flows.slice(-3).map(({ index }) => index))
-  const axis = (value: number) => fmtMoney(value).replace(/\.00$/, '')
+  const axis = (value: number) => fmtMoney(value, '', { bareWhole: true })
 
   const words = [
     `From ${fmtMoney(first.value, unit)} on ${shortDate(first.date)} to ${fmtMoney(last.value, unit)} on ${shortDate(last.date)}.`,
@@ -90,7 +90,7 @@ export function ValueChart({ series, currency, title }: { series: DayValue[]; cu
             <line className="k-chart-mark" x1={x(index)} x2={x(index)} y1={PAD.top - 10} y2={HEIGHT - PAD.bottom} />
             {labelled.has(index) ? (
               <text className="k-chart-tag" x={x(index) + (x(index) > width / 2 ? -4 : 4)} y={PAD.top - 14} textAnchor={x(index) > width / 2 ? 'end' : 'start'}>
-                {day.cashFlow > 0 ? 'Deposit' : 'Withdrawal'} {fmtSignedMoney(day.cashFlow).replace(/\.00$/, '')}
+                {day.cashFlow > 0 ? 'Deposit' : 'Withdrawal'} {fmtSignedMoney(day.cashFlow, '', { bareWhole: true })}
               </text>
             ) : null}
           </g>

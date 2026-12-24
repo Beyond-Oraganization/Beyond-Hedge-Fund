@@ -22,6 +22,21 @@ export default tseslint.config(
     },
   },
   {
+    // The one place that rounds, language/numbers.ts, is left out, and so are the tests.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/language/numbers.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          // A chart's path (`x(…)`, `y(…)`) needs a point as its decimal mark, always; what people read goes through the formatter.
+          selector: "MemberExpression[property.name='toFixed']:not([object.type='CallExpression'][object.callee.name=/^[xy]$/])",
+          message: 'Write figures people see with fmtRatio (language/numbers.ts) or format.ts; toFixed is for a chart’s path: x(…).toFixed(1).',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs', 'build/**', '*.config.{ts,js}', 'e2e/**', 'scripts/**', 'mock-bot/**', 'src/**/*.node.test.ts'],
     languageOptions: { globals: globals.node },
   },

@@ -46,6 +46,7 @@ import { TradeReturnsChart } from '../components/backtest/TradeReturnsChart.tsx'
 import { Chart, type ChartLine } from '../components/Chart.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { describedBy, Field, Segmented } from '../components/Field.tsx'
+import { AmountInput, showMistakes } from '../components/ReadInput.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { StrategyForm } from '../components/StrategyForm.tsx'
 import { Button, ButtonLink, Callout, EmptyState, Section, Skeleton } from '../components/ui.tsx'
@@ -53,6 +54,7 @@ import { useEngine, useEngineVersion } from '../engine/context.ts'
 import { EngineCancelled } from '../engine/engine.ts'
 import type { PathMethod } from '../engine/types.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
+import { fmtRatio, readAmount } from '../language/numbers.ts'
 import { useMarkets, useStatus, useStrategies } from '../hooks/data.ts'
 import { keepsEverything } from '../storage/local-store.ts'
 import { db } from '../state/db.ts'
@@ -66,6 +68,7 @@ import {
   validateConfig,
   type StrategyConfig,
 } from '../strategy/config.ts'
+import { amountError, TYPE_AN_AMOUNT } from '../words.ts'
 
 const dateOrNull = (text: string) => (text ? Date.parse(`${text}T00:00:00Z`) : null)
 /** A UTC time as the engine reads it, without "Z". */
@@ -206,7 +209,8 @@ export default function Backtest() {
   const definition = definitions?.find((d) => d.name === draft?.strategy)
   const errors = useMemo(() => {
     const found = draft ? validateConfig(draft, definition) : {}
-    if (!(Number(balance) > 0)) found.balance = 'The starting balance must be above 0.'
+    const unusable = amountError(balance, 'The starting balance must be above 0.', TYPE_AN_AMOUNT)
+    if (unusable) found.balance = unusable
     if (from && to && from >= to) found.to = 'The end must be after the start.'
     return found
   }, [draft, definition, balance, from, to])
@@ -223,12 +227,12 @@ export default function Backtest() {
 
   /** Brings this device's candles up to date, asks the bot for its Kelly when the sizing needs it, then backtests here. */
   const start = async () => {
-    setTouched(true)
     if (!draft || !connection || Object.keys(errors).length || Object.keys(costErrors).length) return
     if (conditions.currency && routeShown && !routeShown.ok) return
     const input = toInput(draft, definition)
     const market = `${input.symbol} ${input.interval}`
     const asked = Number(scenarios)
+    const money = readAmount(balance).value!
     const controller = new AbortController()
     stop.current = controller
     setFailure(null)
@@ -256,10 +260,10 @@ export default function Backtest() {
         rules: input.rules,
         sizing: input.sizing,
         kelly,
-        balance: Number(balance),
+        balance: money,
         from: utc(dateOrNull(from)),
         to: utc(dateOrNull(to)),
-        ...conditionsRequest(conditions, Number(balance)),
+        ...conditionsRequest(conditions, money),
         ...(conversion ? { conversion } : {}),
       }
       const answer = await engine().backtest(request, candles, controller.signal, columns)
@@ -280,7 +284,7 @@ export default function Backtest() {
         if (!simulated.ok) return setProblem(simulated.error.message)
         setPhase({ step: 'summary' })
         const summed = await engine().summarize(
-          { initialBalance: Number(balance), real: answer.realScenario, results: simulated.results },
+          { initialBalance: money, real: answer.realScenario, results: simulated.results },
           controller.signal,
         )
         if (!summed.ok) return setProblem(summed.error.message)
@@ -291,7 +295,7 @@ export default function Backtest() {
         id: `${Date.now()}`,
         at: Date.now(),
         input,
-        balance: Number(balance),
+        balance: money,
         from: dateOrNull(from),
         to: dateOrNull(to),
         scenarios: asked,
@@ -358,6 +362,7 @@ export default function Backtest() {
               noValidate
               onSubmit={(event) => {
                 event.preventDefault()
+                showMistakes(event.currentTarget, () => setTouched(true))
                 void start()
               }}
             >
@@ -375,16 +380,13 @@ export default function Backtest() {
                   error={touched ? errors.balance : undefined}
                   hint={`Simulated; in ${conditions.currency || (quoteOf(marketSymbol) ?? 'the symbol’s quote currency')}.`}
                 >
-                  <input
+                  <AmountInput
                     id={ids.balance}
-                    className="mono"
-                    type="number"
-                    min="1"
-                    step="any"
-                    inputMode="decimal"
                     value={balance}
-                    onChange={(event) => setBalance(event.target.value)}
-                    aria-describedby={describedBy(ids.balance, 'hint', touched ? errors.balance : null)}
+                    onChange={setBalance}
+                    currency={conditions.currency || (quoteOf(marketSymbol) ?? undefined)}
+                    error={touched ? errors.balance : undefined}
+                    describedBy={describedBy(ids.balance, 'hint', touched ? errors.balance : null)}
                   />
                 </Field>
                 <Field id={ids.from} label="From (UTC, optional)" hint="The first stored candle when empty.">
@@ -794,7 +796,7 @@ const COMPARED_ROWS: CompareRow[] = [
     'Sharpe a year',
     (run) =>
       isDeviceRun(run) && run.result.analysis?.returns
-        ? `${run.result.analysis.returns.sharpe.toFixed(2)} (${fmtPercent(run.result.analysis.returns.psr * 100, 0)} likely above 0)`
+        ? `${fmtRatio(run.result.analysis.returns.sharpe, 2)} (${fmtPercent(run.result.analysis.returns.psr * 100, 0)} likely above 0)`
         : '–',
   ],
   [
@@ -802,7 +804,7 @@ const COMPARED_ROWS: CompareRow[] = [
     (run) => {
       const beta = isDeviceRun(run) ? run.result.marketBeta : null
       return beta
-        ? `${beta.beta.toFixed(2)}${beta.betaLow == null || beta.betaHigh == null ? '' : ` [${beta.betaLow.toFixed(2)}, ${beta.betaHigh.toFixed(2)}]`}`
+        ? `${fmtRatio(beta.beta, 2)}${beta.betaLow == null || beta.betaHigh == null ? '' : ` [${fmtRatio(beta.betaLow, 2)}, ${fmtRatio(beta.betaHigh, 2)}]`}`
         : '–'
     },
   ],
@@ -811,7 +813,7 @@ const COMPARED_ROWS: CompareRow[] = [
     (run) => {
       const beta = isDeviceRun(run) ? run.result.marketBeta : null
       return beta
-        ? `${fmtSignedPercent(beta.annualAlpha * 100)}${beta.alphaT == null ? '' : ` (t ${beta.alphaT.toFixed(2)})`}`
+        ? `${fmtSignedPercent(beta.annualAlpha * 100)}${beta.alphaT == null ? '' : ` (t ${fmtRatio(beta.alphaT, 2)})`}`
         : '–'
     },
   ],

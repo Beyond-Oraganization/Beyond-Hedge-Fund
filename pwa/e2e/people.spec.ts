@@ -224,6 +224,30 @@ test('a client starts a strategy from the menu within their limits, and stops it
   await expect(running.getByText('Gold trend, steady')).toHaveCount(0)
 })
 
+test('staff type a client’s largest budget with a decimal comma: it is read as that amount, and it is what the client may use', async ({ page, browser }) => {
+  await signIn(page, 'sam')
+  await enterCode(page)
+  await expect(page).toHaveURL(/#\/overview$/)
+  await page.goto('#/clients/1')
+  const limits = page.getByRole('region', { name: 'Limits' })
+  await limits.getByLabel('Largest budget (amount)').fill('1.000')
+  await limits.getByRole('button', { name: 'Save limits' }).click()
+  await expect(limits.getByText('Do you mean 1000 or 1? Write 1000 or 1.00.')).toBeVisible()
+  await limits.getByLabel('Largest budget (amount)').fill('1000,50')
+  await expect(limits.getByText('= 1,000.50 EUR')).toBeVisible()
+  await limits.getByRole('button', { name: 'Save limits' }).click()
+  await expect(limits.getByText(/^Limits saved/)).toBeVisible()
+  await expect(limits.getByLabel('Largest budget (amount)')).toHaveValue('1000.5')
+
+  const client = await (await browser.newContext()).newPage()
+  await signIn(client, 'carol')
+  await enterCode(client)
+  await expect(client).toHaveURL(/#\/home$/)
+  await client.goto('#/my-strategies')
+  await client.getByRole('button', { name: 'Choose Gold trend, steady' }).click()
+  await expect(client.getByText(/^At most 1,000\.50 EUR on this account\./)).toBeVisible()
+})
+
 test('a client sees their trading account as the owner does, and closes a position', async ({ page }) => {
   await signIn(page, 'carol')
   await enterCode(page)

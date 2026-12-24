@@ -40,6 +40,12 @@ describe('a leg', () => {
     expect(legErrors(leg({ id: '2' }), [leg()])).toEqual({ label: 'Another leg has this name; give this one its own.' })
   })
 
+  it('takes a budget as people write amounts, and asks when it could be two', () => {
+    const balanceOf = (budget: string) => legRequest(leg({ budget }), { strategy: 'sample', symbol: 'XAUUSD', interval: '1h', params: {} }, null, DEFAULT_COMBINED, null).balance
+    expect(['1000,50', '1.000,50', '1,000'].map(balanceOf)).toEqual([1000.5, 1000.5, 1000])
+    expect(legErrors(leg({ budget: '1.000' }), [])).toEqual({ budget: 'Do you mean 1000 or 1? Write 1000 or 1.00.' })
+  })
+
   it('asks the engine for its setup, with its budget as its money and its costs, in the combined currency', () => {
     const conversion = { currency: 'EUR', hops: [{ symbol: 'EURUSD', interval: '4h', count: 900 }] }
     const request = legRequest(leg({ budget: '1 500', conditions: { ...NO_CONDITIONS, spread: '0,3', budgeted: true, currency: 'PLN' } }), input, null,

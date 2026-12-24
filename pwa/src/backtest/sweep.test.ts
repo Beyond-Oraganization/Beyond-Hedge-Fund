@@ -12,6 +12,33 @@ describe('the values a parameter takes', () => {
     expect(valuesOf({ ...NO_VARY, on: true, mode: 'list', list: '10, 20 30;40' }, length)).toEqual({ values: [10, 20, 30, 40] })
   })
 
+  it('takes decimal commas in a list, and asks when one comma could make one number or two', () => {
+    const list = (typed: string, parameter = spread) => valuesOf({ ...NO_VARY, on: true, mode: 'list', list: typed }, parameter)
+    expect(list('0,5, 1,5')).toEqual({ values: [0.5, 1.5] })
+    expect(list('0,5; 1,5')).toEqual({ values: [0.5, 1.5] })
+    expect(list('1,5')).toEqual({ error: 'One number or two? Write 1.5, or 1; 5.' })
+    // Only whole numbers will do here, so it can only be two.
+    expect(list('10,20', length)).toEqual({ values: [10, 20] })
+    expect(list('10,20 30', length)).toEqual({ values: [10, 20, 30] })
+    // But this one could be fifteen hundred.
+    expect(list('1,500', length)).toEqual({ error: 'One number or two? Write 1500, or 1; 500.' })
+    expect(list('1,500, 2,250', { ...length, max: 5000 })).toEqual({ error: 'Type numbers, e.g. 10, 20, 30.' })
+    expect(list('1.000 2.000', length)).toEqual({ error: 'Type numbers, e.g. 10, 20, 30.' })
+    expect(list('1,500; 2 250', { ...length, max: 5000 })).toEqual({ values: [1500, 2250] })
+    expect(list('a, b')).toEqual({ error: 'Type numbers, e.g. 10, 20, 30.' })
+    expect(list(' ')).toEqual({ error: 'Give the values, e.g. 10, 20, 30.' })
+  })
+
+  it('takes no mark between thousands in a range of whole numbers: 1.000 would silently be 1', () => {
+    const range = (from: string, to: string, step: string) => valuesOf({ ...NO_VARY, on: true, from, to, step }, { ...length, max: 5000 })
+    expect(range('1.000', '3.000', '1.000')).toEqual({ error: 'length takes whole numbers, written without a mark: 1000.' })
+    expect(range('1000', '3 000', '1000')).toEqual({ values: [1000, 2000, 3000] })
+  })
+
+  it('steps by a decimal comma too', () => {
+    expect(valuesOf({ ...NO_VARY, on: true, from: '1', to: '1,4', step: '0,2' }, spread)).toEqual({ values: [1, 1.2, 1.4] })
+  })
+
   it('steps from one value to another, without the drift of decimals', () => {
     expect(valuesOf({ ...NO_VARY, on: true, from: '1', to: '1.4', step: '0.1' }, spread)).toEqual({ values: [1, 1.1, 1.2, 1.3, 1.4] })
     expect(valuesOf({ ...NO_VARY, on: true, from: '10', to: '35', step: '10' }, length)).toEqual({ values: [10, 20, 30] })
@@ -37,6 +64,13 @@ describe('the sweep', () => {
     expect(trialCount(SWEEP_AXES, 2)).toBe(24)
     expect(sweepErrors(DEFAULT_SWEEP, [{ name: 'length', values: Array.from({ length: 501 }, (_, i) => i) }], 2).vary).toBe('That is 1,002 trials; a sweep runs at most 1,000.')
     expect(sweepErrors(DEFAULT_SWEEP, [], 1).vary).toBe('Vary a parameter, or try another rule set.')
+  })
+
+  it('starts with the balance typed, whichever way its cents and thousands are marked', () => {
+    const balanceOf = (balance: string) => sweepRequest({ ...DEFAULT_SWEEP, balance }, input, NO_CONDITIONS, SWEEP_AXES, [input.rules], null, 0, null).base.balance
+    expect(['1000,50', '1.000,50', '1,000'].map(balanceOf)).toEqual([1000.5, 1000.5, 1000])
+    expect(sweepErrors({ ...DEFAULT_SWEEP, balance: '1.000' }, SWEEP_AXES, 1)).toEqual({ balance: 'Do you mean 1000 or 1? Write 1000 or 1.00.' })
+    expect(sweepErrors({ ...DEFAULT_SWEEP, balance: '' }, SWEEP_AXES, 1)).toEqual({ balance: 'The starting balance must be above 0.' })
   })
 
   it('asks the engine for the setup, the hold-out, the objective and the constraints', () => {

@@ -1,6 +1,8 @@
 import { plainNumber, type StrategyInput } from '../api/commands.ts'
 import type { MarketRow } from '../api/parse/markets.ts'
 import type { SizingCatalog, StrategyDefinition } from '../api/parse/strategies.ts'
+import { asTyped, readAmount, readDecimal, readWhole } from '../language/numbers.ts'
+import { amountError } from '../words.ts'
 import { compileRuleSyntax, readRule, type RuleGrammar } from './rules.ts'
 
 /** How big each position is: a sizing method of the bot's catalog (`percent`, `fixed`, `kelly`) and its value, as typed. */
@@ -32,7 +34,7 @@ export function grammarOf(definition: StrategyDefinition | undefined): RuleGramm
   return grammars.get(syntax) ?? null
 }
 
-export const defaultParams = (definition: StrategyDefinition) => Object.fromEntries(definition.parameters.map((p) => [p.name, String(p.default)]))
+export const defaultParams = (definition: StrategyDefinition) => Object.fromEntries(definition.parameters.map((p) => [p.name, asTyped(p.default)]))
 export const defaultRules = (definition: StrategyDefinition) => [...(definition.rules?.defaults ?? [])]
 
 /** `percent:25` as a config; null for text that is not METHOD or METHOD:VALUE. */
@@ -46,13 +48,13 @@ export function defaultSizing(catalog: SizingCatalog | null): SizingConfig | nul
   const read = readSizing(catalog?.default)
   if (!catalog || !read) return null
   const method = catalog.methods.find((m) => m.name === read.method)
-  return { method: read.method, value: read.value || String(method?.value.default ?? '') }
+  return { method: read.method, value: read.value || (method ? asTyped(method.value.default) : '') }
 }
 
 /** The sizing of a method chosen in the form: its default value. */
 export function sizingFor(catalog: SizingCatalog, name: string): SizingConfig {
   const method = catalog.methods.find((m) => m.name === name)
-  return { method: name, value: method ? String(method.value.default) : '' }
+  return { method: name, value: method ? asTyped(method.value.default) : '' }
 }
 
 export const storedMarkets = (markets: MarketRow[]) => markets.filter((m) => m.interval).map((m) => `${m.symbol} ${m.interval}`)
@@ -111,9 +113,10 @@ export function validateConfig(config: StrategyConfig, definition: StrategyDefin
   const errors: ConfigErrors = {}
   if (!config.market) errors.market = 'Choose a stored market.'
   for (const parameter of definition.parameters) {
-    const text = (config.params[parameter.name] ?? '').trim()
-    const value = Number(text)
-    if (text === '' || Number.isNaN(value)) errors[paramKey(parameter.name)] = `${parameter.name} must be a number.`
+    const text = config.params[parameter.name] ?? ''
+    const value = readDecimal(text)
+    if (value == null) errors[paramKey(parameter.name)] = `${parameter.name} must be a number.`
+    else if (parameter.whole && Number.isInteger(value) && readWhole(text) == null) errors[paramKey(parameter.name)] = `${parameter.name} must be a whole number, written without a mark: ${text.replace(/\D/g, '')}.`
     else if (value < parameter.min || value > parameter.max) errors[paramKey(parameter.name)] = `${parameter.name} must be between ${parameter.min} and ${parameter.max}.`
     else if (parameter.whole && !Number.isInteger(value)) errors[paramKey(parameter.name)] = `${parameter.name} must be a whole number.`
   }
@@ -130,14 +133,21 @@ export function validateConfig(config: StrategyConfig, definition: StrategyDefin
   return errors
 }
 
+/** A fixed sizing is an amount of money and is read as one; the others are a percent. */
+export const isAmount = (sizing: Pick<SizingConfig, 'method'>) => sizing.method === 'fixed'
+
+const sizingValue = (sizing: SizingConfig) => (isAmount(sizing) ? readAmount(sizing.value).value : readDecimal(sizing.value))
+
+/** A sizing as the bot takes it, from its value as typed: "percent:12.5". */
+export const sizingArg = (sizing: SizingConfig) => `${sizing.method}:${plainNumber(sizingValue(sizing) ?? NaN)}`
+
 /** The sizing's value checked against its method's range in the catalog; nothing to check on a bot without sizing. */
 function validateSizing(sizing: SizingConfig | null, catalog: SizingCatalog | null): string | null {
   if (!catalog) return null
   const method = catalog.methods.find((m) => m.name === sizing?.method)
   if (!sizing || !method) return 'Choose a position sizing.'
-  const text = sizing.value.trim()
-  const value = Number(text)
-  if (text === '' || Number.isNaN(value)) return `${method.value.name} must be a number.`
+  const value = sizingValue(sizing)
+  if (value == null) return isAmount(sizing) ? amountError(sizing.value, `${method.value.name} must be a number.`) : `${method.value.name} must be a number.`
   if (value < method.value.min || value > method.value.max) return `${method.value.name} must be between ${method.value.min} and ${method.value.max}.`
   return null
 }
@@ -152,9 +162,9 @@ export function toInput(config: StrategyConfig, definition: StrategyDefinition |
     strategy: config.strategy,
     symbol,
     interval,
-    params: Object.fromEntries(Object.entries(config.params).map(([name, text]) => [name, Number(text)])),
+    params: Object.fromEntries(Object.entries(config.params).map(([name, text]) => [name, readDecimal(text) ?? NaN])),
     rules: definition?.rules ? config.rules.map((rule) => rule.trim().replace(/\s+/g, ' ')) : [],
-    ...(definition?.sizing && config.sizing ? { sizing: `${config.sizing.method}:${plainNumber(Number(config.sizing.value))}` } : {}),
+    ...(definition?.sizing && config.sizing ? { sizing: sizingArg(config.sizing) } : {}),
   }
 }
 
@@ -162,7 +172,7 @@ export function toInput(config: StrategyConfig, definition: StrategyDefinition |
 export const configFromInput = (input: StrategyInput): StrategyConfig => ({
   strategy: input.strategy,
   market: `${input.symbol} ${input.interval}`,
-  params: Object.fromEntries(Object.entries(input.params).map(([name, value]) => [name, String(value)])),
+  params: Object.fromEntries(Object.entries(input.params).map(([name, value]) => [name, asTyped(value)])),
   rules: [...(input.rules ?? [])],
   sizing: readSizing(input.sizing),
 })

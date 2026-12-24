@@ -153,6 +153,7 @@ export default function ClientPage() {
                 </>
               )
             const ready = readiness(client, portfolios)
+            const currencies = portfolios.flatMap((p) => (client.accounts.includes(p.login) && p.currency ? [p.currency] : []))
             return (
               <>
                 <PageHeader title={client.name} crumbs={[{ label: 'Clients', to: '/clients' }]} meta={<Badge tone={ready.tone}>{ready.words}</Badge>} />
@@ -161,7 +162,7 @@ export default function ClientPage() {
                 <Accounts client={client} />
                 <AddAccountForm client={client.id} title={`Add a trading account for ${client.name}`} />
                 <People client={client} />
-                <LimitsCard client={client.id} />
+                <LimitsCard client={client.id} currencies={[...new Set(currencies)]} />
               </>
             )
           }}

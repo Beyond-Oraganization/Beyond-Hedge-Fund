@@ -9,11 +9,13 @@ import { createBot, type MockBot } from '../../mock-bot/bot.mjs'
 import { queryClient } from '../api/bot.ts'
 import type { CommandResult } from '../api/types.ts'
 import { deviceAnswer, SWEEP_AXES, sweepSummary, sweepTrials } from '../backtest/fixtures.ts'
+import { costsKey, NO_COSTS } from '../backtest/conditions.ts'
 import { readTrialLog } from '../backtest/sweep.ts'
 import { EngineContext } from '../engine/context.ts'
 import type { Engine } from '../engine/engine.ts'
 import type { SweepRequest, SweepSummaryRequest } from '../engine/types.ts'
 import { useConnections } from '../state/connections.ts'
+import { db } from '../state/db.ts'
 import Sweep from './Sweep.tsx'
 
 vi.mock('../components/Chart.tsx', () => ({ Chart: ({ label }: { label: string }) => <div role="img" aria-label={label} /> }))
@@ -25,12 +27,16 @@ let bot: MockBot
 let swept: { request: SweepRequest; trials: number }[] = []
 let summed: SweepSummaryRequest[] = []
 let planProblem: string | null = null
+/** The mock's strategy takes whole numbers only; with this, its spread takes decimals, as many a strategy's parameter does. */
+let decimalSpread = false
 
 const server = setupServer(
   http.get('*/engine/version.json', () => HttpResponse.json({ version: '2.10.0', commit: 'test' })),
   http.post(`${BOT_URL}/`, async ({ request }) => {
     const { args } = (await request.json()) as { args: string[] }
     const result = await bot.run(args)
+    if (decimalSpread && args[0] === 'strategies')
+      for (const strategy of result.json as { parameters: { name: string; wholeNumber: boolean }[] }[]) for (const parameter of strategy.parameters) if (parameter.name === 'spread') parameter.wholeNumber = false
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 7, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
 )
@@ -95,6 +101,7 @@ beforeEach(() => {
   swept = []
   summed = []
   planProblem = null
+  decimalSpread = false
 })
 afterEach(() => {
   cleanup()
@@ -169,6 +176,46 @@ describe('Parameter sweep', () => {
     await user.type(screen.getByLabelText('length: values'), '1, 10')
     expect(await screen.findByText('length takes 2 to 500; 1 is outside.')).toBeInTheDocument()
     expect(swept).toEqual([])
+  })
+
+  it('shows the numbers it understood under a list; one comma between whole numbers makes two', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /^Vary length/ }))
+    await user.click(screen.getByRole('radio', { name: 'A list', checked: false }))
+    await user.type(screen.getByLabelText('length: values'), '10,20')
+
+    expect(screen.getByLabelText('length: values')).toHaveAccessibleDescription(/^= 10, 20 /)
+  })
+
+  it('asks when one comma could make one number or two', async () => {
+    decimalSpread = true
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /^Vary spread/ }))
+    await user.click(screen.getByRole('radio', { name: 'A list', checked: false }))
+    const values = screen.getByLabelText('spread: values')
+
+    await user.type(values, '1,5')
+    expect(values).toHaveAccessibleDescription(/^One number or two\? Write 1\.5, or 1; 5\./)
+    await user.type(values, ', 2,5')
+    expect(values).toHaveAccessibleDescription(/^= 1\.5, 2\.5/)
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    await screen.findByText(/^Promising, not proven: deflated/)
+    expect(swept[0]!.request.vary).toEqual([{ name: 'spread', values: [1.5, 2.5] }])
+  })
+
+  it('stops at another market whose remembered costs cannot be read, instead of sweeping it without them', async () => {
+    const id = show()
+    await db.set(costsKey(id, 'EURUSD'), { ...NO_COSTS, spread: '0, 3' })
+    const user = userEvent.setup()
+    await varyTwelve(user)
+    await user.click(screen.getByRole('checkbox', { name: 'EURUSD 4h' }))
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    expect(await screen.findByText('The costs remembered for EURUSD cannot be read: choose that market above, and correct them under Costs and conditions.')).toBeInTheDocument()
+    expect(summed).toEqual([])
   })
 
   it('shows the engine’s message when it refuses the sweep', async () => {
