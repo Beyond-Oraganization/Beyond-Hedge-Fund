@@ -3,6 +3,7 @@
 // here, nor in what it imports, may use Node.
 import { createAudit } from './audit.mjs'
 import { createBot } from './bot.mjs'
+import { brokers } from './brokers.mjs'
 import { createClients } from './clients.mjs'
 import { createDataSources } from './data-sources.mjs'
 import { createMenu } from './menu.mjs'
@@ -148,6 +149,7 @@ export function createFund({ botOptions = {}, newPeople, newToken = () => crypto
       if (added.exitCode === 0 && added.json) bot.openAccount(added.json.login)
       return reply(added)
     }
+    if (args[0] === 'brokers') return reply(brokers(args, person))
     if (args[0] === 'data-source') return reply(sources.run(args))
     if (args[0] === 'fund' && args[1] === 'unmanage') {
       const read = sources.readersOf(args[2]?.toLowerCase())

@@ -57,8 +57,10 @@ export const useDataSources = () => useCommand('data-sources', cmd.dataSourceLis
 /** What an account's broker trades; none while `account` is null. A broker has hundreds, and they hardly change. */
 export const useSymbols = (account: string | null) => useCommand('symbols', cmd.marketSymbols(), parseSymbols, { account, enabled: account !== null, staleTime: 10 * 60_000 })
 
-/** True when the bot has no such command: it is from before data sources (a person is told the command is not theirs). */
-export const beforeDataSources = (error: CommandFailure | null) => error != null && /unknown command|is not a command you can run/i.test(error.message)
+/** True when the bot has no such command: it is from before the command (a person is told it is not theirs). */
+export const beforeCommand = (error: CommandFailure | null) => error != null && /unknown command|is not a command you can run/i.test(error.message)
+/** {@link beforeCommand}, for `data-source`. */
+export const beforeDataSources = beforeCommand
 
 /**
  * The symbol a person means: as typed, or by its instrument ("eur/usd" is EURUSD at cTrader and EURUSDT at Bybit, when only one

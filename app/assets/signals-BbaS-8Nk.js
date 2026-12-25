@@ -1,0 +1,1 @@
+import{a as e}from"./intervals-rAsDIdzk.js";import{n as t}from"./brokers-Ch81c_PA.js";var n=e=>e.data?.market??e.market,r=n=>`${e(n.market)} at ${t(n.broker)}${n.from?`, through ${n.from}`:``}`;export{r as n,n as t};

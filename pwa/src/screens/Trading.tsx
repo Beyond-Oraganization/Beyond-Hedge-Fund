@@ -26,6 +26,8 @@ import { useNow } from '../hooks/env.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { clockOffset, useSessionData } from '../hooks/session.ts'
 import { type TickEntry, useLogs, useTicks } from '../state/logs.ts'
+import { brokerLabel } from '../features/accounts/brokers.ts'
+import { useBrokers } from '../features/accounts/useBrokers.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
 import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
 import { leverageRead, leverageWords } from '../strategy/leverage.ts'
@@ -206,6 +208,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const replacing = replaced != null
   // A LIVE account trades real money: the bot starts it only with --live, sent after this confirmation.
   const { current } = useAccounts()
+  const { brokers } = useBrokers()
   const live = current?.live ?? false
 
   if (!definitions || !marketRows || !draft || !start)
@@ -388,7 +391,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
         danger={live}
         review={[
           ...(named ? [['Session', start.name || 'named by the bot'] as [string, string]] : []),
-          ...(current ? [['Account', `${current.login}, ${current.broker.toLowerCase() === 'bybit' ? 'Bybit' : 'cTrader'} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
+          ...(current ? [['Account', `${current.login}, ${brokerLabel(current.broker, brokers)} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
           ['Strategy', `${starting?.name} – ${starting?.title}`],
           ['Market', trades],
           ...(check?.data ? [['Signals', signalWords(check.data)] as [string, string]] : []),

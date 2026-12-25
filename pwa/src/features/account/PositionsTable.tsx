@@ -8,10 +8,26 @@ import { ConfirmSheet } from '../../components/Sheet.tsx'
 import { toast } from '../../components/Toasts.tsx'
 import { Button, ButtonLink, EmptyState, MoreLink, Pill, Section } from '../../components/ui.tsx'
 import { fmtMoney, fmtNumber, fmtPrice, fmtTime, tone } from '../../format.ts'
+import { findBroker, type Broker } from '../accounts/brokers.ts'
+import { useBrokers } from '../accounts/useBrokers.ts'
 import { signedMoney } from './money.ts'
 
-/** A broker that keeps one position per symbol and side (Bybit's hedge mode): closing one closes every trade on that side. */
-const pooled = (snapshot: SessionSnapshot) => snapshot.account.broker.toLowerCase() === 'bybit'
+/**
+ * What else closes with a position, where the broker keeps several trades as one. A client's list leaves out a broker the fund does not
+ * offer them, though it may have added them an account there: then this says what may happen.
+ */
+function alsoCloses(broker: string, brokers: Broker[], { symbol, side }: PositionSnapshot): string | null {
+  switch (findBroker(broker, brokers)?.positions) {
+    case 'perOrder':
+      return null
+    case 'perSide':
+      return `${broker} keeps one position per side: this closes your whole ${symbol} ${side} position.`
+    case 'perSymbol':
+      return `${broker} keeps all trades in ${symbol} as one position: this closes all of them on this account.`
+    default:
+      return `${broker} may keep all trades in ${symbol} as one position. If so, this closes all of them.`
+  }
+}
 
 /**
  * The account's open positions and pending orders, each with Close (or Cancel order) behind a confirmation unless `closable` is
@@ -21,6 +37,7 @@ const pooled = (snapshot: SessionSnapshot) => snapshot.account.broker.toLowerCas
  */
 export function PositionsTable({ snapshot, account = null, ordersLink = '/orders', closable = true, where = null }: { snapshot: SessionSnapshot; account?: string | null; ordersLink?: string | null; closable?: boolean; where?: string | null }) {
   const run = useAction()
+  const { brokers } = useBrokers()
   const [closing, setClosing] = useState<PositionSnapshot | null>(null)
   const converted = snapshot.positions.some((p) => p.isConverted)
   const unconverted = snapshot.positions.some((p) => !p.inAccountCurrency && !p.isPending)
@@ -29,6 +46,7 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
   const margins = snapshot.positions.some((p) => p.exposure != null || p.margin != null)
   const estimated = snapshot.positions.some((p) => p.marginEstimated && p.margin != null)
   const currency = snapshot.account.currency
+  const wider = closing && !closing.isPending ? alsoCloses(snapshot.account.broker, brokers, closing) : null
   return (
     <Section label={where ? `Open positions, ${where}` : 'Open positions'}>
       <div className="section-title">
@@ -115,7 +133,7 @@ export function PositionsTable({ snapshot, account = null, ordersLink = '/orders
         open={closing !== null}
         onClose={() => setClosing(null)}
         title={closing?.isPending ? 'Cancel this order?' : 'Close this position?'}
-        intro={`The bot asks ${snapshot.account.broker} ${snapshot.account.mode === 'Live' ? 'LIVE' : 'DEMO'} to ${closing?.isPending ? 'cancel the order' : 'close the position at the market price'}.${closing && !closing.isPending && pooled(snapshot) ? ` ${snapshot.account.broker} keeps one position per side: this closes your whole ${closing.symbol} ${closing.side} position.` : ''}`}
+        intro={`The bot asks ${snapshot.account.broker} ${snapshot.account.mode === 'Live' ? 'LIVE' : 'DEMO'} to ${closing?.isPending ? 'cancel the order' : 'close the position at the market price'}.${wider ? ` ${wider}` : ''}`}
         review={
           closing
             ? [

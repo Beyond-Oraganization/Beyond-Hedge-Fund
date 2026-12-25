@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { useAction, useCommand } from '../api/bot.ts'
 import { CommandFailure } from '../api/client.ts'
-import { cmd, type Broker, type Mode } from '../api/commands.ts'
+import { cmd, type Mode } from '../api/commands.ts'
 import { notices } from '../api/parse/blocks.ts'
 import type { TradingAccount } from '../api/parse/accounts.ts'
 import { parseStatus } from '../api/parse/status.ts'
@@ -12,10 +12,12 @@ import { Segmented, TextField } from '../components/Field.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { ConfirmSheet } from '../components/Sheet.tsx'
 import { toast } from '../components/Toasts.tsx'
-import { Button, Callout, EmptyState, Pill, Section } from '../components/ui.tsx'
+import { Button, Callout, EmptyState, Pill, Section, Skeleton } from '../components/ui.tsx'
 import { fmtMoney } from '../format.ts'
 import { useAccounts } from '../hooks/accounts.ts'
-import { BROKER_NOTE, brokerLabel, brokerOf, FIELDS } from '../features/accounts/brokers.ts'
+import { BrokerFields, CredentialFields, ListUnread } from '../features/accounts/BrokerFields.tsx'
+import { brokerLabel, credentialsOf, findBroker, type Broker } from '../features/accounts/brokers.ts'
+import { useBrokerChoice, useBrokers } from '../features/accounts/useBrokers.ts'
 
 type Tab = 'signin' | 'register' | 'credentials'
 
@@ -48,6 +50,7 @@ const ModePill = ({ live }: { live: boolean }) => <Pill tone={live ? 'accent' : 
 /** One account of this device's connection, and what can be done with it. */
 function AccountCard({ account }: { account: TradingAccount }) {
   const run = useAction()
+  const { brokers } = useBrokers()
   const [stopping, setStopping] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -76,7 +79,7 @@ function AccountCard({ account }: { account: TradingAccount }) {
       <div className="kv">
         <div>
           <span className="k">Broker</span>
-          <span className="v">{brokerLabel(account.broker)}</span>
+          <span className="v">{brokerLabel(account.broker, brokers)}</span>
         </div>
         <div>
           <span className="k">Balance</span>
@@ -122,7 +125,7 @@ function AccountCard({ account }: { account: TradingAccount }) {
         title={`Stop ${account.login}?`}
         intro="Its strategies stop after their tick in progress and the bot disconnects the account, for every device signed in to it. Open positions stay open at the broker."
         review={[
-          ['Account', `${account.login}, ${brokerLabel(account.broker)} ${account.live ? 'LIVE' : 'DEMO'}`],
+          ['Account', `${account.login}, ${brokerLabel(account.broker, brokers)} ${account.live ? 'LIVE' : 'DEMO'}`],
           ['Strategies', account.strategies ? `${account.strategies} running: they stop` : 'none running'],
         ]}
         confirmLabel="Stop and sign out"
@@ -178,20 +181,22 @@ function SignIn({ first }: { first: boolean }) {
 function Register({ first }: { first: boolean }) {
   const run = useAction()
   const navigate = useNavigate()
-  const [broker, setBroker] = useState<Broker>('CTrader')
-  const [mode, setMode] = useState<Mode>('demo')
+  const choice = useBrokerChoice()
+  const { broker, mode } = choice
   const [failure, setFailure] = useState<Failure | null>(null)
   const [done, setDone] = useState<string[] | null>(null)
-  const [confirmLive, setConfirmLive] = useState<Record<string, string> | null>(null)
+  // With its broker: what is confirmed is what was asked, whatever becomes of the list meanwhile.
+  const [confirmLive, setConfirmLive] = useState<{ broker: Broker; values: Record<string, string> } | null>(null)
   const { register, handleSubmit, reset, formState } = useForm<Record<string, string>>({ mode: 'onTouched' })
-  const errors = formState.errors as Record<string, { message?: string } | undefined>
+  const { errors } = formState
 
-  const create = async (values: Record<string, string>) => {
+  if (!broker) return <p className="p">The bot offers no broker for a new account just now. Try again later.</p>
+
+  const create = async (broker: Broker, mode: Mode, values: Record<string, string>) => {
     setFailure(null)
     const login = (values.login ?? '').trim()
-    const credentials = FIELDS[broker].map((field) => [field.key, (values[field.key] ?? '').trim()] as [string, string]).filter(([, value]) => value)
     try {
-      const registered = await run(cmd.register(login, values.password ?? '', broker, mode, credentials))
+      const registered = await run(cmd.register(login, values.password ?? '', broker.name, mode, credentialsOf(broker, values)))
       // Then signs in with the same login and password, as a person would.
       const signedIn = await run(cmd.login(login, values.password ?? ''))
       setDone([...notices(registered).done, ...notices(signedIn).done])
@@ -204,51 +209,14 @@ function Register({ first }: { first: boolean }) {
   }
 
   return (
-    <form className="form" noValidate onSubmit={handleSubmit((values) => (mode === 'live' ? setConfirmLive(values) : create(values)))}>
+    <form className="form" noValidate onSubmit={handleSubmit((values) => (mode === 'live' ? setConfirmLive({ broker, values }) : create(broker, mode, values)))}>
       <p className="p">A new trading account: a unique login, its password, and one broker’s keys. The bot stores the keys encrypted with the password (AES-256-GCM); this app sends them once and keeps nothing.</p>
       <div className="form-grid">
         <TextField id="r-login" label="New login" autoComplete="username" hint="Unique, and it cannot be changed later." error={errors.login?.message} registration={register('login', { required: 'Choose a login.', pattern: LOGIN_RULE })} />
         <TextField id="r-pass" label="Password" type="password" autoComplete="new-password" error={errors.password?.message} registration={register('password', { required: 'Choose a password.', minLength: PASSWORD_RULE })} />
         <TextField id="r-confirm" label="Password again" type="password" autoComplete="new-password" error={errors.confirm?.message} registration={register('confirm', { validate: (value, all) => value === all.password || 'The two passwords differ.' })} />
       </div>
-      <Segmented
-        name="r-broker"
-        legend="Broker"
-        value={broker}
-        onChange={setBroker}
-        hint={BROKER_NOTE[broker]}
-        options={[
-          { value: 'CTrader', label: 'cTrader' },
-          { value: 'Bybit', label: 'Bybit' },
-        ]}
-      />
-      <div className="form-grid">
-        {FIELDS[broker].map((field) => (
-          <TextField
-            key={`${broker}-${field.key}`}
-            id={`r-${field.key}`}
-            label={`${field.label}${field.required ? '' : ' (optional)'}`}
-            type={field.secret ? 'password' : 'text'}
-            mono
-            inputMode={field.key === 'ACCOUNT_ID' ? 'numeric' : undefined}
-            error={errors[field.key]?.message}
-            registration={register(field.key, {
-              required: field.required ? `${field.label} is required.` : false,
-              ...(field.key === 'ACCOUNT_ID' ? { pattern: { value: /^\d+$/, message: 'The account ID is a number.' } } : {}),
-            })}
-          />
-        ))}
-      </div>
-      <Segmented
-        name="r-mode"
-        legend="Mode"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'demo', label: 'Demo' },
-          { value: 'live', label: 'Live' },
-        ]}
-      />
+      <BrokerFields id="r" choice={choice} broker={broker} register={register} errors={errors} />
       {mode === 'live' ? (
         <Callout label="Real money" tone="error">
           <p>A Live account trades real money. Every strategy you start on it asks again.</p>
@@ -266,14 +234,18 @@ function Register({ first }: { first: boolean }) {
         onClose={() => setConfirmLive(null)}
         title="Create a LIVE account?"
         intro="Its strategies trade real money on the broker."
-        review={[
-          ['Login', (confirmLive?.login ?? '').trim()],
-          ['Broker', `${brokerLabel(broker)} LIVE`],
-        ]}
+        review={
+          confirmLive
+            ? [
+                ['Login', (confirmLive.values.login ?? '').trim()],
+                ['Broker', `${confirmLive.broker.label} LIVE`],
+              ]
+            : []
+        }
         confirmLabel="Create the LIVE account"
         danger
         onConfirm={async () => {
-          if (confirmLive) await create(confirmLive)
+          if (confirmLive) await create(confirmLive.broker, 'live', confirmLive.values)
         }}
       />
     </form>
@@ -285,14 +257,14 @@ function Credentials({ account }: { account: TradingAccount }) {
   const [failure, setFailure] = useState<Failure | null>(null)
   const [result, setResult] = useState<{ done: string[]; warnings: string[] } | null>(null)
   const { register, handleSubmit, reset, formState } = useForm<Record<string, string>>({ mode: 'onTouched' })
-  const errors = formState.errors as Record<string, { message?: string } | undefined>
-  const broker = brokerOf(account.broker)
+  const { errors } = formState
+  const list = useBrokers()
+  const broker = findBroker(account.broker, list.brokers)
 
   const submit = handleSubmit(async (values) => {
     setFailure(null)
-    const credentials = FIELDS[broker].map((field) => [field.key, (values[field.key] ?? '').trim()] as [string, string]).filter(([, value]) => value)
     try {
-      const answer = await run(cmd.credentials(values.current ?? '', values.next ? values.next : null, credentials), { account: account.login })
+      const answer = await run(cmd.credentials(values.current ?? '', values.next ? values.next : null, broker ? credentialsOf(broker, values) : []), { account: account.login })
       const { done, warnings, other } = notices(answer)
       setResult({ done: [...done, ...other], warnings })
       reset()
@@ -304,18 +276,24 @@ function Credentials({ account }: { account: TradingAccount }) {
   return (
     <form className="form" noValidate onSubmit={submit}>
       <p className="p">
-        Change the password or the {brokerLabel(broker)} keys of <b>{account.login}</b>. Fields left empty keep their stored values. If the account trades or is open on another device, the new keys take effect when it is next opened.
+        Change the password{broker ? ` or the ${broker.label} keys` : ''} of <b>{account.login}</b>.
+        {broker ? ' Fields left empty keep their stored values. If the account trades or is open on another device, the new keys take effect when it is next opened.' : ''}
       </p>
       <div className="form-grid">
         <TextField id="k-current" label="Current password" type="password" autoComplete="current-password" error={errors.current?.message} registration={register('current', { required: 'The current password is needed.' })} />
         <TextField id="k-next" label="New password (optional)" type="password" autoComplete="new-password" error={errors.next?.message} registration={register('next', { validate: (value) => !value || value.length >= 8 || PASSWORD_RULE.message })} />
         <TextField id="k-confirm" label="New password again" type="password" autoComplete="new-password" error={errors.confirm?.message} registration={register('confirm', { validate: (value, all) => !all.next || value === all.next || 'The two passwords differ.' })} />
       </div>
-      <div className="form-grid">
-        {FIELDS[broker].map((field) => (
-          <TextField key={field.key} id={`k-${field.key}`} label={`${field.label} (optional)`} type={field.secret ? 'password' : 'text'} mono registration={register(field.key)} />
-        ))}
-      </div>
+      {broker ? (
+        // Every key may stay as it is stored.
+        <CredentialFields id="k" broker={{ ...broker, fields: broker.fields.map((field) => ({ ...field, required: false })) }} register={register} errors={errors} />
+      ) : list.state === 'pending' ? (
+        <Skeleton lines={2} />
+      ) : list.state === 'failed' ? (
+        <ListUnread list={list}>The list of brokers could not be loaded, so you can change only the password just now.</ListUnread>
+      ) : (
+        <p className="hint">This app doesn’t know which keys {account.broker} asks for, so you can change only the password here.</p>
+      )}
       <div className="btn-row">
         <Button type="submit" busy={formState.isSubmitting}>
           Save

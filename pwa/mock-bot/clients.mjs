@@ -1,6 +1,7 @@
 // The mock bot's clients (Fund/Clients.cs, Cli/Commands/ClientCommands.cs and FundCommands.cs in Beyond-Bot-Bybit):
 // `clients list|add|rename|delete|link|unlink` and `fund accounts|manage|unmanage|add-account`, with the real bot's rules and messages. One client to start with:
 // "Carol Example", whom carol signs in for, holding the managed account "demo".
+import { brokerNamed, isOffered, modeAt } from './brokers.mjs'
 
 const option = (args, name) => {
   const inline = args.find((a) => a.startsWith(`${name}=`))
@@ -88,12 +89,19 @@ export function createClients(roleOf, now = () => Date.now(), given = null) {
       if (!own && !option(args, '--client')) return failed("Give the client: --client ID ('clients list' shows them).")
       const client = clients.find((c) => c.id === id)
       if (!client) return failed(`No client ${id}. 'clients list' shows them.`)
-      const broker = (option(args, '--broker') ?? '').toLowerCase() === 'bybit' ? 'Bybit' : 'CTrader'
-      const mode = (option(args, '--mode') ?? 'demo').toLowerCase() === 'live' ? 'Live' : 'Demo'
+      let where, mode
+      try {
+        where = brokerNamed(option(args, '--broker') ?? 'CTrader')
+        if (!isOffered(where, person)) return failed(`The fund does not offer ${where.label} accounts to its clients yet.`)
+        mode = modeAt(where, option(args, '--mode') ?? 'demo')
+      } catch (error) {
+        return failed(error.message)
+      }
+      const broker = where.name
       if (mode === 'Live' && !args.includes('--confirm-live')) return failed('Add a LIVE account? Confirm with --confirm-live.')
       const credentials = args.flatMap((arg, i) => (args[i - 1] === '--credential' ? [arg] : arg.startsWith('--credential=') ? [arg.slice(13)] : []))
       if (credentials.some((pair) => /^(API_KEY|ACCESS_TOKEN)=bad$/i.test(pair)))
-        return failed(`${broker} refused the ${broker === 'Bybit' ? 'API key' : 'access token'}: invalid key.`)
+        return failed(`${broker} refused the ${where.fields.some((field) => field.key === 'API_KEY') ? 'API key' : 'access token'}: invalid key.`)
       if (client.accounts.length >= 5) return failed(`${client.name} has 5 trading accounts already; unlink one first.`)
       let n = 1
       while (MANAGED.some((m) => m.login === `c${client.id}-${broker.toLowerCase()}-${n}`)) n++
