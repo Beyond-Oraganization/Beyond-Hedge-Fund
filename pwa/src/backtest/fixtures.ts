@@ -1,4 +1,4 @@
-import type { BacktestAnalysis, CombinedResult, DeviceBacktest, DeviceCombinedScenarios, DeviceScenarios, DeviceSummary, DeviceTrade, MarketSweepSummary, ReturnStats, ScenarioResult, SweepSummary, SweepTrial, TrialFigures } from '../engine/types.ts'
+import type { BacktestAnalysis, CombinedResult, DeviceBacktest, DeviceCombinedScenarios, DeviceScenarios, DeviceSummary, DeviceTrade, KeptTrial, MarketSweepSummary, ReturnStats, ScenarioResult, SweepSummary, TrialFigures } from '../engine/types.ts'
 
 /** Test data: engine answers as the bot's BacktestEngine.cs writes them. */
 
@@ -164,14 +164,14 @@ export function trialFigures(sharpe: number, overrides: Partial<TrialFigures> = 
 }
 
 /** The 12 trials of the sample strategy's sweep: length {10, 20, 30} × spread {2, 3} × lines {1, 2}, trial 7 the best in sample. */
-export function sweepTrials(): SweepTrial[] {
+export function sweepTrials(): KeptTrial[] {
   return Array.from({ length: 12 }, (_, index) => {
     const steps = [Math.floor(index / 4), Math.floor(index / 2) % 2, index % 2]
     const sharpe = index === 7 ? 1.4 : 0.2 + index * 0.05
     return {
       index, ruleSet: 0, steps, parameters: { length: [10, 20, 30][steps[0]!]!, spread: [2, 3][steps[1]!]!, lines: [1, 2][steps[2]!]! },
       whole: trialFigures(sharpe), inSample: trialFigures(sharpe), outOfSample: trialFigures(sharpe / 2), longestHoldingDays: 2,
-      eligible: index !== 11, notEligibleBecause: index === 11 ? 'only 12 trades in sample, and it needs 30' : null, returns: '',
+      eligible: index !== 11, notEligibleBecause: index === 11 ? 'only 12 trades in sample, and it needs 30' : null,
     }
   })
 }

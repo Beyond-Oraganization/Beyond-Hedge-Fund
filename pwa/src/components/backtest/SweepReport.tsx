@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { chosenOf, sortTrials, trialWords, VERDICTS, type KeptTrial } from '../../backtest/sweep.ts'
 import { dayTime } from '../../backtest/runs.ts'
 import type { MarketSweepSummary, SweepAxis, SweepObjective } from '../../engine/types.ts'
@@ -108,6 +108,21 @@ export function SweepVerdictBox({
   )
 }
 
+/** The most cells a heat map draws: each is a button, and a page with 100,000 of them no longer answers. */
+const MOST_CELLS = 2500
+
+/** How many values of each parameter fit: all of them while there are few cells, else at least 50 of each that has as many. */
+export function drawnCells(across: number, down: number): [across: number, down: number] {
+  const columns = Math.min(across, Math.max(50, Math.floor(MOST_CELLS / Math.min(down, 50))))
+  return [columns, Math.min(down, Math.max(1, Math.floor(MOST_CELLS / columns)))]
+}
+
+/** So many of the values around the one at `centre`, each with its place among all. */
+function around(values: number[], count: number, centre: number) {
+  const first = Math.max(0, Math.min(values.length - count, centre - Math.floor(count / 2)))
+  return values.slice(first, first + count).map((value, i) => ({ value, place: first + i }))
+}
+
 /**
  * The objective over two parameters, the others at the chosen trial's values: each cell a button with its value written
  * in it, on a diverging scale around 0. Picking a cell selects its trial in the table.
@@ -131,8 +146,12 @@ export function SweepHeatMap({
           : 'No trial qualified, so there is no chosen trial to centre a heat map on.'}
       </p>
     )
-  const values = map.cells.map((cell) => cell[which]).filter((value): value is number => value != null)
-  const top = Math.max(1e-9, ...values.map(Math.abs))
+  const top = map.cells.reduce((top, cell) => Math.max(top, Math.abs(cell[which] ?? 0)), 1e-9)
+  const cells = new Map(map.cells.map((cell) => [`${cell.x} ${cell.y}`, cell]))
+  const chosen = map.cells.find((cell) => cell.trial != null && cell.trial === market.chosen?.index)
+  const [across, down] = drawnCells(map.xValues.length, map.yValues.length)
+  const columns = around(map.xValues, across, chosen?.x ?? 0)
+  const lines = around(map.yValues, down, chosen?.y ?? 0)
   const fill = (value: number | null) => {
     if (value == null) return 'transparent'
     const strength = Math.round(Math.min(1, Math.abs(value) / top) * 80)
@@ -151,13 +170,19 @@ export function SweepHeatMap({
         ))}
       </div>
       <p className="hint">{describe}</p>
+      {columns.length < map.xValues.length || lines.length < map.yValues.length ? (
+        <p className="hint">
+          Drawn: the {fmtCount(columns.length)} of {fmtCount(map.xValues.length)} values of {map.x} and the {fmtCount(lines.length)} of{' '}
+          {fmtCount(map.yValues.length)} of {map.y} nearest the chosen trial’s. The table and the exports have every trial.
+        </p>
+      ) : null}
       <div className="heat-map-box">
         <table className="heat-map">
           <caption className="vh">{describe}</caption>
           <thead>
             <tr>
               <th scope="col">{`${map.y} \\ ${map.x}`}</th>
-              {map.xValues.map((value) => (
+              {columns.map(({ value }) => (
                 <th key={value} scope="col">
                   {value}
                 </th>
@@ -165,11 +190,11 @@ export function SweepHeatMap({
             </tr>
           </thead>
           <tbody>
-            {map.yValues.map((yValue, y) => (
+            {lines.map(({ value: yValue, place: y }) => (
               <tr key={yValue}>
                 <th scope="row">{yValue}</th>
-                {map.xValues.map((xValue, x) => {
-                  const cell = map.cells.find((c) => c.x === x && c.y === y)
+                {columns.map(({ value: xValue, place: x }) => {
+                  const cell = cells.get(`${x} ${y}`)
                   const value = cell?.[which] ?? null
                   const strong = value != null && Math.abs(value) / top > 0.6
                   return (
@@ -584,24 +609,27 @@ export function CrossMarkets({
   )
 }
 
-/** Links that save the trials as CSV and the whole sweep as JSON; their blobs are let go when the sweep changes. */
-export function ExportLinks({ name, csv, json }: { name: string; csv: string; json: string }) {
-  const urls = useMemo(
-    () => ({
-      csv: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
-      json: URL.createObjectURL(new Blob([json], { type: 'application/json' })),
-    }),
-    [csv, json],
-  )
-  useEffect(() => () => [urls.csv, urls.json].forEach((url) => URL.revokeObjectURL(url)), [urls])
+/** Saves the trials as CSV and the whole sweep as JSON. The files are made when asked for: a big sweep's are hundreds of megabytes. */
+export function ExportLinks({ name, csv, json }: { name: string; csv: () => string[]; json: () => string[] }) {
   return (
-    <p className="row wrap">
-      <a className="link" href={urls.csv} download={`${name}.csv`}>
+    <div className="btn-row">
+      <Button compact variant="ghost" onClick={() => saveFile(`${name}.csv`, 'text/csv', csv())}>
         Export the trials (CSV)
-      </a>
-      <a className="link" href={urls.json} download={`${name}.json`}>
+      </Button>
+      <Button compact variant="ghost" onClick={() => saveFile(`${name}.json`, 'application/json', json())}>
         Export the sweep (JSON)
-      </a>
-    </p>
+      </Button>
+    </div>
   )
+}
+
+/** Hands the browser a file to save, from the pieces of its text. */
+function saveFile(name: string, type: string, pieces: string[]) {
+  const url = URL.createObjectURL(new Blob(pieces, { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  // The browser reads the file after the click; a minute is plenty for it to begin.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
