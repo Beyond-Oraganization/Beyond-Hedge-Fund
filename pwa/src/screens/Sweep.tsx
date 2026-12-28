@@ -16,26 +16,37 @@ import { prepareCandles, prepareConversion, prepareWords, type PreparePhase } fr
 import { keep, type DeviceRun } from '../backtest/runs.ts'
 import {
   addToTrialLog,
-  axesOf,
+  candlesBetween,
   chosenOf,
   DEFAULT_SWEEP,
   estimateSeconds,
   estimateWords,
-  keepTrial,
+  keepPace,
   listOf,
   loadSweeps,
+  measuredReplay,
   NO_VARY,
   OBJECTIVES,
+  openSweep,
+  readPace,
   readTrialLog,
+  readVary,
+  REPLAY_45K,
   saveSweep,
+  summarySeconds,
   sweepErrors,
+  sweepJson,
   sweepRequest,
+  timeWords,
   trialCount,
   trialsCsv,
+  trialsMadeOf,
   trialWords,
   VERDICTS,
+  type ListedSweep,
   type SavedSweep,
   type SweepForm,
+  type SweepWork,
   type VaryForm,
 } from '../backtest/sweep.ts'
 import { useMarketCosts } from '../backtest/useMarketCosts.ts'
@@ -61,7 +72,7 @@ import { StrategyForm } from '../components/StrategyForm.tsx'
 import { Button, ButtonLink, Callout, EmptyState, Section, Skeleton } from '../components/ui.tsx'
 import { useEngine } from '../engine/context.ts'
 import { EngineCancelled, poolSize } from '../engine/engine.ts'
-import type { SweepRequest, SweepTrial } from '../engine/types.ts'
+import type { KeptTrial, SweepRequest } from '../engine/types.ts'
 import { fmtCount, fmtTime } from '../format.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { asTyped } from '../language/numbers.ts'
@@ -72,14 +83,16 @@ import { listWords } from '../words.ts'
 type Phase =
   | (PreparePhase & { label: string })
   | { step: 'plan' }
-  | { step: 'trials'; done: number; total: number; market: string }
-  | { step: 'summary' }
+  /** `left`: about how many seconds more, once the trials have run for a while. */
+  | { step: 'trials'; done: number; total: number; market: string; left: number | null }
+  | { step: 'summary'; seconds: number }
   | { step: 'chosen' }
 
 function phaseWords(phase: Phase): string {
   if (phase.step === 'plan') return 'Counting the trials…'
-  if (phase.step === 'trials') return `${fmtCount(phase.done)} of ${fmtCount(phase.total)} trials on ${phase.market}…`
-  if (phase.step === 'summary') return 'Working out how far to trust the best trial…'
+  if (phase.step === 'trials')
+    return `${fmtCount(phase.done)} of ${fmtCount(phase.total)} trials on ${phase.market}…${phase.left == null ? '' : ` about ${timeWords(phase.left)} left`}`
+  if (phase.step === 'summary') return `Working out how far to trust the best trial…${phase.seconds < 10 ? '' : ` about ${timeWords(phase.seconds)}`}`
   if (phase.step === 'chosen') return 'Running the chosen trial in full…'
   return `${phase.label}: ${prepareWords(phase)}`
 }
@@ -101,7 +114,8 @@ type MarketRun = {
   days: string[]
   daysPerYear: number
   holdOutStart: number
-  trials: SweepTrial[]
+  trials: KeptTrial[]
+  returns: Uint8Array
   problems: { trial: number; message: string }[]
 }
 
@@ -143,8 +157,9 @@ export default function Sweep() {
   const [failure, setFailure] = useState<CommandFailure | null>(null)
   const [current, setCurrent] = useState<SavedSweep | null>(null)
   const [chosenRun, setChosenRun] = useState<DeviceRun | null>(null)
-  const [saved, setSaved] = useState<SavedSweep[]>([])
+  const [saved, setSaved] = useState<ListedSweep[]>([])
   const [earlier, setEarlier] = useState(0)
+  const [pace, setPace] = useState(REPLAY_45K)
   const stop = useRef<AbortController | null>(null)
   const ids = {
     balance: useId(),
@@ -176,22 +191,34 @@ export default function Sweep() {
     }
   }, [connection, draft?.strategy, draft?.market, current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { axes, errors: varyErrors } = definition ? axesOf(vary, definition.parameters) : { axes: [], errors: {} }
+  useEffect(() => {
+    if (!draft) return
+    let current = true
+    void readPace(draft.strategy).then((replay45k) => current && setPace(replay45k))
+    return () => {
+      current = false
+    }
+  }, [draft?.strategy, current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { counts, axes: axesNow, errors: varyErrors } = readVary(vary, definition?.parameters ?? [])
   const ruleSets = 1 + extraRules.length
-  const trials = trialCount(axes, ruleSets)
+  const trials = trialCount(counts, ruleSets)
   const marketList = draft ? [draft.market, ...extraMarkets.filter((market) => market !== draft.market)] : []
-  const candleCount = marketList.reduce(
-    (sum, market) => sum + (rows?.find((row) => `${row.symbol} ${row.interval}` === market)?.candles ?? 0),
-    0,
-  )
-  const estimate = trials <= 1000 ? estimateSeconds(trials, candleCount, poolSize()) : null
-  const errors = { ...sweepErrors(form, axes, ruleSets), ...(draft ? validateConfig(draft, definition) : {}) }
+  const workOn = (list: string[]): SweepWork => ({
+    trials,
+    candles: list.map((market) => {
+      const row = rows?.find((row) => `${row.symbol} ${row.interval}` === market)
+      return row ? candlesBetween(row, form.from, form.to) : 0
+    }),
+    workers: poolSize(),
+  })
+  const errors = { ...sweepErrors(form, counts, ruleSets), ...(draft ? validateConfig(draft, definition) : {}) }
   const costErrors = conditionErrors(conditions)
   const heatAxes =
-    axes.length >= 2
-      ? heat && axes.some((a) => a.name === heat.x) && axes.some((a) => a.name === heat.y) && heat.x !== heat.y
+    counts.length >= 2
+      ? heat && counts.some((a) => a.name === heat.x) && counts.some((a) => a.name === heat.y) && heat.x !== heat.y
         ? heat
-        : { x: axes[0]!.name, y: axes[1]!.name }
+        : { x: counts[0]!.name, y: counts[1]!.name }
       : null
 
   const start = async () => {
@@ -224,6 +251,7 @@ export default function Sweep() {
       void remember(conditions)
       const earlierTrials = form.countEarlier ? earlier : 0
       let first: SweepRequest | null = null
+      const axes = axesNow()
       let plannedAxes = axes
       // The costs entered are this market's; another market sweeps with its own, as remembered on this device.
       const costsOf = new Map<string, ConditionsForm>()
@@ -268,13 +296,20 @@ export default function Sweep() {
           if (!plan.ok) return setProblem(plan.error.message)
           plannedAxes = plan.axes
         }
-        setPhase({ step: 'trials', done: 0, total: trials, market })
+        setPhase({ step: 'trials', done: 0, total: trials, market, left: null })
+        const began = now()
         const run = await engine().sweep(request, candles, trials, {
           signal: controller.signal,
           conversion: columns,
-          onProgress: (done, total) => setPhase({ step: 'trials', done, total, market }),
+          onProgress: (done, total) => {
+            const seconds = (now() - began) / 1000
+            // The workers' start would make the first trials look slow, and the rest look long.
+            setPhase({ step: 'trials', done, total, market, left: seconds < 5 ? null : (seconds / done) * (total - done) })
+          },
         })
         if (!run.ok) return setProblem(`${market}: ${run.error.message}`)
+        const measured = measuredReplay(workOn([market]), (now() - began) / 1000)
+        if (measured) void keepPace(draft.strategy, measured)
         if (!run.trials.length) return setProblem(`${market}: no trial could run. ${run.problems[0]?.message ?? ''}`)
         runs.push({
           label: market,
@@ -282,18 +317,20 @@ export default function Sweep() {
           daysPerYear: run.daysPerYear,
           holdOutStart: run.holdOutStart,
           trials: run.trials,
+          returns: run.returns,
           problems: run.problems,
         })
       }
       if (!first) return
 
-      setPhase({ step: 'summary' })
+      setPhase({ step: 'summary', seconds: summarySeconds(runs.reduce((sum, run) => sum + run.trials.length, 0)) })
       const summed = await engine().summarizeSweep(
         {
           sweep: first,
           axes: plannedAxes,
           markets: runs.map(({ label, days, daysPerYear, trials }) => ({ label, days, daysPerYear, trials })),
         },
+        runs.map((run) => run.returns),
         controller.signal,
       )
       if (!summed.ok) return setProblem(summed.error.message)
@@ -310,7 +347,7 @@ export default function Sweep() {
           label: run.label,
           days: run.days.length,
           holdOutStart: run.holdOutStart,
-          trials: run.trials.map(keepTrial),
+          trials: run.trials,
           problems: run.problems,
         })),
       }
@@ -353,6 +390,14 @@ export default function Sweep() {
       setPhase(null)
       stop.current = null
     }
+  }
+
+  const show = async (sweep: ListedSweep) => {
+    const opened = connection && (await openSweep(connection.id, sweep))
+    if (!opened) return setProblem('The trials of that sweep are no longer on this device.')
+    setProblem(null)
+    setCurrent(opened)
+    setChosenRun(null)
   }
 
   const ready = definitions && rows && draft
@@ -532,7 +577,7 @@ export default function Sweep() {
                     onChange={(event) => setForm({ ...form, maxDrawdown: event.target.value })}
                   />
                 </Field>
-                {axes.length >= 2 && heatAxes ? (
+                {heatAxes ? (
                   <>
                     <Field id={ids.heatX} label="Heat map across">
                       <select
@@ -545,7 +590,7 @@ export default function Sweep() {
                           })
                         }
                       >
-                        {axes.map((axis) => (
+                        {counts.map((axis) => (
                           <option key={axis.name}>{axis.name}</option>
                         ))}
                       </select>
@@ -561,7 +606,7 @@ export default function Sweep() {
                           })
                         }
                       >
-                        {axes.map((axis) => (
+                        {counts.map((axis) => (
                           <option key={axis.name}>{axis.name}</option>
                         ))}
                       </select>
@@ -594,10 +639,12 @@ export default function Sweep() {
                 Count the {fmtCount(earlier)} trials swept before on {draft.strategy} and {draft.market} in the deflated
                 Sharpe ratio
               </label>
-              <p className="hint" role="status">
-                {estimateWords(trials * marketList.length, estimate == null ? null : estimate * marketList.length)}
-                {marketList.length > 1 ? ` over ${marketList.length} markets` : ''}
-              </p>
+              <TrialCount
+                unread={varyErrors}
+                none={!counts.length && ruleSets < 2}
+                words={estimateWords(trials * marketList.length, estimateSeconds(workOn(marketList), pace))}
+                madeOf={trialsMadeOf(counts, ruleSets, marketList.length)}
+              />
               {touched && errors.vary ? <p className="field-error">{errors.vary}</p> : null}
               <div className="btn-row">
                 <Button type="submit" busy={phase != null} icon="backtest">
@@ -657,7 +704,7 @@ export default function Sweep() {
               { key: 'when', header: 'Run', render: (sweep) => fmtTime(sweep.at) },
             ]}
             actions={(sweep) => (
-              <Button compact variant="ghost" onClick={() => (setCurrent(sweep), setChosenRun(null))}>
+              <Button compact variant="ghost" onClick={() => void show(sweep)}>
                 Show
               </Button>
             )}
@@ -669,6 +716,28 @@ export default function Sweep() {
         )}
       </Section>
     </>
+  )
+}
+
+/**
+ * How many backtests the sweep will run in all, what that number is made of, and about how long they take. A parameter whose
+ * values cannot be read yet is named: a count without it would look like the whole, and be far too low.
+ */
+function TrialCount({ unread, none, words, madeOf }: { unread: Record<string, string>; none: boolean; words: string; madeOf: string | null }) {
+  const missing = Object.entries(unread)
+  return (
+    <div role="status">
+      {missing.length ? (
+        <p className="hint">Trials not counted yet. {missing.map(([name, error]) => `${name}: ${error}`).join(' ')}</p>
+      ) : none ? (
+        <p className="hint">No trials yet: vary a parameter, or add a rule set.</p>
+      ) : (
+        <>
+          <p className="hint">{words}</p>
+          {madeOf ? <p className="hint">= {madeOf}</p> : null}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -821,15 +890,6 @@ function RuleSets({
 function SweepSections({ sweep, chosenRun }: { sweep: SavedSweep; chosenRun: DeviceRun | null }) {
   const [selected, setSelected] = useState<number | null>(null)
   const name = `sweep-${sweep.strategy}-${new Date(sweep.at).toISOString().slice(0, 10)}`
-  const json = useMemo(
-    () =>
-      JSON.stringify(
-        { request: sweep.request, axes: sweep.axes, summary: sweep.summary, markets: sweep.markets },
-        null,
-        2,
-      ),
-    [sweep],
-  )
   return (
     <>
       {sweep.summary.markets.map((market, m) => {
@@ -858,8 +918,8 @@ function SweepSections({ sweep, chosenRun }: { sweep: SavedSweep; chosenRun: Dev
                 <TrialsTable trials={kept.trials} axes={sweep.axes} market={market} selected={selected} />
                 <ExportLinks
                   name={`${name}-${market.label.replace(/\s+/g, '-')}`}
-                  csv={trialsCsv(kept.trials, sweep.axes)}
-                  json={json}
+                  csv={() => [trialsCsv(kept.trials, sweep.axes)]}
+                  json={() => sweepJson(sweep)}
                 />
               </div>
               <div className="stack-sm">

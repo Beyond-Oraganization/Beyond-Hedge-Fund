@@ -581,6 +581,9 @@ export type SweepTrial = {
   returns: string
 }
 
+/** A trial without its daily returns: what the app shows and keeps. Only the summary reads the returns. */
+export type KeptTrial = Omit<SweepTrial, 'returns'>
+
 /** One `Sweep` call's share of the trials; the share starting at trial 0 also has the sweep's days. */
 export type DeviceSweep = {
   ok: true
@@ -629,8 +632,8 @@ export type MarketSweepSummary = {
 
 export type SweepSummary = { markets: MarketSweepSummary[]; crossMarkets: { first: string; second: string; spearman: number; trials: number }[] }
 
-/** What `SummarizeSweep` takes: the sweep as asked, its axes in the grid's order, and every market's trials. */
-export type SweepSummaryRequest = { sweep: SweepRequest; axes: SweepAxis[]; markets: { label: string; days: string[]; daysPerYear: number; trials: SweepTrial[] }[] }
+/** What the summary takes: the sweep as asked, its axes in the grid's order, and every market's trials. Their returns are handed over beside it. */
+export type SweepSummaryRequest = { sweep: SweepRequest; axes: SweepAxis[]; markets: { label: string; days: string[]; daysPerYear: number; trials: KeptTrial[] }[] }
 
 export type DeviceSweepSummary = { ok: true; engine: string; summary: SweepSummary; computedMs: number }
 

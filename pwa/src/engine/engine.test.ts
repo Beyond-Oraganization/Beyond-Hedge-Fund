@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { sweepTrials } from '../backtest/fixtures.ts'
 import { createEngine, EngineCancelled, poolSize, shareSize, sweepShareSize, type EngineWorker } from './engine.ts'
 import type { CandleColumns, DeviceScenarios, EngineRequest, ScenarioResult } from './types.ts'
 import type { WorkerCall, WorkerReply } from './worker.ts'
@@ -243,7 +244,8 @@ describe('several backtests at once (engine 2.9.0)', () => {
 
 describe('a parameter sweep (engine 2.10.0)', () => {
   const sweepRequest = { base: request, vary: [{ name: 'length', values: [10, 20, 30] }] }
-  const trial = (index: number) => ({ index, parameters: {}, ruleSet: 0, steps: [index], returns: '' })
+  /** A trial whose returns are two days: 0, then its number. */
+  const trial = (index: number) => ({ index, parameters: {}, ruleSet: 0, steps: [index], returns: btoa(String.fromCharCode(...new Uint8Array(new Float32Array([0, index]).buffer))) })
 
   it('shares the trials out a few at a time and puts them back in order, with the days of the first share', async () => {
     const asked: { first: number; count: number }[] = []
@@ -274,9 +276,43 @@ describe('a parameter sweep (engine 2.10.0)', () => {
 
     expect(answer.ok && answer.trials.map((t) => t.index)).toEqual(Array.from({ length: 24 }, (_, i) => i))
     expect(answer.ok && answer.days).toEqual(['2025-01-06'])
+    // Every trial's returns, in one block at its number's place, and no longer on the trials.
+    expect(answer.ok && Array.from(new Float32Array(answer.returns.buffer))).toEqual(Array.from({ length: 24 }, (_, i) => [0, i]).flat())
+    expect(answer.ok && answer.trials.some((t) => 'returns' in t)).toBe(false)
     expect(asked.every((share) => share.count === 3)).toBe(true)
     expect(progress.at(-1)).toBe(24)
     expect(started).toHaveLength(2)
+  })
+
+  it('says after the first share that the device has no room for so many trials, not at the end', async () => {
+    let asked = 0
+    const engine = createEngine({
+      base: 'https://app.test/engine/',
+      workers: 1,
+      spawn: () => {
+        const worker: EngineWorker = {
+          onmessage: null,
+          onerror: null,
+          terminate() {},
+          postMessage(call: WorkerCall) {
+            asked++
+            const value = { ok: true, engine: '2.14.0', first: 0, count: 10, days: ['2025-01-06', '2025-01-07'], daysPerYear: 261, holdOutStart: 1, trials: [trial(0)], problems: [], computedMs: 3 }
+            setTimeout(() => worker.onmessage?.({ data: { id: call.id, value: JSON.stringify(value) } } as MessageEvent<WorkerReply>), 1)
+          },
+        }
+        return worker
+      },
+    })
+    const Real = globalThis.Uint8Array
+    // What a browser does when it has not got so much memory.
+    vi.stubGlobal('Uint8Array', class extends Real { constructor(size: number) { if (size > 1_000_000) throw new RangeError('Array buffer allocation failed'); super(size) } })
+    try {
+      const answer = await engine.sweep(sweepRequest, candles, 200_000)
+      expect(answer.ok ? '' : answer.error.message).toMatch(/^This device has no room for the daily returns of 200,000 trials \(1\.5 MB\)\./)
+      expect(asked).toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('sizes its shares from one to ten trials', () => {
@@ -288,9 +324,41 @@ describe('a parameter sweep (engine 2.10.0)', () => {
     const engine = createEngine({ base: 'https://app.test/engine/', workers: 1, spawn: () => started[started.push(new RecordingWorker({ ok: true })) - 1]! })
     engine.setStrategies({ sha256: 'd'.repeat(64), bytes: new Uint8Array([1]) })
 
-    await engine.summarizeSweep({ sweep: sweepRequest, axes: [], markets: [] })
+    await engine.summarizeSweep({ sweep: sweepRequest, axes: [], markets: [] }, [])
 
     expect(started[0]!.kinds).toEqual(['summarizeSweep'])
+  })
+
+  it('sends the summary only what it reads of a trial, and hands the returns over beside it', async () => {
+    const sent: { call: WorkerCall; transfer: Transferable[] | undefined }[] = []
+    const engine = createEngine({
+      base: 'https://app.test/engine/',
+      workers: 1,
+      spawn: () => {
+        const worker: EngineWorker = {
+          onmessage: null,
+          onerror: null,
+          terminate() {},
+          postMessage(call: WorkerCall, transfer?: Transferable[]) {
+            sent.push({ call, transfer })
+            setTimeout(() => worker.onmessage?.({ data: { id: call.id, value: '{"ok":true}' } } as MessageEvent<WorkerReply>), 1)
+          },
+        }
+        return worker
+      },
+    })
+    const returns = new Uint8Array(new Float32Array([0, 0.5]).buffer)
+
+    await engine.summarizeSweep({ sweep: sweepRequest, axes: [], markets: [{ label: 'XAUUSD 1h', days: ['2025-01-06', '2025-01-07'], daysPerYear: 261, trials: sweepTrials().slice(0, 1) }] }, [returns])
+
+    const { call, transfer } = sent[0]!
+    if (call.kind !== 'summarizeSweep') throw new Error(call.kind)
+    const figures = { sharpe: 0.2, sortino: 0.24, calmar: 0.2, alphaT: 0.4 }
+    expect(JSON.parse(call.request).markets[0].trials).toEqual([
+      { index: 0, ruleSet: 0, steps: [0, 0, 0], inSample: figures, outOfSample: { sharpe: 0.1, sortino: 0.12, calmar: 0.1, alphaT: 0.2 }, longestHoldingDays: 2, eligible: true },
+    ])
+    expect(call.returns).toEqual([returns])
+    expect(transfer).toEqual([returns.buffer])
   })
 })
 

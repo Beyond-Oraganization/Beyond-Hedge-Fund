@@ -1,3 +1,4 @@
+import { fmtBytes, fmtCount } from '../format.ts'
 import type { WorkerCall, WorkerReply } from './worker.ts'
 import type {
   CandleColumns,
@@ -21,7 +22,7 @@ import type {
   SweepRequest,
   SweepSummaryAnswer,
   SweepSummaryRequest,
-  SweepTrial,
+  KeptTrial,
   SweepProblem,
   EngineFailure,
   DeviceSweep as DeviceSweepShare,
@@ -30,8 +31,26 @@ import type {
 /** No conversion: what a request without `conversion` sends. */
 export const noConversion: ConversionColumns = { time: [], close: [] }
 
-/** A sweep over one market, all its shares put together. */
-export type SweepRun = { ok: true; engine: string; days: string[]; daysPerYear: number; holdOutStart: number; trials: SweepTrial[]; problems: SweepProblem[]; computedMs: number }
+/** A sweep over one market, all its shares put together. `returns` holds trial i's daily returns (float32) at i times a row's size. */
+export type SweepRun = { ok: true; engine: string; days: string[]; daysPerYear: number; holdOutStart: number; trials: KeptTrial[]; returns: Uint8Array; problems: SweepProblem[]; computedMs: number }
+
+/** The bytes of a base64 text. */
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+
+/** Room for so many bytes, or null when the device has not got it. */
+function room(bytes: number): Uint8Array | null {
+  try {
+    return new Uint8Array(bytes)
+  } catch {
+    return null
+  }
+}
+
+/** What the summary reads of a trial. The rest stays out of its request: with all of it, a big sweep's would be too long for one text. */
+const ranked = ({ index, ruleSet, steps, inSample, outOfSample, longestHoldingDays, eligible }: KeptTrial) => {
+  const figures = ({ sharpe, sortino, calmar, alphaT }: KeptTrial['inSample']) => ({ sharpe, sortino, calmar, alphaT })
+  return { index, ruleSet, steps, inSample: figures(inSample), outOfSample: figures(outOfSample), longestHoldingDays, eligible }
+}
 
 /** Trials per sweep call: one to ten, about a quarter of an even share per worker, so progress shows often and a slow share holds up little. */
 export const sweepShareSize = (trials: number, workers: number) => Math.max(1, Math.min(10, Math.round(trials / (workers * 4))))
@@ -85,7 +104,8 @@ export interface Engine {
   planSweep(request: SweepRequest, signal?: AbortSignal): Promise<SweepPlanAnswer>
   /**
    * Runs every trial of a sweep over one market, shared out to the workers a few at a time; `onProgress` hears how many are
-   * done after each share. The trials come back in their order, with the sweep's days.
+   * done after each share. The trials come back in their order, with the sweep's days. Any number of trials; one the device
+   * has no memory for is refused after its first share, not at its end.
    */
   sweep(
     request: SweepRequest,
@@ -93,8 +113,11 @@ export interface Engine {
     trials: number,
     options?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; conversion?: ConversionColumns },
   ): Promise<SweepRun | EngineFailure>
-  /** Every cross-trial statistic of a sweep, once (engine 2.10.0 on). */
-  summarizeSweep(request: SweepSummaryRequest, signal?: AbortSignal): Promise<SweepSummaryAnswer>
+  /**
+   * Every cross-trial statistic of a sweep, once (engine 2.10.0 on). `returns` are the markets' {@link SweepRun} returns, in
+   * the request's order; the worker takes them over, so they are empty here afterwards.
+   */
+  summarizeSweep(request: SweepSummaryRequest, returns: Uint8Array[], signal?: AbortSignal): Promise<SweepSummaryAnswer>
   /** Which of the device's markets turn the symbol's quote currency into another (engine 2.8.0 on), or why none does. */
   planConversion(request: ConversionPlanRequest, signal?: AbortSignal): Promise<ConversionPlanAnswer>
   /** Sums up the scenarios and ranks the real history among them. */
@@ -105,7 +128,7 @@ export interface Engine {
 
 /** What the engine needs of a Web Worker; tests give it a fake one. */
 export type EngineWorker = {
-  postMessage(message: WorkerCall): void
+  postMessage(message: WorkerCall, transfer?: Transferable[]): void
   terminate(): void
   onmessage: ((event: MessageEvent<WorkerReply>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
@@ -212,13 +235,13 @@ export function createEngine({ base = engineBase(), workers = poolSize(), spawn 
   }
 
   type Message = WorkerCall extends infer Call ? (Call extends WorkerCall ? Omit<Call, 'id' | 'base'> : never) : never
-  const send = (index: number, message: Message, signal?: AbortSignal) =>
+  const send = (index: number, message: Message, signal?: AbortSignal, transfer: Transferable[] = []) =>
     new Promise<string>((resolve, reject) => {
       if (signal?.aborted) return reject(new EngineCancelled())
       const id = ++next
       waiting.set(id, { resolve, reject })
       signal?.addEventListener('abort', () => stop(new EngineCancelled()), { once: true })
-      worker(index).postMessage({ ...message, id, base } as WorkerCall)
+      worker(index).postMessage({ ...message, id, base } as WorkerCall, transfer)
     })
 
   // The pack reaches each worker once, before the first call that needs a strategy.
@@ -236,9 +259,9 @@ export function createEngine({ base = engineBase(), workers = poolSize(), spawn 
     return load
   }
 
-  const call = async (index: number, message: Message, signal?: AbortSignal) => {
+  const call = async (index: number, message: Message, signal?: AbortSignal, transfer?: Transferable[]) => {
     if (!['summarize', 'version', 'planConversion', 'combine', 'summarizeSweep'].includes(message.kind)) await ensureLoaded(index, signal)
-    return send(index, message, signal)
+    return send(index, message, signal, transfer)
   }
 
   return {
@@ -328,7 +351,8 @@ export function createEngine({ base = engineBase(), workers = poolSize(), spawn 
 
     async sweep(request, candles, count, { signal, onProgress, conversion = noConversion } = {}) {
       const text = JSON.stringify(request)
-      const shares: DeviceSweepShare[] = []
+      const shares: (Omit<DeviceSweepShare, 'trials'> & { trials: KeptTrial[] })[] = []
+      let returns: Uint8Array | null = null
       let failure: EngineFailure | null = null
       let done = 0
       await shareOut(count, sweepShareSize(count, workers), workers, async (index, first, share) => {
@@ -337,7 +361,22 @@ export function createEngine({ base = engineBase(), workers = poolSize(), spawn 
           failure = answer
           return false
         }
-        shares.push(answer)
+        const trials: KeptTrial[] = []
+        for (const { returns: row, ...trial } of answer.trials) {
+          const bytes = bytesOf(row)
+          returns ??= room(count * bytes.length)
+          if (!returns) {
+            failure = {
+              ok: false,
+              engine: answer.engine,
+              error: { message: `This device has no room for the daily returns of ${fmtCount(count)} trials (${fmtBytes(count * bytes.length)}). Vary fewer parameters, take coarser steps, or sweep a shorter time.` },
+            }
+            return false
+          }
+          returns.set(bytes, trial.index * bytes.length)
+          trials.push(trial)
+        }
+        shares.push({ ...answer, trials })
         done += share
         onProgress?.(done, count)
         return true
@@ -352,13 +391,15 @@ export function createEngine({ base = engineBase(), workers = poolSize(), spawn 
         daysPerYear: head.daysPerYear,
         holdOutStart: head.holdOutStart,
         trials: shares.flatMap((share) => share.trials).sort((a, b) => a.index - b.index),
+        returns: returns ?? new Uint8Array(),
         problems: shares.flatMap((share) => share.problems).sort((a, b) => a.trial - b.trial),
         computedMs: shares.reduce((sum, share) => sum + share.computedMs, 0),
       }
     },
 
-    async summarizeSweep(request, signal) {
-      return JSON.parse(await call(0, { kind: 'summarizeSweep', request: JSON.stringify(request) }, signal)) as SweepSummaryAnswer
+    async summarizeSweep(request, returns, signal) {
+      const text = JSON.stringify({ ...request, markets: request.markets.map((market) => ({ ...market, trials: market.trials.map(ranked) })) })
+      return JSON.parse(await call(0, { kind: 'summarizeSweep', request: text, returns }, signal, returns.map((rows) => rows.buffer as ArrayBuffer))) as SweepSummaryAnswer
     },
 
     async combine(request, signal) {

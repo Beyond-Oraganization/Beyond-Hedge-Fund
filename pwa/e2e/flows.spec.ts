@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { connected, connect, cspViolations, KEY, resetBot, shown, watchCsp } from './helpers.ts'
@@ -269,7 +270,9 @@ test('sweeps a strategy’s parameters with the bot’s engine: 12 trials, the v
   await expect(page.locator('table.heat-map button').first()).toBeVisible()
   const trials = page.getByRole('table', { name: 'Trials on XAUUSD 1h' }).or(page.getByRole('list', { name: 'Trials on XAUUSD 1h' }))
   await expect(trials.getByText(/· chosen/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Export the trials (CSV)' })).toHaveAttribute('download', /\.csv$/)
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export the trials (CSV)' }).click()])
+  expect(csv.suggestedFilename()).toMatch(/^sweep-sample-.*\.csv$/)
+  expect((await readFile(await csv.path(), 'utf8')).trim().split('\n')).toHaveLength(13)
   await expect(page.getByRole('link', { name: 'Open as backtest' })).toBeVisible()
   const saved = page.getByRole('table', { name: 'Saved sweeps' }).or(page.getByRole('list', { name: 'Saved sweeps' }))
   await expect(saved.getByText('sample on XAUUSD 1h')).toBeVisible()

@@ -62,7 +62,7 @@ const engine: Engine = {
   async sweep(request, _candles, trials, { onProgress } = {}) {
     swept.push({ request, trials })
     onProgress?.(trials, trials)
-    return { ok: true, engine: '2.10.0', days: ['2025-01-06', '2025-01-07'], daysPerYear: 261, holdOutStart: 1, trials: sweepTrials().slice(0, trials), problems: [], computedMs: 30 }
+    return { ok: true, engine: '2.10.0', days: ['2025-01-06', '2025-01-07'], daysPerYear: 261, holdOutStart: 1, trials: sweepTrials().slice(0, trials), returns: new Uint8Array(), problems: [], computedMs: 30 }
   },
   async summarizeSweep(request) {
     summed.push(request)
@@ -119,6 +119,42 @@ describe('Parameter sweep', () => {
     expect(screen.getByText(/^12 trials · about \d+ s$/)).toBeInTheDocument()
   })
 
+  it('says what the count is made of, and counts every market once', async () => {
+    show()
+    const user = userEvent.setup()
+    await varyTwelve(user)
+    await user.click(screen.getByRole('checkbox', { name: 'EURUSD 4h' }))
+    await user.click(screen.getByRole('button', { name: 'Add a rule set' }))
+
+    expect(screen.getByText(/^48 trials · about \d+ s$/)).toBeInTheDocument()
+    expect(screen.getByText('= 3 length × 2 spread × 2 lines × 2 rule sets × 2 markets')).toBeInTheDocument()
+  })
+
+  it('names a parameter it cannot count yet, instead of counting without it', async () => {
+    show()
+    const user = userEvent.setup()
+    expect(await screen.findByText('No trials yet: vary a parameter, or add a rule set.')).toBeInTheDocument()
+    await varyTwelve(user)
+    await user.clear(screen.getByLabelText('spread: values'))
+
+    expect(screen.getByText('Trials not counted yet. spread: Give the values, e.g. 10, 20, 30.')).toBeInTheDocument()
+    expect(screen.queryByText(/trials · about/)).not.toBeInTheDocument()
+  })
+
+  it('counts and starts a sweep of far more than 1,000 trials', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /^Vary length/ }))
+    for (const [label, value] of [['from', '2'], ['to', '500'], ['step', '1']] as const) await user.type(screen.getByLabelText(`length: ${label}`), value)
+    await user.click(screen.getByRole('checkbox', { name: /^Vary spread/ }))
+    for (const [label, value] of [['from', '1'], ['to', '40'], ['step', '1']] as const) await user.type(screen.getByLabelText(`spread: ${label}`), value)
+
+    expect(screen.getByText(/^19,960 trials · about /)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+    await screen.findByText(/^Promising, not proven: deflated/)
+    expect(swept[0]!.trials).toBe(19_960)
+  })
+
   it('sweeps the setup on this device, then sums every trial up', async () => {
     show()
     const user = userEvent.setup()
@@ -146,7 +182,7 @@ describe('Parameter sweep', () => {
     expect(within(screen.getByRole('table', { name: 'Trials on XAUUSD 1h' })).getAllByRole('row')[1]).toHaveTextContent('#7 · chosen, picked')
     expect(screen.getByRole('img', { name: /^Logits of the winners’ ranks out of sample: 18% below 0/ })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /^The 5 paths’ Sharpe ratios out of sample: 0\.80, 0\.60/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Export the trials (CSV)' })).toHaveAttribute('download', expect.stringMatching(/\.csv$/))
+    expect(screen.getByRole('button', { name: 'Export the trials (CSV)' })).toBeEnabled()
     expect(screen.getByRole('link', { name: 'Open as backtest' })).toHaveAttribute('href', expect.stringMatching(/^\/backtest\?strategy=sample&market=XAUUSD\+1h&set=length%3D20&set=spread%3D3&set=lines%3D2/))
     expect(await screen.findByText('Sharpe a year', { selector: '.figure > .label' })).toBeInTheDocument()
   })

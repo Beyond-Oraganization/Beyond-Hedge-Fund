@@ -18,7 +18,8 @@ export type WorkerCall =
   | { id: number; base: string; kind: 'simulateCombined'; request: string; candles: CandleColumns; first: number; count: number }
   | { id: number; base: string; kind: 'planSweep'; request: string }
   | { id: number; base: string; kind: 'sweep'; request: string; candles: CandleColumns; first: number; count: number; conversion: ConversionColumns }
-  | { id: number; base: string; kind: 'summarizeSweep'; request: string }
+  /** `returns`: each market's trials' daily returns, trial i's row (float32, one a day) at i times a row's size. */
+  | { id: number; base: string; kind: 'summarizeSweep'; request: string; returns: Uint8Array[] }
   | { id: number; base: string; kind: 'summarize'; request: string }
   | { id: number; base: string; kind: 'levels'; request: string; candles: CandleColumns; count: number }
 
@@ -37,7 +38,7 @@ type EngineExports = {
   Combine: (request: string) => string
   /** Engine 2.11.0 on. */
   SimulateCombined: (request: string, ...columnsThenRange: [...Columns, first: number, count: number]) => string
-  /** Engine 2.10.0 on. */
+  /** Engine 2.10.0 on; `SummarizeSweep` asks for the returns through the module `sweepReturns`. */
   PlanSweep: (request: string) => string
   Sweep: (request: string, ...columnsRangeConversion: [...Columns, first: number, count: number, conversionTimes: number[], conversionCloses: number[]]) => string
   SummarizeSweep: (request: string) => string
@@ -45,11 +46,23 @@ type EngineExports = {
   Levels: (request: string, ...columnsThenCount: [...Columns, count: number]) => string
 }
 
+/** Bytes inside .NET's memory, as it lends them to JavaScript for one call. */
+type MemoryView = { byteLength: number; set: (bytes: Uint8Array) => void }
+
 type DotnetModule = {
-  dotnet: { create: () => Promise<{ getConfig: () => { mainAssemblyName?: string }; getAssemblyExports: (name: string) => Promise<unknown> }> }
+  dotnet: {
+    create: () => Promise<{
+      getConfig: () => { mainAssemblyName?: string }
+      getAssemblyExports: (name: string) => Promise<unknown>
+      setModuleImports: (name: string, imports: object) => void
+    }>
+  }
 }
 
 let engine: Promise<EngineExports> | null = null
+
+/** The returns of the sweep being summed up. The engine reads them a trial at a time: all at once would not fit its 2 GB. */
+let sweepReturns: Uint8Array[] = []
 
 // The app's TypeScript knows the page's globals, not a worker's: name only what this worker uses.
 const scope = self as unknown as {
@@ -61,6 +74,9 @@ const scope = self as unknown as {
 async function start(base: string): Promise<EngineExports> {
   const { dotnet } = (await import(/* @vite-ignore */ new URL('framework/dotnet.js', base).href)) as DotnetModule
   const runtime = await dotnet.create()
+  runtime.setModuleImports('sweepReturns', {
+    read: (market: number, trial: number, into: MemoryView) => into.set(sweepReturns[market]!.subarray(trial * into.byteLength, (trial + 1) * into.byteLength)),
+  })
   const exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName ?? 'BeyondBot.Browser')) as { BeyondBot: { Browser: { Engine: EngineExports } } }
   return exports.BeyondBot.Browser.Engine
 }
@@ -96,7 +112,12 @@ function answer(exports: EngineExports, call: WorkerCall): string {
     case 'sweep':
       return exports.Sweep(call.request, ...columns(call.candles), call.first, call.count, call.conversion.time, call.conversion.close)
     case 'summarizeSweep':
-      return exports.SummarizeSweep(call.request)
+      sweepReturns = call.returns
+      try {
+        return exports.SummarizeSweep(call.request)
+      } finally {
+        sweepReturns = []
+      }
     case 'summarize':
       return exports.Summarize(call.request)
     case 'levels':
