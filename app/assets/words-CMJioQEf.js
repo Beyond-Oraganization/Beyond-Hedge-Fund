@@ -1,0 +1,1 @@
+var e=e=>Object.assign({},...Object.values(e));export{e as t};
