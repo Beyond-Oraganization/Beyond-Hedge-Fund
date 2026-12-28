@@ -1,4 +1,5 @@
 import { browserStore } from '../storage/local-store.ts'
+import { t } from '../language/index.ts'
 
 /**
  * The API key at rest. It controls everything (orders, logins, credentials), and every GitHub Pages site of the
@@ -27,16 +28,16 @@ const aad = (id: string) => encoder.encode(`beyond-bot:${id}`)
 
 export class WrongPassphrase extends Error {
   constructor() {
-    super('That passphrase does not open this key.')
+    super(t`That passphrase does not open this key.`)
     this.name = 'WrongPassphrase'
   }
 }
 
 /** Why a passphrase is not good enough, or null. A short number is refused: copied storage could be tried offline. */
 export function passphraseProblem(passphrase: string): string | null {
-  if (passphrase.length < MIN_PASSPHRASE) return `Use at least ${MIN_PASSPHRASE} characters.`
-  if (/^\d+$/.test(passphrase) && passphrase.length < 14) return 'A passphrase of only digits is easy to guess; add letters or make it longer.'
-  if (new Set(passphrase).size < 4) return 'Use more different characters.'
+  if (passphrase.length < MIN_PASSPHRASE) return t`Use at least ${MIN_PASSPHRASE} characters.`
+  if (/^\d+$/.test(passphrase) && passphrase.length < 14) return t`A passphrase of only digits is easy to guess; add letters or make it longer.`
+  if (new Set(passphrase).size < 4) return t`Use more different characters.`
   return null
 }
 

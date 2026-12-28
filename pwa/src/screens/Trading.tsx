@@ -6,7 +6,7 @@ import { useAccounts } from '../hooks/accounts.ts'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAction, useBot } from '../api/bot.ts'
-import { CommandFailure } from '../api/client.ts'
+import { CommandFailure, isUnknownCommand } from '../api/client.ts'
 import { cmd } from '../api/commands.ts'
 import { marketLabel } from '../api/intervals.ts'
 import { notices } from '../api/parse/blocks.ts'
@@ -252,7 +252,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       setCheck(reading)
       setConfirming(true)
     } catch (error) {
-      if (error instanceof CommandFailure && /unknown command 'check'/i.test(error.message) && asking.budget == null && asking.leverage == null) setConfirming(true)
+      if (error instanceof CommandFailure && isUnknownCommand(error) && asking.budget == null && asking.leverage == null) setConfirming(true)
       else {
         setAsked(null)
         setFailure(error instanceof CommandFailure ? { message: error.message, hint: error.hint } : { message: String(error), hint: null })

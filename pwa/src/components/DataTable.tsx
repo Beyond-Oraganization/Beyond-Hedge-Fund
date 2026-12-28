@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ScrollFrame } from './ScrollFrame.tsx'
 import { cx } from './ui.tsx'
+import { t } from '../language/index.ts'
 
 export type Column<T> = {
   key: string
@@ -59,7 +60,7 @@ export function DataTable<T>({
               ))}
               {actions ? (
                 <th scope="col" className={cx(pinActions && 'pinned')}>
-                  <span className="vh">Actions</span>
+                  <span className="vh">{t`Actions`}</span>
                 </th>
               ) : null}
             </tr>

@@ -28,7 +28,7 @@ export type AccountPortfolio = {
   cashFlowsConfirmedUntil: string | null
 }
 
-export type ActivityItem = { at: string; account: string; kind: 'close' | 'cashFlow' | 'strategy' | (string & {}); text: string; amount: number | null }
+export type ActivityItem = { at: string; account: string; kind: 'close' | 'cashFlow' | 'strategy' | (string & {}); text: string; amount: number | null; symbol?: string | null }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
@@ -69,7 +69,7 @@ export function parseActivity(result: CommandResult): Parsed<ActivityItem[]> {
   return parsed(
     json.filter(isObject).flatMap((item) =>
       typeof item.at === 'string' && typeof item.text === 'string'
-        ? [{ at: item.at, account: str(item.account) ?? '', kind: str(item.kind) ?? '', text: item.text, amount: num(item.amount) }]
+        ? [{ at: item.at, account: str(item.account) ?? '', kind: str(item.kind) ?? '', text: item.text, amount: num(item.amount), symbol: str(item.symbol) }]
         : [],
     ),
   )

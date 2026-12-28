@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { fmtDuration, fmtElapsed, fmtMoney, fmtNumber, fmtPrice, fmtSignedMoney, fmtSignedPercent, fmtTime } from './format.ts'
+import { afterEach, describe, expect, it } from 'vitest'
+import { fmtBytes, fmtDuration, fmtElapsed, fmtMoney, fmtNumber, fmtPercent, fmtPrice, fmtSignedMoney, fmtSignedPercent, fmtTime } from './format.ts'
+import { useLanguage } from './language/index.ts'
+import { readAmount } from './language/numbers.ts'
 
 describe('the app shows the bot’s digits (Format.cs)', () => {
   it('formats like the console', () => {
@@ -29,5 +31,39 @@ describe('the app shows the bot’s digits (Format.cs)', () => {
     expect(fmtMoney(1000, 'EUR', bareWhole)).toBe('1,000 EUR')
     expect([500, 500.25, -500].map((value) => fmtSignedMoney(value, '', bareWhole))).toEqual(['+500', '+500.25', '-500'])
     expect([2, 2.5, -10, 0].map((value) => fmtSignedPercent(value, bareWhole))).toEqual(['+2%', '+2.50%', '-10%', '0%'])
+  })
+})
+
+describe('in another language', () => {
+  afterEach(() => useLanguage.setState({ language: 'en' }))
+  const inLanguage = (language: 'uk' | 'pl' | 'de') => useLanguage.setState({ language })
+  // Browsers part thousands with a space that does not break, and narrower ones too.
+  const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
+
+  it('writes money and percents as German does, with a space before the sign', () => {
+    inLanguage('de')
+    expect(plain(fmtMoney(12345.5, 'EUR'))).toBe('12.345,50 EUR')
+    expect(plain(fmtSignedPercent(-0.274))).toBe('-0,27 %')
+    expect(plain(fmtPercent(40))).toBe('40,00 %')
+    expect(plain(fmtMoney(1000, '', { bareWhole: true }))).toBe('1.000')
+  })
+
+  it('writes units as Ukrainian and Polish do', () => {
+    inLanguage('uk')
+    expect(plain(fmtDuration(3 * 86400 + 4 * 3600))).toBe('3 дн. 4 год')
+    expect(plain(fmtDuration(3900))).toBe('1 год 05 хв')
+    expect(plain(fmtDuration(125))).toBe('2 хв 05 с')
+    expect(plain(fmtElapsed(184))).toBe('184 мс')
+    expect(plain(fmtBytes(1_300_000))).toBe('1,2 МБ')
+    inLanguage('pl')
+    expect(plain(fmtDuration(3 * 86400 + 4 * 3600))).toBe('3 dni 4 godz.')
+    expect(plain(fmtMoney(1234.5))).toBe('1234,50')
+  })
+
+  it('reads a typed number as that language reads it', () => {
+    inLanguage('de')
+    expect(readAmount('1.000')).toEqual({ value: 1000, problem: null })
+    inLanguage('uk')
+    expect(readAmount('1.000').either).toEqual([1000, 1])
   })
 })

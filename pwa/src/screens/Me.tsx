@@ -5,39 +5,38 @@ import { useBot } from '../api/bot.ts'
 import { KeysCard } from '../auth/KeysCard.tsx'
 import { Section } from '../components/ui.tsx'
 import { Banner, Button, Card, PageHeader } from '../shared/ui/index.ts'
-import { useConnections } from '../state/connections.ts'
+import { useConnections, type PersonRole } from '../state/connections.ts'
 import { usePortfolio } from '../features/portfolio/portfolio.ts'
 import { StatementsCard } from '../features/statements/StatementsCard.tsx'
+import { say, t } from '../language/index.ts'
+import { LanguageSwitch } from '../shared/ui/LanguageSwitch.tsx'
 
 /** A client's accounts at the broker, and where their money goes in and out. */
 function AtTheBroker() {
   const portfolio = usePortfolio()
   const accounts = portfolio.data?.parsed.ok ? portfolio.data.parsed.value : null
   return (
-    <Card title={accounts && accounts.length > 1 ? 'Your accounts at the broker' : 'Your account at the broker'}>
+    <Card title={accounts && accounts.length > 1 ? t`Your accounts at the broker` : t`Your account at the broker`}>
       {accounts === null ? (
-        <p className="k-hint">{portfolio.error ? 'Your accounts could not be loaded just now.' : 'Loading…'}</p>
+        <p className="k-hint">{portfolio.error ? t`Your accounts could not be loaded just now.` : t`Loading…`}</p>
       ) : accounts.length ? (
         <dl className="k-facts">
           {accounts.map((account) => (
             <Fragment key={account.login}>
-              <dt>Account</dt>
-              <dd>
-                {account.login}
-                {account.currency ? `, in ${account.currency}` : ''}
-              </dd>
+              <dt>{t`Account`}</dt>
+              <dd>{account.currency ? t`${account.login}, in ${account.currency}` : account.login}</dd>
             </Fragment>
           ))}
         </dl>
       ) : (
-        <p>No account is linked to you yet. The fund links it for you.</p>
+        <p>{t`No account is linked to you yet. The fund links it for you.`}</p>
       )}
-      <p className="k-hint">Deposits and withdrawals happen at the broker. They show in your activity within the hour. To change your password or your code app, ask the fund.</p>
+      <p className="k-hint">{t`Deposits and withdrawals happen at the broker. They show in your activity within the hour. To change your password or your code app, ask the fund.`}</p>
     </Card>
   )
 }
 
-const ROLE: Record<string, string> = { owner: 'The fund’s owner', staff: 'Staff of the fund', client: 'Client of the fund' }
+const roleName = (role: PersonRole) => ({ owner: t`The fund’s owner`, staff: t`Staff of the fund`, client: t`Client of the fund` })[role]
 
 /**
  * A person's own sign-in: who they are signed in as, where, and signing out of this device or of every one. Signing out
@@ -55,9 +54,9 @@ export default function Me() {
   if (!connection || !person)
     return (
       <Section>
-        <PageHeader title="Your sign-in" />
+        <PageHeader title={t`Your sign-in`} />
         <Card>
-          <p>This device is connected with the API key, which acts as the fund’s owner. People sign in with their own login instead.</p>
+          <p>{t`This device is connected with the API key, which acts as the fund’s owner. People sign in with their own login instead.`}</p>
         </Card>
       </Section>
     )
@@ -66,14 +65,17 @@ export default function Me() {
     return (
       <Section>
         <div className="k-stack" style={{ maxWidth: 720 }}>
-          <PageHeader title="Your account" meta="As a client of the fund would see it" />
+          <PageHeader title={t`Your account`} meta={t`As a client of the fund would see it`} />
           <StatementsCard base="/me/statements" />
-          <Card title="Your sign-in">
-            <p className="k-hint">A client signs in with a password and a code, and comes back with a fingerprint, a face or a PIN. The demo needs none: whoever opens the app on this device goes on with it.</p>
+          <Card title={t`Your sign-in`}>
+            <p className="k-hint">{t`A client signs in with a password and a code, and comes back with a fingerprint, a face or a PIN. The demo needs none: whoever opens the app on this device goes on with it.`}</p>
           </Card>
+          <LanguageSwitch />
         </div>
       </Section>
     )
+
+  const device = person.device ?? t`This browser`
 
   async function signOut(everywhere: boolean) {
     setBusy(everywhere ? 'all' : 'one')
@@ -95,34 +97,35 @@ export default function Me() {
   return (
     <Section>
       <div className="k-stack" style={{ maxWidth: 720 }}>
-        <PageHeader title={person.role === 'client' ? 'Your account' : 'Your sign-in'} meta={ROLE[person.role]} />
-        {error ? <Banner tone="error" title={error} /> : null}
+        <PageHeader title={person.role === 'client' ? t`Your account` : t`Your sign-in`} meta={roleName(person.role)} />
+        {error ? <Banner tone="error" title={say(error)} /> : null}
         {person.role === 'client' ? <StatementsCard base="/me/statements" /> : null}
         {person.role === 'client' ? <AtTheBroker /> : null}
-        <Card title="Signed in as">
+        <Card title={t`Signed in as`}>
           <dl className="k-facts">
-            <dt>Name</dt>
+            <dt>{t`Name`}</dt>
             <dd>{person.name}</dd>
-            <dt>Login</dt>
+            <dt>{t`Login`}</dt>
             <dd>{person.login}</dd>
-            <dt>Server</dt>
+            <dt>{t`Server`}</dt>
             <dd>{connection.url}</dd>
-            <dt>This device</dt>
-            <dd>{person.device ?? 'This browser'}{connection.storage === 'device' ? ', remembered' : ', for this visit only'}</dd>
+            <dt>{t`This device`}</dt>
+            <dd>{connection.storage === 'device' ? t`${device}, remembered` : t`${device}, for this visit only`}</dd>
           </dl>
+          <LanguageSwitch />
         </Card>
         <KeysCard connection={connection} />
-        <Card title="Signing out">
+        <Card title={t`Signing out`}>
           <p className="k-hint">
-            Signing out forgets what this device kept for your sign-in. Signing out everywhere also ends it on your other devices.
-            {connection.quick ? ' PINs and patterns go with it. Passkeys stay, because each device guards its own: remove a lost phone’s under Ways to sign in.' : ' Do that if you lost a phone.'}
+            {t`Signing out forgets what this device kept for your sign-in. Signing out everywhere also ends it on your other devices.`}{' '}
+            {connection.quick ? t`PINs and patterns go with it. Passkeys stay, because each device guards its own: remove a lost phone’s under Ways to sign in.` : t`Do that if you lost a phone.`}
           </p>
           <div className="k-row">
             <Button variant="primary" busy={busy === 'one'} disabled={busy !== null} onClick={() => void signOut(false)}>
-              Sign out
+              {t`Sign out`}
             </Button>
             <Button variant="danger" busy={busy === 'all'} disabled={busy !== null} onClick={() => void signOut(true)}>
-              Sign out everywhere
+              {t`Sign out everywhere`}
             </Button>
           </div>
         </Card>

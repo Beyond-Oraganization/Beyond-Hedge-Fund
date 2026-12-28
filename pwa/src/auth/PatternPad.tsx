@@ -1,8 +1,9 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { Button } from '../shared/ui/index.ts'
 import { DOTS, dotAt, FEWEST_DOTS, join, placeOf } from './pattern.ts'
+import { t } from '../language/index.ts'
 
-const WHERE = ['top left', 'top middle', 'top right', 'middle left', 'middle', 'middle right', 'bottom left', 'bottom middle', 'bottom right']
+const places = () => [t`top left`, t`top middle`, t`top right`, t`middle left`, t`middle`, t`middle right`, t`bottom left`, t`bottom middle`, t`bottom right`]
 
 /**
  * A pattern to draw across nine dots, which sends itself when the finger lifts; or to tap dot by dot, also with a keyboard or a
@@ -70,18 +71,18 @@ export function PatternPad({ label, busy = false, onDone }: { label: string; bus
         </svg>
         {DOTS.map((dot, i) => (
           // A finger's tap was taken by the pad already, and joining a dot twice changes nothing; a key press arrives only here.
-          <button key={dot} type="button" disabled={busy} aria-label={`Dot ${dot}, ${WHERE[i]}`} aria-pressed={pattern.includes(dot)} onClick={() => show(join(pattern, dot))} />
+          <button key={dot} type="button" disabled={busy} aria-label={t`Dot ${dot}, ${places()[i]!}`} aria-pressed={pattern.includes(dot)} onClick={() => show(join(pattern, dot))} />
         ))}
       </div>
       <p className={tooShort ? 'k-field-error' : 'vh'} role="status">
-        {busy ? 'Checking' : tooShort ? `Join at least ${FEWEST_DOTS} dots.` : `${pattern.length} dots joined`}
+        {busy ? t`Checking` : tooShort ? t`Join at least ${FEWEST_DOTS} dots.` : t`${pattern.length} dots joined`}
       </p>
       <div className="k-row" style={{ justifyContent: 'center' }}>
         <Button disabled={busy || pattern.length < FEWEST_DOTS} onClick={() => send(pattern)}>
-          Done
+          {t`Done`}
         </Button>
         <Button variant="quiet" disabled={busy || !pattern} onClick={() => show('')}>
-          Start again
+          {t`Start again`}
         </Button>
       </div>
     </div>

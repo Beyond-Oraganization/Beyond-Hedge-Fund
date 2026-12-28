@@ -10,7 +10,12 @@ export type GridBlock = { type: 'grid'; rows: string[][] }
 export type SectionBlock = { type: 'section'; title: string; blocks: OutputBlock[] }
 export type OutputBlock = TextBlock | TableBlock | GridBlock | SectionBlock
 
-export type CommandError = { message: string; hint: string | null }
+/**
+ * What failed, in a sentence, and how to fix it. `code` is what the app decides by (the bot's Api/ErrorCodes.cs: the sentence may be
+ * shown in another language or rewritten); `about` says which market for `market-missing`. A bot from before codes sends neither.
+ */
+export type CommandError = { message: string; hint: string | null; code?: string | null; about?: ErrorAbout | null }
+export type ErrorAbout = { symbol: string; interval: string }
 
 export type CommandResult = {
   /** The command as run, with passwords and credential values shown as ***. */

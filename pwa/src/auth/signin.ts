@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { queryClient, queueFor, signInPerson } from '../api/bot.ts'
-import { answered, CommandFailure, explain, runCommand, type Outcome } from '../api/client.ts'
+import { CommandFailure, errorOf, explain, runCommand, type Outcome } from '../api/client.ts'
 import type { Connection, FastWay, PersonRole } from '../state/connections.ts'
 import { useSettings } from '../state/settings.ts'
 import { makeDeviceKey, signWithDeviceKey } from './deviceKey.ts'
@@ -9,6 +9,7 @@ import type { PasskeyQuestion } from './passkey.ts'
 import type { SecretKind } from './secrets.ts'
 import { waysHere } from './ways.ts'
 import { deviceKind, deviceName } from './words.ts'
+import { t } from '../language/index.ts'
 
 /** What `signin --json` answers (Cli/Commands/PeopleCommands.cs SignInJson in Beyond-Bot-Bybit). */
 export type SignInJson = {
@@ -16,7 +17,7 @@ export type SignInJson = {
   secret?: string
   link?: string
   token?: string
-  person?: { login: string; name: string; role: PersonRole; device: string | null; trusted?: boolean }
+  person?: { login: string; name: string; role: PersonRole; device: string | null; trusted?: boolean; language?: string | null }
   challenge?: Challenge
 }
 
@@ -63,22 +64,26 @@ export function useQuestion(question: ReturnType<typeof toSignIn> | ReturnType<t
 
 /** A bot from before keys: it does not know the command, so the app offers nothing and says nothing. */
 export const tooOld = (failure: unknown) => failure instanceof CommandFailure && (failure.kind === 'usage' || failure.kind === 'forbidden')
-export const needsCode = (failure: unknown) => failure instanceof CommandFailure && failure.message.includes('--code')
+// A bot from before error codes says it in a sentence only; those checks can go once every server runs the bot of 27 December 2026 or later.
+export const needsCode = (failure: unknown) => failure instanceof CommandFailure && (failure.code ? failure.code === 'code-needed' : failure.message.includes('--code'))
 
 /** How coming back ended. `gone`: the bot no longer knows this device's key, so only the password is left. */
-export type CameBack = { connection: Connection } | { problem: string; gone: boolean }
+export type CameBack = { connection: Connection; language?: string | null } | { problem: string; gone: boolean }
 
-const NOT_THIS_DEVICE = 'This device is not set up any more. Sign in with your password.'
+const notThisDevice = () => t`This device is not set up any more. Sign in with your password.`
 
 /** The bot no longer knows this device's key: removed on another device or by a reset, or just now by the fifth wrong PIN. */
-const isGone = (outcome: Outcome) => answered(outcome) && /doesn't work here|not set up any more|so it is removed/.test(outcome.result.error?.message ?? '')
+export const isGone = (outcome: Outcome) => {
+  const error = errorOf(outcome)
+  return error?.code ? error.code === 'key-gone' : /doesn't work here|not set up any more|so it is removed/.test(error?.message ?? '')
+}
 
 /** Answers `challenge` with this device's key. Ends like every sign-in, in `signInPerson`, and remembers the fast way. */
 async function comeBackWith(quick: FastWay, url: string, challenge: Challenge, answer: string[], remember: boolean): Promise<CameBack> {
   const outcome = await runCommand({ url, key: '' }, ['signin', `--challenge=${challenge.id}`, ...answer, `--device=${deviceName()}`, '--json'])
   const json = outcome.kind === 'ok' ? (outcome.result.json as SignInJson | null) : null
   if (!json?.token || !json.person) return { problem: explain(outcome).message, gone: isGone(outcome) }
-  return { connection: await signInPerson({ url, token: json.token, person: personOf(json.person), remember, quick }) }
+  return { connection: await signInPerson({ url, token: json.token, person: personOf(json.person), remember, quick }), language: json.person.language }
 }
 
 export const signInWithPasskey = (url: string, challenge: Challenge, answer: string, remember = true) =>
@@ -88,7 +93,7 @@ export const signInWithPasskey = (url: string, challenge: Challenge, answer: str
 export async function signInWithSecret(connection: Connection, challenge: Challenge, secret: string): Promise<CameBack> {
   const quick = connection.quick!
   const signature = await signWithDeviceKey(connection.id, `beyond-pin-1\n${challenge.id}\n${quick.key}`)
-  if (!signature) return { problem: NOT_THIS_DEVICE, gone: true }
+  if (!signature) return { problem: notThisDevice(), gone: true }
   return comeBackWith(quick, connection.url, challenge, [`--key=${quick.key}`, `--pin=${secret}`, `--signature=${signature}`], true)
 }
 
@@ -103,7 +108,7 @@ export async function addSecret(connectionId: string, challenge: Challenge, kind
   const publicKey = await makeDeviceKey(connectionId)
   const signature = await signWithDeviceKey(connectionId, `beyond-pin-add-1\n${challenge.id}`)
   // The browser took the key and does not have it: a private window with its storage closed.
-  if (!signature) throw new Error('This browser does not keep anything, so a PIN cannot work here.')
+  if (!signature) throw new Error(t`This browser does not keep anything, so a PIN cannot work here.`)
   return add(connectionId, challenge, [`--kind=${kind}`, `--pin=${secret}`, `--public-key=${publicKey}`, `--signature=${signature}`])
 }
 

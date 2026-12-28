@@ -146,9 +146,9 @@ export function createPortfolio(now, reach = () => [{ login: ACCOUNT }]) {
       const t = now()
       const { deposit } = history(t)
       const demo = [
-        { at: iso(t - 2 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed XAUUSD buy 2 at a gain of 84.10', amount: 84.1 },
-        { at: iso(t - 26 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed EURUSD sell 0.5 at a loss of 12.40', amount: -12.4 },
-        { at: deposit.at, account: ACCOUNT, kind: 'cashFlow', text: 'Deposit: Second transfer', amount: 2000 },
+        { at: iso(t - 2 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed XAUUSD buy 2 at a gain of 84.10', amount: 84.1, symbol: 'XAUUSD', side: 'buy', quantity: 2 },
+        { at: iso(t - 26 * 3600_000), account: ACCOUNT, kind: 'close', text: 'Closed EURUSD sell 0.5 at a loss of 12.40', amount: -12.4, symbol: 'EURUSD', side: 'sell', quantity: 0.5 },
+        { at: deposit.at, account: ACCOUNT, kind: 'cashFlow', text: 'Deposit: Second transfer', amount: 2000, note: 'Second transfer' },
         { at: iso(t - 9 * DAY), account: ACCOUNT, kind: 'strategy', text: 'Strategy started: sample, Gold', amount: null },
       ]
       const started = ({ login, sessions = [] }) => sessions.map((session) => ({ at: iso(session.startedAt), account: login, kind: 'strategy', text: `Strategy started: ${session.name}`, amount: null }))

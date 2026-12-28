@@ -6,6 +6,7 @@ import type { SecretKind } from '../auth/secrets.ts'
 import { forgetPack } from '../engine/pack.ts'
 import { db } from './db.ts'
 import { seal, unseal, type Sealed } from './vault.ts'
+import { t } from '../language/index.ts'
 
 /**
  * How the API key is kept: sealed under a passphrase, sealed with a device key ("remember me": the bot opens
@@ -276,7 +277,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
 
     async unlock(id, passphrase) {
       const connection = get().connections.find((c) => c.id === id)
-      if (!connection?.sealed) throw new Error('This connection has no stored key.')
+      if (!connection?.sealed) throw new Error(t`This connection has no stored key.`)
       const key = await unseal(id, connection.sealed, passphrase)
       set({ keys: { ...get().keys, [id]: key } })
       // Locked from "remember me": remember it again.
@@ -299,7 +300,7 @@ export const useConnections = create<ConnectionState>((set, get) => {
 
     async remember(id) {
       const key = get().keys[id]
-      if (!key) throw new Error('Unlock this bot first.')
+      if (!key) throw new Error(t`Unlock this bot first.`)
       const sealed = await seal(id, key, null)
       set({ connections: get().connections.map((c) => (c.id === id ? { ...c, storage: 'device', sealed, relock: false } : c)) })
       await save()

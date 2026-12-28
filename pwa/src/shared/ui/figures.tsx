@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { fmtSignedMoney, fmtSignedPercent } from '../../format.ts'
 import { cx } from './cx.ts'
+import { t } from '../../language/index.ts'
 
 /**
  * A rise or a fall: "▲ +1.50%" or "▼ -41.30 EUR". The arrow and the colour show it at a glance, and a word
@@ -23,7 +24,7 @@ export function Change({
       {direction ? (
         <>
           <span aria-hidden="true">{direction === 'up' ? '▲' : '▼'} </span>
-          <span className="vh">{direction} </span>
+          <span className="vh">{direction === 'up' ? t`up` : t`down`} </span>
         </>
       ) : null}
       {text}

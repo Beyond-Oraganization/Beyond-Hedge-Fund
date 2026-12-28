@@ -1,5 +1,6 @@
 import { runCommand, type Outcome, type Target } from './client.ts'
 import { describe, normalize } from './refusal.ts'
+import { t } from '../language/index.ts'
 
 /** User actions go first, then what a screen needs, then background polls. */
 export type Priority = 'interactive' | 'view' | 'poll'
@@ -111,7 +112,7 @@ export class CommandQueue {
     const target = this.target()
     const outcome: Outcome = target
       ? await runCommand(job.account ? { ...target, account: job.account } : target, job.args, { signal: job.controller.signal })
-      : { kind: 'unreachable', reason: 'No bot is connected.' }
+      : { kind: 'unreachable', reason: t`No bot is connected.` }
 
     job.resolve(outcome)
     const answered = 'result' in outcome ? outcome : null

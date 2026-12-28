@@ -100,7 +100,7 @@ export function createFund({ botOptions = {}, newPeople, newToken = () => crypto
       const no = people.refusal(caller.person, args)
       if (no) {
                   audit.record(args, caller, { exitCode: 2, error: { message: no }, refused: true })
-        return forbidden(refused(describe(args), { message: no, hint: null }))
+        return forbidden(refused(describe(args), { message: no, hint: null, ...(no.includes('is not a command you can run') && { code: 'unknown-command' }) }))
       }
       // Brought up to date before each command, as the real bot does: a link or an unlink counts at once.
       const reach = clients.reachOf(caller.person)
@@ -178,12 +178,12 @@ export function createFund({ botOptions = {}, newPeople, newToken = () => crypto
 
     const connection = caller.kind === 'person' ? personal.get(caller.person.login) : token ? connections.get(token) : { accounts: [], current: null }
     if (!connection) {
-              return forbidden(refused(describe(args), { message: 'This connection has expired or is unknown; log in again.', hint: 'Send login without X-BeyondBot-Connection to start a new connection.' }))
+              return forbidden(refused(describe(args), { message: 'This connection has expired or is unknown; log in again.', hint: 'Send login without X-BeyondBot-Connection to start a new connection.', code: 'connection-expired' }))
     }
     const account = picked ? connection.accounts.find((login) => login.toLowerCase() === picked.toLowerCase()) : null
     if (picked && !account) {
               const message = caller.kind === 'person' ? `You cannot reach the account '${picked}'.` : `This connection is not signed in to '${picked}'.`
-      return forbidden(refused(describe(args), { message, hint: caller.kind === 'person' ? null : `Sign in to it first: login ${picked}` }))
+      return forbidden(refused(describe(args), { message, hint: caller.kind === 'person' ? null : `Sign in to it first: login ${picked}`, ...(caller.kind === 'person' && { code: 'account-not-yours' }) }))
     }
 
     const run = gate.then(async () => {

@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Icon } from '../components/Icon.tsx'
 import { itemAt, sectionOf, type NavSection } from './nav.ts'
+import { t } from '../language/index.ts'
 
 /**
  * The app's navigation, in three pieces the stylesheet shows by width: on a computer (from 1,024 px) a sidebar
@@ -14,7 +15,7 @@ export function SideNav({ sections }: { sections: NavSection[] }) {
   const { pathname } = useLocation()
   const current = itemAt(sections, pathname)
   return (
-    <nav className="side" aria-label="Main navigation">
+    <nav className="side" aria-label={t`Main navigation`}>
       {sections.map((section) => (
         <SideGroup key={section.id} section={section} current={current?.to} />
       ))}
@@ -48,7 +49,7 @@ export function BottomNav({ sections }: { sections: NavSection[] }) {
   const { pathname } = useLocation()
   const open = sectionOf(sections, pathname)
   return (
-    <nav className="bnav" aria-label="Sections" style={{ gridTemplateColumns: `repeat(${sections.length}, minmax(0, 1fr))` }}>
+    <nav className="bnav" aria-label={t`Sections`} style={{ gridTemplateColumns: `repeat(${sections.length}, minmax(0, 1fr))` }}>
       {sections.map((section) => (
         <Link key={section.id} to={section.items[0]!.to} aria-current={section === open ? 'page' : undefined}>
           <Icon name={section.icon} />
@@ -67,7 +68,7 @@ export function SectionTabs({ sections }: { sections: NavSection[] }) {
   if (!open || open.items.length < 2) return null
   const current = itemAt(sections, pathname)
   return (
-    <nav className="subnav" aria-label={`${open.label} screens`}>
+    <nav className="subnav" aria-label={t`${open.label} screens`}>
       {open.items.map((item) => (
         <Link key={item.to} to={item.to} aria-current={item.to === current?.to ? 'page' : undefined}>
           {item.label}

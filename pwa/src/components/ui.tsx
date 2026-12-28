@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon, type IconName } from './Icon.tsx'
+import { t } from '../language/index.ts'
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
 
@@ -151,7 +152,7 @@ export function StatTile({ label, value, sub, tone }: { label: string; value: Re
 
 export function Breadcrumbs({ trail }: { trail: { label: string; to?: string }[] }) {
   return (
-    <nav className="crumbs" aria-label="Breadcrumb">
+    <nav className="crumbs" aria-label={t`Breadcrumb`}>
       {trail.map((step, i) => (
         <span key={step.label} style={{ display: 'contents' }}>
           {i > 0 ? <span className="sep" aria-hidden="true">/</span> : null}
@@ -171,7 +172,7 @@ export function Footnote({ parts }: { parts: (string | null | undefined | false)
   if (!shown.length) return null
   return (
     <details className="foot">
-      <summary>Details</summary>
+      <summary>{t`Details`}</summary>
       <p>{shown.join(' · ')}</p>
     </details>
   )

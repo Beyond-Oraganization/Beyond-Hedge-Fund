@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { marketLabel } from '../api/intervals.ts'
-import type { SessionSnapshot, TradingSessionState } from '../api/types.ts'
+import type { OrderSide, SessionSnapshot, TradingSessionState } from '../api/types.ts'
 import { toast } from '../components/Toasts.tsx'
 import { fmtNumber, fmtPrice, fmtSignedMoney } from '../format.ts'
 import { useSettings } from '../state/settings.ts'
+import { say, t } from '../language/index.ts'
 
 /** A system notification while the app runs in the background (asked for in Settings only), plus the toast. */
 async function notify(title: string, body: string, tone: 'info' | 'success' | 'error') {
@@ -18,6 +19,10 @@ async function notify(title: string, body: string, tone: 'info' | 'success' | 'e
     // notifications blocked: the toast is enough
   }
 }
+
+/** One sentence a side: the word cannot be fitted into another language's sentence. */
+const opened = (market: string, side: OrderSide) =>
+  side === 'Buy' ? t`${market}: opened buy` : side === 'Sell' ? t`${market}: opened sell` : t`${market}: opened ${side.toLowerCase()}`
 
 const same = (a: TradingSessionState, b: TradingSessionState) => marketLabel(a.market) === marketLabel(b.market) && a.strategy === b.strategy
 
@@ -44,24 +49,25 @@ export function useSnapshotAlerts(snapshot: SessionSnapshot | null) {
       const tick = session.lastTick
       if (tick?.trade && tick.time !== old?.lastTick?.time) {
         const order = tick.trade.order
+        const market = marketLabel(session.market)
         if (tick.trade.action === 'Opened')
-          void notify(`${marketLabel(session.market)}: opened ${order.side.toLowerCase()}`, `${fmtNumber(order.quantity)} ${order.symbol} @ ${fmtPrice(order.price)} by ${session.strategy}`, 'success')
+          void notify(opened(market, order.side), t`${fmtNumber(order.quantity)} ${order.symbol} @ ${fmtPrice(order.price)} by ${session.strategy}`, 'success')
         else {
           strategyClosed = true
-          void notify(`${marketLabel(session.market)}: closed a position`, `Position ${order.orderId} closed by ${session.strategy}`, 'info')
+          void notify(t`${market}: closed a position`, t`Position ${order.orderId} closed by ${session.strategy}`, 'info')
         }
       }
       if (session.lastError && session.lastErrorAt !== old?.lastErrorAt)
-        void notify(`${marketLabel(session.market)}: a tick failed`, session.lastError, 'error')
+        void notify(t`${marketLabel(session.market)}: a tick failed`, say(session.lastError), 'error')
     }
     for (const old of before.strategies)
-      if (!snapshot.strategies.some((s) => same(s, old))) void notify(`${marketLabel(old.market)} stopped trading`, `${old.strategy} is no longer running.`, 'info')
+      if (!snapshot.strategies.some((s) => same(s, old))) void notify(t`${marketLabel(old.market)} stopped trading`, t`${old.strategy} is no longer running.`, 'info')
 
     if (before.system.broker.isConnected && !snapshot.system.broker.isConnected)
-      void notify('Broker disconnected', snapshot.system.broker.lastError ?? 'The bot lost its connection to the broker.', 'error')
+      void notify(t`Broker disconnected`, snapshot.system.broker.lastError ? say(snapshot.system.broker.lastError) : t`The bot lost its connection to the broker.`, 'error')
 
     const realized = snapshot.stats.realizedProfit - before.stats.realizedProfit
     if (Math.abs(realized) >= 0.005 && !strategyClosed)
-      void notify('A position closed at the broker', `Realized ${fmtSignedMoney(realized, currency)}`, realized >= 0 ? 'success' : 'info')
+      void notify(t`A position closed at the broker`, t`Realized ${fmtSignedMoney(realized, currency)}`, realized >= 0 ? 'success' : 'info')
   }, [snapshot])
 }

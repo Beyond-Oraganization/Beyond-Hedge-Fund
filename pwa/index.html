@@ -10,7 +10,7 @@
     <meta name="theme-color" content="#003049">
     <meta name="apple-mobile-web-app-title" content="Beyond Bot">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <script>(function(d){var l=false;try{l=localStorage.getItem("beyond-bot:theme-system")==="1"?!matchMedia("(prefers-color-scheme: dark)").matches:localStorage.getItem("beyondia-theme")==="light"}catch(e){}if(l)d.setAttribute("data-theme","light");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",l?"#F4BF96":"#003049")})(document.documentElement)</script>
+    <script>(function(d){var l=false;try{l=localStorage.getItem("beyond-bot:theme-system")==="1"?!matchMedia("(prefers-color-scheme: dark)").matches:localStorage.getItem("beyondia-theme")==="light"}catch(e){}if(l)d.setAttribute("data-theme","light");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",l?"#F4BF96":"#003049");try{var q=/[?&]language=(en|uk|pl|de)(&|#|$)/.exec(location.search+location.hash),g=q?q[1]:localStorage.getItem("beyond-bot:language");if(/^(uk|pl|de)$/.test(g))d.lang=g}catch(e){}})(document.documentElement)</script>
     <!-- icons:start (written by npm run icons) -->
     <link rel="icon" href="./favicon.ico" sizes="48x48">
     <link rel="icon" href="./app-icon.svg" sizes="any" type="image/svg+xml">

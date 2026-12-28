@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, IconButton, cx } from './ui.tsx'
+import { say, t } from '../language/index.ts'
 
 /**
  * A modal sheet on the native <dialog>: the browser keeps focus inside it and Escape closes it. On a phone it
@@ -62,7 +63,7 @@ export function Sheet({
             <h2 className="h3" id={titleId}>
               {title}
             </h2>
-            <IconButton icon="close" label="Close" onClick={onClose} />
+            <IconButton icon="close" label={t`Close`} onClick={onClose} />
           </div>
           {bare ? children : <div className="sheet-body">{children}</div>}
           {footer ? <div className="sheet-foot">{footer}</div> : null}
@@ -140,21 +141,21 @@ function ConfirmBody({ onClose, intro, review, confirmLabel, danger, typed, onCo
         {children}
         {typed ? (
           <div className="field">
-            <label htmlFor={typedId}>Type {typed} to confirm</label>
+            <label htmlFor={typedId}>{t`Type ${typed} to confirm`}</label>
             <input id={typedId} className="mono" autoComplete="off" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
           </div>
         ) : null}
         {error ? (
           <div className="callout error" role="alert">
-            <span className="label">The bot said no</span>
-            <p className="p">{error.message}</p>
-            {error.hint ? <p className="hint">{error.hint}</p> : null}
+            <span className="label">{t`The bot said no`}</span>
+            <p className="p">{say(error.message)}</p>
+            {error.hint ? <p className="hint">{say(error.hint)}</p> : null}
           </div>
         ) : null}
       </div>
       <div className="sheet-foot">
         <Button variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
+          {t`Cancel`}
         </Button>
         <Button variant={danger ? 'danger' : 'solid'} busy={busy} disabled={typed ? text !== typed : false} onClick={() => void confirm()}>
           {confirmLabel}
