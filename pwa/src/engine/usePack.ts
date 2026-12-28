@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useBot } from '../api/bot.ts'
 import { useEngine } from './context.ts'
@@ -6,10 +6,12 @@ import { fetchPack, forgetPack, mayHaveStrategies } from './pack.ts'
 
 /**
  * The strategy pack of the open connection, fetched once per sign-in opened (and kept on the device for offline
- * backtests); never asked for when its person may not have it.
+ * backtests); never asked for when its person may not have it. The list of strategies is read again with it: the bot may have
+ * been updated since this device last did, and the list would go on offering the old ones for ten minutes.
  */
 export function useStrategyPack() {
   const { connection, queue, ready } = useBot()
+  const client = useQueryClient()
   const may = mayHaveStrategies(connection)
   return useQuery({
     queryKey: ['strategy-pack', connection?.id ?? null],
@@ -17,7 +19,12 @@ export function useStrategyPack() {
     staleTime: Infinity,
     gcTime: Infinity,
     retry: 1,
-    queryFn: ({ signal }) => fetchPack(connection!.id, (args) => queue!.run(args, { priority: 'view', signal })),
+    queryFn: ({ signal }) =>
+      fetchPack(connection!.id, async (args) => {
+        const outcome = await queue!.run(args, { priority: 'view', signal })
+        if (outcome.kind === 'ok') void client.invalidateQueries({ queryKey: ['bot', connection!.id, 'strategies'] })
+        return outcome
+      }),
   })
 }
 
