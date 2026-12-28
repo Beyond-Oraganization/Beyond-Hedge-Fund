@@ -17,7 +17,7 @@ describe('the bot’s list, filtered for a public app', () => {
     expect(list.map((p) => [p.pattern, p.reader])).toEqual([['The market is added.', 'staff'], ['The sweep is done.', 'backtest'], ['The trade was closed.', 'client']])
   })
 
-  it.each(['Strategies/Sample.cs', 'Tui/Screen.cs', 'Native/Host.cs', 'Fund/Signals/SignalTexts.cs', 'Fund/Telegram/TelegramTexts.cs', 'Fund/Telegram/Messages.cs', 'Fund/Telegram/ChatNumbers.cs', 'Fund/Alerts/AlertTexts.cs', 'StrategyLink/StrategyProcesses.cs'])(
+  it.each(['Strategies/Sample.cs', 'Tui/Screen.cs', 'Native/Host.cs', 'Fund/Signals/SignalTexts.cs', 'Fund/Telegram/TelegramTexts.cs', 'Fund/Telegram/Messages.cs', 'Fund/Telegram/ChatNumbers.cs', 'Fund/Alerts/AlertTexts.cs', 'Fund/Alerts/OutsideCheck.cs', 'StrategyLink/StrategyProcesses.cs'])(
     'never takes %s',
     (file) => expect(filter([said(file, 'This one stays with the bot.')]).list).toEqual([]),
   )
@@ -52,6 +52,7 @@ describe('the bot’s list, filtered for a public app', () => {
       'Message {{Id}} was sent: {{Result}}',
       'Look how BybitBroker sends it.',
       'Update it. Deploy a newer service.',
+      'The runbook says what to do.',
     ]
     const met = ['The broker did not carry out the order.', "Pass 'scenarios': {{'method', 'seed'}}."]
     expect(patterns(filter([...inside, ...met].map((text) => said('Fund/A.cs', text))).list)).toEqual(met.toSorted())

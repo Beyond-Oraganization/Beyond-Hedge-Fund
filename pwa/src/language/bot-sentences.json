@@ -610,6 +610,11 @@
   "reader": "client"
  },
  {
+  "pattern": " closed only ",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "'help' lists the commands.",
   "gaps": [],
   "reader": "client"
@@ -1968,6 +1973,13 @@
   "reader": "client"
  },
  {
+  "pattern": "At {0} a contract has one position, and this strategy may hold both sides at once. Trade the two halves on two contracts or two accounts.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Average per trade",
   "gaps": [],
   "reader": "staff"
@@ -2059,25 +2071,24 @@
   "reader": "client"
  },
  {
-  "pattern": "Bybit closed only",
-  "gaps": [],
-  "reader": "client"
- },
- {
-  "pattern": "Bybit closed only {0} of the {1} {2} of {3}, probably for want of buyers or sellers near the price. The rest is still open.",
-  "gaps": [
-   "0.########",
-   "0.########",
-   null,
-   null
-  ],
-  "reader": "client"
- },
- {
   "pattern": "Bybit did not fill the close of {0} ({1}).",
   "gaps": [
-   null,
-   null
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   },
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
@@ -2180,14 +2191,28 @@
  {
   "pattern": "Cannot cancel order: OrderId '{0}' is not a valid cTrader order id.",
   "gaps": [
-   null
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
  {
   "pattern": "Cannot close order: OrderId '{0}' is not a valid cTrader position id.",
   "gaps": [
-   null
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
@@ -2849,6 +2874,13 @@
  {
   "pattern": "Failed to place the order: ",
   "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Failed to place the order: {0} filled nothing of it, so nothing was opened.",
+  "gaps": [
+   null
+  ],
   "reader": "client"
  },
  {
@@ -4762,7 +4794,14 @@
  {
   "pattern": "Position {0} is not open in this backtest.",
   "gaps": [
-   null
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "backtest"
  },
@@ -8585,8 +8624,60 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} closed only {1} of the {2} {3} of {4}, probably for want of buyers or sellers near the price. The rest is still open.",
+  "gaps": [
+   null,
+   null,
+   null,
+   null,
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} closed positions",
   "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} closed {1} of the {2} {3} of {4}, and what became of the rest is not known yet: {5}",
+  "gaps": [
+   null,
+   null,
+   null,
+   null,
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   },
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} costs about {1} at {2} and {3} about {4} at {5}: that is not the same thing. If it is meant, link them by hand: data-source map {6} {7} {8}.",
+  "gaps": [
+   null,
+   "0.########",
+   null,
+   null,
+   "0.########",
+   null,
+   null,
+   null,
    null
   ],
   "reader": "client"
@@ -8827,6 +8918,70 @@
     "words": [
      {
       "pattern": " and in ",
+      "gaps": []
+     },
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} holds one position per contract, and '{1}' trades {2} the other way. Stop it first, or trade this one on another contract or account.",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} holds one position per contract, and '{1}' trades {2} too: one of the two could go the other way. Stop it first, or trade this one on another contract or account.",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} holds one position per contract, and nobody can say which side '{1}' opens.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} holds one position per contract, and {1} is {2} now: this order would shrink it instead of opening a {3}",
+  "gaps": [
+   null,
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "long",
+      "gaps": []
+     },
+     {
+      "pattern": "short",
+      "gaps": []
+     }
+    ]
+   },
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "long",
+      "gaps": []
+     },
+     {
+      "pattern": "short",
       "gaps": []
      }
     ]
@@ -9964,7 +10119,14 @@
  {
   "pattern": "{0} was not closed again: what became of the last order to close it is not known yet at {1}. It stays open until the next close signal.",
   "gaps": [
-   null,
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     }
+    ]
+   },
    null
   ],
   "reader": "client"
@@ -10344,6 +10506,13 @@
   "pattern": "{0}. '{1}' trades on as before.",
   "gaps": [
    null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}. Close it first.",
+  "gaps": [
    null
   ],
   "reader": "client"
