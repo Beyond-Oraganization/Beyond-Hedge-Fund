@@ -191,8 +191,8 @@ export type KellyEstimate = {
 
 /** How a running session sizes its positions (Sizing/PositionSizing.cs). */
 export type SessionSizing = {
-  method: 'Percent' | 'Fixed' | 'Kelly'
-  /** Fixed: the amount per position; Percent and Kelly: the percent of the balance. */
+  method: 'Percent' | 'Fixed' | 'Kelly' | 'Risk'
+  /** Fixed: the amount per position; Percent and Kelly: the percent of the balance; Risk: the amount lost at the stop. */
   value: number
   /** Where a Kelly percent came from; null for the other methods. */
   kelly: { estimate: KellyEstimate; shareOfKelly: number; backtestId: number; backtestedAt: Iso; from: Iso; to: Iso } | null

@@ -274,6 +274,8 @@ export type ExposureSummary = {
   /** Engine 2.12.0 on: the leverage positions opened at (1 before), and the most margin they tied up over the equity. */
   marginLeverage?: number
   maxMarginShare?: number
+  /** Positions sized by risk that the cap made smaller, so their stops lose less than the amount; an engine before risk sizing sends none. */
+  cappedOpens?: number
 }
 
 /** Everything a backtest is measured by after its replay (Core/Backtesting/BacktestAnalysis.cs, engine 2.7.0 on). */
@@ -388,8 +390,8 @@ export type SummaryAnswer = DeviceSummary | EngineFailure
 
 export type ConversionPlanAnswer = DeviceConversionPlan | EngineFailure
 
-/** How each sizing method sizes: a percent or Kelly scales with a leg's money, a fixed amount does not. */
-export type SizingMethodName = 'Percent' | 'Fixed' | 'Kelly'
+/** How each sizing method sizes: a percent or Kelly scales with a leg's money, a fixed amount or a risk does not. */
+export type SizingMethodName = 'Percent' | 'Fixed' | 'Kelly' | 'Risk'
 
 /** One leg of a combined backtest, as `Combine` takes it: its own device backtest's daily equity, in the combined currency. */
 export type CombineLegRequest = { label: string; symbol: string; currency: string; budget: number; sizing: SizingMethodName; dailyEquity: DailyEquityPoint[] }

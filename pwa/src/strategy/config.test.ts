@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cmd } from '../api/commands.ts'
 import type { MarketRow } from '../api/parse/markets.ts'
-import { SAMPLE, LEGACY, MOMENTUM } from '../api/fixtures/catalog.ts'
+import { SAMPLE, LEGACY, MOMENTUM, STOPPED } from '../api/fixtures/catalog.ts'
 import { applySetup, configFromInput, describeSizing, initialConfig, paramKey, ruleKey, SIZING_KEY, toInput, usesDefaultRules, validateConfig, withStrategy, type StrategyConfig } from './config.ts'
 
 const markets: MarketRow[] = [
@@ -152,10 +152,12 @@ describe('position sizing', () => {
     expect(cmd.tradingStart(legacy)).not.toContain('--sizing')
   })
 
-  it('reads a fixed sizing as an amount of money, the others as a percent', () => {
+  it('reads a fixed sizing and a risk as an amount of money, the others as a percent', () => {
     const sent = (method: string, value: string) => toInput(sampleConfig({ sizing: { method, value } }), SAMPLE).sizing
     expect(sent('fixed', '1000,50')).toBe('fixed:1000.5')
     expect(sent('fixed', '1,000')).toBe('fixed:1000')
+    expect(sent('risk', '1,000')).toBe('risk:1000')
+    expect(sent('risk', '200,50')).toBe('risk:200.5')
     expect(sent('percent', '12,5')).toBe('percent:12.5')
   })
 
@@ -165,6 +167,12 @@ describe('position sizing', () => {
     expect(withStrategy(fixed, LEGACY).sizing).toBeNull()
     expect(configFromInput(toInput(fixed, SAMPLE)).sizing).toEqual({ method: 'fixed', value: '500' })
     expect(configFromInput({ strategy: 'sample', symbol: 'XAUUSD', interval: '1h', params: {} }).sizing).toBeNull()
+  })
+
+  it('asks for another sizing when the next strategy has no stop to size a risk by', () => {
+    const risk = { ...sampleConfig({ sizing: { method: 'risk', value: '200' } }), strategy: STOPPED.name }
+    expect(validateConfig(risk, STOPPED)[SIZING_KEY]).toBeUndefined()
+    expect(validateConfig(withStrategy(risk, SAMPLE), SAMPLE)[SIZING_KEY]).toBe('Choose a position sizing.')
   })
 
   it('a saved setup brings its sizing; one saved before sizing keeps the current one', () => {
@@ -178,6 +186,7 @@ describe('position sizing', () => {
     expect(describeSizing('fixed:500', SIZING_OF(SAMPLE))).toBe('500 of the account’s currency per position')
     expect(describeSizing('kelly:100', SIZING_OF(SAMPLE))).toBe('Kelly: the full Kelly percent of the balance, from a backtest of this setup')
     expect(describeSizing('kelly:50', SIZING_OF(SAMPLE))).toBe('Kelly: 50% of the Kelly percent of the balance, from a backtest of this setup')
+    expect(describeSizing('risk:200', SIZING_OF(STOPPED))).toBe('200 of the account’s currency lost at the strategy’s stop per position')
     expect(describeSizing(undefined, null)).toBe('50% of the balance per position (this bot cannot size otherwise)')
   })
 })

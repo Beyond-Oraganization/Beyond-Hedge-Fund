@@ -131,11 +131,21 @@ function riskRows(r: DeviceResult, cur: string): [label: string, value: string][
 
 /**
  * At a leverage above 1 (engine 2.12.0 on, ADR 0010): the most margin the open positions tied up over the equity, and the
- * largest position's worth and margin. Nothing at 1, where the margin is the position's worth.
+ * largest position's worth and margin. Neither at 1, where the margin is the position's worth. At any leverage, how many
+ * positions sized by risk the cap made smaller.
  */
 function marginRows(r: DeviceResult, cur: string): [label: string, value: string][] {
-  const { marginLeverage, maxMarginShare } = r.analysis!.exposure
-  if (marginLeverage == null || marginLeverage <= 1) return []
+  const { marginLeverage, maxMarginShare, cappedOpens } = r.analysis!.exposure
+  const leveraged = marginLeverage != null && marginLeverage > 1
+  const capped: [string, string][] = cappedOpens
+    ? [
+        [
+          'Capped positions',
+          `${fmtCount(cappedOpens)}: a position ties up at most half of the money as margin and is worth at most ten times it, so their stops lose less than the amount${leveraged ? '' : '. Without leverage that is half of the money.'}`,
+        ],
+      ]
+    : []
+  if (!leveraged) return capped
   const rows: [string, string][] = [
     [
       'Margin',
@@ -143,7 +153,7 @@ function marginRows(r: DeviceResult, cur: string): [label: string, value: string
     ],
   ]
   if (r.largestPosition) rows.push(['Largest position', `${fmtMoney(r.largestPosition.exposure, cur)} exposure = ${fmtMoney(r.largestPosition.margin, cur)} margin`])
-  return rows
+  return [...rows, ...capped]
 }
 
 /** What the closed trades say beyond the win rate. */
@@ -154,7 +164,7 @@ function tradeRows(r: DeviceResult, cur: string): [label: string, value: string]
     ['Expectancy', `${fmtSignedPercent(t.expectancyReturn * 100)} a trade, per position`],
     ['Long and short', `${fmtSignedMoney(t.longProfitLoss, cur)} long, ${fmtSignedMoney(t.shortProfitLoss, cur)} short`],
   ]
-  if (r.analysis!.skippedOpens) rows.push(['Skipped opens', `${fmtCount(r.analysis!.skippedOpens)} open signals found no room in the budget`])
+  if (r.analysis!.skippedOpens) rows.push(['Skipped opens', `${fmtCount(r.analysis!.skippedOpens)} open signals found ${r.sizing.method === 'Risk' ? 'no room, not enough money or no usable stop' : 'no room in the budget'}`])
   if (t.impliedPrecision != null)
     rows.push([
       'Win rate needed',

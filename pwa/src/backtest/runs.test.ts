@@ -83,6 +83,24 @@ describe('margin and exposure as the page keeps them (2.12.0 on)', () => {
     expect(risk(run(answer))['Margin']).toMatch(/^at 1:10, the open positions tied up 160\.0% of the equity at most: more than the equity, where brokers call margin/)
   })
 
+  it('counts the positions a risk’s cap made smaller, and says nothing without any', () => {
+    const answer = leveraged()
+    answer.analysis.exposure = { ...answer.analysis.exposure, cappedOpens: 312 }
+    expect(risk(run(answer))['Capped positions']).toBe('312: a position ties up at most half of the money as margin and is worth at most ten times it, so their stops lose less than the amount')
+    expect(risk(run(leveraged()))).not.toHaveProperty('Capped positions')
+    answer.analysis.exposure = { ...answer.analysis.exposure, marginLeverage: 1 }
+    expect(risk(run(answer))['Capped positions']).toMatch(/^312: .* Without leverage that is half of the money\.$/)
+  })
+
+  it('says why a risk left openings out: more than a full budget can be the reason', () => {
+    const answer = deviceAnswer()
+    answer.analysis.skippedOpens = 3
+    const skipped = (kept: DeviceRun) => Object.fromEntries(figuresOf(kept).groups.flatMap((group) => group.rows))['Skipped opens']
+    expect(skipped(run(answer))).toBe('3 open signals found no room in the budget')
+    answer.sizing = { method: 'Risk', value: 200, kelly: null }
+    expect(skipped(run(answer))).toBe('3 open signals found no room, not enough money or no usable stop')
+  })
+
   it('says nothing of margin at 1, or from an engine before 2.12.0', () => {
     expect(risk(run())).not.toHaveProperty('Margin')
     const answer = leveraged()

@@ -133,8 +133,8 @@ export function validateConfig(config: StrategyConfig, definition: StrategyDefin
   return errors
 }
 
-/** A fixed sizing is an amount of money and is read as one; the others are a percent. */
-export const isAmount = (sizing: Pick<SizingConfig, 'method'>) => sizing.method === 'fixed'
+/** A fixed sizing and a risk are an amount of money and are read as one; the others are a percent. */
+export const isAmount = (sizing: Pick<SizingConfig, 'method'>) => sizing.method === 'fixed' || sizing.method === 'risk'
 
 const sizingValue = (sizing: SizingConfig) => (isAmount(sizing) ? readAmount(sizing.value).value : readDecimal(sizing.value))
 
@@ -192,6 +192,8 @@ export function describeSizing(sizing: string | undefined, catalog: SizingCatalo
       return `${value} of the account’s currency per position`
     case 'kelly':
       return `Kelly: ${Number(value) >= 100 ? 'the full Kelly percent' : `${value}% of the Kelly percent`} of the balance, from a backtest of this setup`
+    case 'risk':
+      return `${value} of the account’s currency lost at the strategy’s stop per position`
     default:
       return `${catalog.methods.find((m) => m.name === read?.method)?.title ?? read?.method ?? sizing}: ${value}`
   }

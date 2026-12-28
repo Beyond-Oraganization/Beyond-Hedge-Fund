@@ -38,6 +38,21 @@ export const MOMENTUM: StrategyDefinition = {
   sizing: SIZING,
 }
 
+/** One with a stop, so the bot also offers to size it by what a position loses there. */
+export const STOPPED: StrategyDefinition = {
+  ...SAMPLE,
+  name: 'stopped',
+  title: 'Sample with a stop',
+  sizing: {
+    ...SIZING,
+    syntax: `${SIZING.syntax} | risk:AMOUNT`,
+    methods: [
+      ...SIZING.methods,
+      { name: 'risk', title: 'Loss at the stop', description: "Each position is as large as loses this amount of the account's currency at the strategy's stop.", value: { name: 'amount', default: 100, min: 0.01, max: 1000000000, meaning: "Amount each position loses at its stop, in the account's currency" } },
+    ],
+  },
+}
+
 /** A strategy of a bot from before rules. */
 export const LEGACY: StrategyDefinition = { ...SAMPLE, name: 'old', rules: null, sizing: null, parameters: [...SAMPLE.parameters, { name: 'trigger', default: 1, min: 1, max: 10, meaning: 'Band', whole: true }] }
 

@@ -27,8 +27,13 @@ describe('sizingWords', () => {
   it('says each sizing as the bot does', () => {
     expect(sizingWords({ method: 'Percent', value: 25, kelly: null })).toBe('25% of the balance per position')
     expect(sizingWords({ method: 'Fixed', value: 500, kelly: null })).toBe('500.00 per position')
+    expect(sizingWords({ method: 'Risk', value: 200, kelly: null })).toBe('200.00 lost at the stop per position')
     expect(sizingWords(kelly(100, 17.5))).toBe('Kelly 17.5% of the balance per position')
     expect(sizingWords(kelly(50, 8.75))).toBe('Kelly, 50% of 17.5% = 8.75% of the balance per position')
+  })
+
+  it('shows a method it does not know by its name, never as a percent of the balance', () => {
+    expect(sizingWords({ method: 'Later' as 'Risk', value: 200, kelly: null })).toBe('Later: 200')
   })
 
   it('a bot from before sizing always spent half the balance', () => {

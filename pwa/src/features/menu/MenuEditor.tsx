@@ -49,7 +49,11 @@ function AddSetup({ onOutcome }: { onOutcome: (outcome: Outcome) => void }) {
   const [words, setWords] = useState({ name: '', description: '', risk: 'steady' as Risk })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  const definitions = strategies.data?.parsed.ok ? strategies.data.parsed.value : null
+  // No risk here: its amount would be the same for every client's budget, so the bot refuses it.
+  const definitions = useMemo(() => {
+    const all = strategies.data?.parsed.ok ? strategies.data.parsed.value : null
+    return all?.map((d) => (d.sizing ? { ...d, sizing: { ...d.sizing, methods: d.sizing.methods.filter((method) => method.name !== 'risk') } } : d)) ?? null
+  }, [strategies.data])
   const rows = markets.data?.parsed.ok ? markets.data.parsed.value : null
   const config = edited ?? offer ?? (definitions && rows ? initialConfig(definitions, rows) : null)
   const definition = definitions?.find((d) => d.name === config?.strategy)

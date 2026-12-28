@@ -47,7 +47,8 @@ export const plural = (count: number, noun: string) => `${count} ${noun}${count 
 
 /**
  * How a running session sizes its positions, as the bot says it (Cli/Rendering/SizingViews.cs): "25% of the balance per
- * position", "500.00 per position", "Kelly 17.5% of the balance per position". A bot from before sizing sends none.
+ * position", "500.00 per position", "Kelly 17.5% of the balance per position", "200.00 lost at the stop per position". A bot
+ * from before sizing sends none. A method the app does not know is named: its amount read as a percent would be wrong.
  */
 export function sizingWords(sizing: SessionSizing | null | undefined): string {
   if (!sizing) return '50% of the balance per position'
@@ -55,7 +56,9 @@ export function sizingWords(sizing: SessionSizing | null | undefined): string {
   if (sizing.kelly && sizing.kelly.shareOfKelly < 100)
     return `Kelly, ${percent(sizing.kelly.shareOfKelly)} of ${percent(sizing.kelly.estimate.percent)} = ${percent(sizing.value)} of the balance per position`
   if (sizing.kelly) return `Kelly ${percent(sizing.value)} of the balance per position`
-  return `${percent(sizing.value)} of the balance per position`
+  if (sizing.method === 'Risk') return `${fmtMoney(sizing.value)} lost at the stop per position`
+  if (sizing.method === 'Percent') return `${percent(sizing.value)} of the balance per position`
+  return `${sizing.method as string}: ${fmtShort(sizing.value, 2)}`
 }
 
 /** The backtest a Kelly percent came from: "backtest #7: 400 trades, win rate 45.0%, payoff 2.00"; null for other sizings. */
