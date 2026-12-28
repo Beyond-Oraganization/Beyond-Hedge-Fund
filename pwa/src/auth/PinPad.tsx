@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { PIN_DIGITS } from './secrets.ts'
+import { t } from '../language/index.ts'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 
@@ -39,7 +40,7 @@ export function PinPad({ label, busy = false, onDone }: { label: string; busy?: 
         ))}
       </div>
       <p className="vh" role="status">
-        {busy ? 'Checking' : `${digits.length} of ${PIN_DIGITS} digits`}
+        {busy ? t`Checking` : t`${digits.length} of ${PIN_DIGITS} digits`}
       </p>
       <div className="k-pad">
         {KEYS.map((digit) => (
@@ -52,7 +53,7 @@ export function PinPad({ label, busy = false, onDone }: { label: string; busy?: 
           0
         </button>
         <button type="button" className="k-pad-word" disabled={busy || !digits} onClick={back}>
-          Delete
+          {t`Delete`}
         </button>
       </div>
     </div>

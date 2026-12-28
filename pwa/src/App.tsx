@@ -1,13 +1,17 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy as onDemand, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createHashRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { queryClient } from './api/bot.ts'
 import { Shell } from './app/Shell.tsx'
 import { Skeleton } from './components/ui.tsx'
+import { useLanguage, withWords } from './language/index.ts'
 import { Crashed, NotFound } from './screens/NotFound.tsx'
 // With the app, not on demand: it is what a first visit shows, and a second round trip would only delay it.
 import SignIn from './screens/SignIn.tsx'
+
+/** A page loaded on demand, with the language's words. */
+const lazy = <T extends ComponentType>(load: () => Promise<{ default: T }>) => onDemand(withWords(load))
 
 const Session = lazy(() => import('./screens/Session.tsx'))
 const Trading = lazy(() => import('./screens/Trading.tsx'))
@@ -111,9 +115,11 @@ const router = createHashRouter([
 ])
 
 export function App() {
+  // The language is the key: a change draws every page again, and the sign-in stays. The page is never reloaded for it.
+  const language = useLanguage((state) => state.language)
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <RouterProvider key={language} router={router} />
     </QueryClientProvider>
   )
 }

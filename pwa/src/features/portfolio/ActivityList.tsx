@@ -40,7 +40,7 @@ export function ActivityList({
             {stamp === 'day' ? dayName(item.at) : clock(item.at)}
           </time>
           <span className="k-feed-text">
-            {plainActivity(item.text)}
+            {plainActivity(item.text, item.symbol)}
             {nameOf ? <span className="k-feed-account"> · {nameOf(item.account)}</span> : null}
           </span>
           {item.amount == null ? null : item.kind === 'close' ? (

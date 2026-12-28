@@ -6,9 +6,9 @@ import { Banner, Button, Card } from '../shared/ui/index.ts'
 import { useConnections, type Connection } from '../state/connections.ts'
 import { askForPasskey } from './passkey.ts'
 import { SecretPad } from './SecretPad.tsx'
-import { WORD } from './secrets.ts'
 import { homeOf, signInWithPasskey, signInWithSecret, tooOld, toSignIn, useQuestion, type CameBack, type Challenge } from './signin.ts'
 import { opener } from './words.ts'
+import { say, t } from '../language/index.ts'
 
 /**
  * Where a person with a fast way back lands when their sign-in on this device ended, or was locked: one press and their
@@ -56,7 +56,7 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
   async function withPasskey(challenge: Challenge): Promise<CameBack | null> {
     const asked = await askForPasskey(challenge.passkey)
     if (asked.kind === 'answer') return signInWithPasskey(connection.url, challenge, asked.answer)
-    if (asked.kind !== 'stopped') setProblem('That didn’t work. Try again, or use your password.')
+    if (asked.kind !== 'stopped') setProblem(t`That didn’t work. Try again, or use your password.`)
     return null
   }
 
@@ -70,21 +70,21 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
       <div className="k-stack" style={{ maxWidth: 560 }}>
         {/* No PageHeader: it names the window, which keeps the name of the screen behind this one. */}
         <header className="k-page-head">
-          <h1 className="k-title">Welcome back, {name}</h1>
-          <p className="k-meta">The app is locked on this device.</p>
+          <h1 className="k-title">{t`Welcome back, ${name}`}</h1>
+          <p className="k-meta">{t`The app is locked on this device.`}</p>
         </header>
-        {problem ? <Banner tone="error" title={problem} /> : null}
+        {problem ? <Banner tone="error" title={say(problem)} /> : null}
         {!online ? (
-          <Banner tone="warn" title="You are offline">
-            The app opens again when it can reach the fund’s server.
+          <Banner tone="warn" title={t`You are offline`}>
+            {t`The app opens again when it can reach the fund’s server.`}
           </Banner>
         ) : question.isError && !question.data && !passwordOnly ? (
           <Banner
             tone="error"
-            title="The fund’s server could not be reached"
+            title={t`The fund’s server could not be reached`}
             action={
               <Button busy={question.isFetching} onClick={() => void question.refetch()}>
-                Try again
+                {t`Try again`}
               </Button>
             }
           />
@@ -93,21 +93,21 @@ export default function WelcomeBack({ connection }: { connection: Connection }) 
           <div className="k-stack" style={{ gap: 12 }}>
             {passwordOnly ? null : way === 'passkey' ? (
               <Button variant="primary" size="large" icon="lock" busy={busy} disabled={!online || !question.data} onClick={() => void comeBackIn(question.data, withPasskey)}>
-                Use {opener()}
+                {t`Use ${opener()}`}
               </Button>
             ) : online ? (
               <>
                 <p className="k-label" style={{ textAlign: 'center' }}>
-                  {way === 'pin' ? 'Type your PIN' : 'Draw your pattern, or tap its dots'}
+                  {way === 'pin' ? t`Type your PIN` : t`Draw your pattern, or tap its dots`}
                 </p>
-                <SecretPad kind={way} label={`Your ${WORD[way]}`} busy={busy} onDone={(secret) => void comeBackIn(question.data, (challenge) => signInWithSecret(connection, challenge, secret))} />
+                <SecretPad kind={way} label={way === 'pin' ? t`Your PIN` : t`Your pattern`} busy={busy} onDone={(secret) => void comeBackIn(question.data, (challenge) => signInWithSecret(connection, challenge, secret))} />
               </>
             ) : null}
             <Button variant={passwordOnly ? 'primary' : 'secondary'} size={passwordOnly ? 'large' : 'default'} disabled={busy} onClick={() => void withPassword()}>
-              Use your password
+              {t`Use your password`}
             </Button>
             <Button variant="quiet" disabled={busy} onClick={() => navigate('/signin')}>
-              Not {name}?
+              {t`Not ${name}?`}
             </Button>
           </div>
         </Card>

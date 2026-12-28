@@ -9,9 +9,12 @@ import { deviceName } from '../auth/words.ts'
 import { Banner, Button, Card, ConfirmWithCode, PageHeader } from '../shared/ui/index.ts'
 import type { QrCode } from '../shared/ui/QrCode.tsx'
 import { useConnections, type Connection } from '../state/connections.ts'
+import { rich, say, t, withWords } from '../language/index.ts'
+import { LanguageSwitch } from '../shared/ui/LanguageSwitch.tsx'
+import { takeLanguage } from '../auth/language.ts'
 
 /** In place of the QR code when its chunk did not arrive: the link and the secret under it still add the fund. */
-const NoQrCode: typeof QrCode = () => <p className="k-hint">The code could not be loaded. Use one of the ways below.</p>
+const NoQrCode: typeof QrCode = () => <p className="k-hint">{t`The code could not be loaded. Use one of the ways below.`}</p>
 
 /** Only a first sign-in draws a QR code, so its library loads at that step instead of with the app. */
 const SetupQrCode = lazy(() =>
@@ -21,10 +24,13 @@ const SetupQrCode = lazy(() =>
   ),
 )
 
-const OfferFaster = lazy(() => import('../auth/OfferFaster.tsx'))
+const OfferFaster = lazy(withWords(() => import('../auth/OfferFaster.tsx')))
 
 /** The step a sign-in is at: the bot's answer to the last try (Fund/PersonSignIn in Beyond-Bot-Bybit); then the offer of a faster way. */
-type Step = { kind: 'password' } | { kind: 'newPassword' } | { kind: 'code'; setup: { secret: string; link: string } | null } | { kind: 'offer'; connection: Connection }
+type Step = { kind: 'password' } | { kind: 'newPassword' } | { kind: 'code'; setup: { secret: string; link: string } | null } | { kind: 'offer'; connection: Connection; language: string | null | undefined }
+
+/** What goes on once somebody is signed in, with the language the fund has for them. */
+type SignedIn = (connection: Connection, language: string | null | undefined) => void
 
 /** Whether the bot's setup link is one a code app reads from a QR code (Fund/Totp.cs SetupLink in Beyond-Bot-Bybit). */
 const scannable = (link: string) => link.startsWith('otpauth://')
@@ -40,14 +46,14 @@ function defaultServer(): string {
  * Has the login field offer the passkeys this device has for the fund, where the browser can: one that came along from the
  * person's other devices, or one from before they signed out here. Choosing it signs them in; typing a login works as ever.
  */
-function usePasskeyInField(url: string, waiting: boolean, onSignedIn: (connection: Connection) => void, onProblem: (problem: string) => void, remember: boolean) {
+function usePasskeyInField(url: string, waiting: boolean, onSignedIn: SignedIn, onProblem: (problem: string) => void, remember: boolean) {
   const [able, setAble] = useState(false)
   useEffect(() => void canOfferInField().then(setAble), [])
   const { data: challenge, refetch } = useQuestion(toSignIn(url), url, able && waiting && url !== '')
 
   const chosen = useEffectEvent(async (answer: string) => {
     const result = await signInWithPasskey(url, challenge!, answer, remember)
-    if ('connection' in result) return onSignedIn(result.connection)
+    if ('connection' in result) return onSignedIn(result.connection, result.language)
     onProblem(result.problem)
     void refetch()
   })
@@ -93,7 +99,11 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [firstServer] = useState(defaultServer)
-  const start = (connection: Connection) => navigate(homeOf(connection.person!.role), { replace: true })
+  // The person's first page first: the change to their language draws every page again, and would start this form afresh.
+  const start: SignedIn = (connection, language) => {
+    void navigate(homeOf(connection.person!.role), { replace: true })
+    void takeLanguage(connection, language)
+  }
   usePasskeyInField(firstServer, step.kind === 'password' && !busy && server === firstServer, start, setError, remember)
 
   async function send(extra: string[]) {
@@ -104,7 +114,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
       const outcome = await runCommand({ url: server.trim(), key: '' }, args)
       if (outcome.kind !== 'ok') return setError(explain(outcome).message)
       const answer = outcome.result.json as SignInJson | null
-      if (!answer) return setError('The server answered without saying how the sign-in went. Is it the fund’s bot, of a version with people?')
+      if (!answer) return setError(t`The server answered without saying how the sign-in went. Is it the fund’s bot, of a version with people?`)
       // A replaced password is the password from now on.
       if (extra.some((arg) => arg.startsWith('--new-password='))) setPassword(newPassword)
       switch (answer.status) {
@@ -116,8 +126,9 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
           return setStep({ kind: 'code', setup: null })
         case 'signedIn': {
           const connection = await signInPerson({ url: server.trim(), token: answer.token!, person: personOf(answer.person!), remember })
-          if (await mayOffer(connection)) setStep({ kind: 'offer', connection })
-          else start(connection)
+          const { language } = answer.person!
+          if (await mayOffer(connection)) setStep({ kind: 'offer', connection, language })
+          else start(connection, language)
         }
       }
     } finally {
@@ -127,14 +138,14 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
 
   function submitPassword(event: FormEvent) {
     event.preventDefault()
-    if (!server.trim() || !login.trim() || !password) return setError('Fill in the server, your login and your password.')
+    if (!server.trim() || !login.trim() || !password) return setError(t`Fill in the server, your login and your password.`)
     void send([])
   }
 
   function submitNewPassword(event: FormEvent) {
     event.preventDefault()
-    if (newPassword.length < 8) return setError('A password has at least 8 characters.')
-    if (newPassword !== again) return setError('The two passwords differ.')
+    if (newPassword.length < 8) return setError(t`A password has at least 8 characters.`)
+    if (newPassword !== again) return setError(t`The two passwords differ.`)
     void send([`--new-password=${newPassword}`])
   }
 
@@ -143,7 +154,7 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
       <Section>
         <div className="k-stack" style={{ maxWidth: 560 }}>
           <Suspense fallback={<Skeleton lines={4} />}>
-            <OfferFaster connection={step.connection} onDone={() => start(step.connection)} />
+            <OfferFaster connection={step.connection} onDone={() => start(step.connection, step.language)} />
           </Suspense>
         </div>
       </Section>
@@ -152,86 +163,86 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
   return (
     <Section>
       <div className="k-stack" style={{ maxWidth: 560 }}>
-        <PageHeader title="Sign in" meta={step.kind === 'password' ? 'To Beyond Hedge Fund, with your login, your password and your code app.' : `As ${login.trim()}.`} />
-        {error ? <Banner tone="error" title={error} /> : null}
+        <PageHeader title={t`Sign in`} meta={step.kind === 'password' ? t`To Beyond Hedge Fund, with your login, your password and your code app.` : t`As ${login.trim()}.`} />
+        {error ? <Banner tone="error" title={say(error)} /> : null}
 
         {step.kind === 'password' ? (
           <Card>
             <form className="k-form" onSubmit={submitPassword} noValidate>
               <div className="k-field">
-                <label htmlFor={`${id}-server`}>Server</label>
+                <label htmlFor={`${id}-server`}>{t`Server`}</label>
                 <input id={`${id}-server`} className="k-input" type="url" inputMode="url" autoComplete="url" spellCheck={false} value={server}
                   onChange={(event) => setServer(event.target.value)} placeholder="https://fund.example.com" />
-                <span className="k-hint">{import.meta.env.VITE_FUND_API ? 'Filled in for you: the fund’s server.' : 'The fund gives you this address.'}</span>
+                <span className="k-hint">{import.meta.env.VITE_FUND_API ? t`Filled in for you: the fund’s server.` : t`The fund gives you this address.`}</span>
               </div>
               <div className="k-field">
-                <label htmlFor={`${id}-login`}>Login</label>
+                <label htmlFor={`${id}-login`}>{t`Login`}</label>
                 <input id={`${id}-login`} className="k-input" type="text" autoComplete="username webauthn" autoCapitalize="none" spellCheck={false} value={login}
                   onChange={(event) => setLogin(event.target.value)} />
               </div>
               <div className="k-field">
-                <label htmlFor={`${id}-password`}>Password</label>
+                <label htmlFor={`${id}-password`}>{t`Password`}</label>
                 <input id={`${id}-password`} className="k-input" type="password" autoComplete="current-password" value={password}
                   onChange={(event) => setPassword(event.target.value)} />
               </div>
               <label className="k-check">
-                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Remember me on this device
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> {t`Remember me on this device`}
               </label>
               <Button type="submit" variant="primary" size="large" busy={busy}>
-                Continue
+                {t`Continue`}
               </Button>
             </form>
           </Card>
         ) : null}
 
         {step.kind === 'newPassword' ? (
-          <Card title="Choose your own password">
-            <p className="k-hint">The password you were given is for the first sign-in only.</p>
+          <Card title={t`Choose your own password`}>
+            <p className="k-hint">{t`The password you were given is for the first sign-in only.`}</p>
             <form className="k-form" onSubmit={submitNewPassword} noValidate>
               <div className="k-field">
-                <label htmlFor={`${id}-new`}>New password</label>
+                <label htmlFor={`${id}-new`}>{t`New password`}</label>
                 <input id={`${id}-new`} className="k-input" type="password" autoComplete="new-password" value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)} />
-                <span className="k-hint">At least 8 characters.</span>
+                <span className="k-hint">{t`At least 8 characters.`}</span>
               </div>
               <div className="k-field">
-                <label htmlFor={`${id}-again`}>New password again</label>
+                <label htmlFor={`${id}-again`}>{t`New password again`}</label>
                 <input id={`${id}-again`} className="k-input" type="password" autoComplete="new-password" value={again}
                   onChange={(event) => setAgain(event.target.value)} />
               </div>
               <Button type="submit" variant="primary" size="large" busy={busy}>
-                Continue
+                {t`Continue`}
               </Button>
             </form>
           </Card>
         ) : null}
 
         {step.kind === 'code' ? (
-          <Card title={step.setup ? 'Add the fund to your code app' : 'Your 6-digit code'}>
-            <ConfirmWithCode confirmLabel="Sign in" busy={busy} onConfirm={(code) => void send([`--code=${code}`, '--device', deviceName()])}>
+          <Card title={step.setup ? t`Add the fund to your code app` : t`Your 6-digit code`}>
+            <ConfirmWithCode confirmLabel={t`Sign in`} busy={busy} onConfirm={(code) => void send([`--code=${code}`, '--device', deviceName()])}>
               {step.setup ? (
                 <div className="k-stack" style={{ gap: 12 }}>
                   <p>
-                    A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in.
-                    {scannable(step.setup.link) ? ' Scan this code with the code app on your phone:' : ''}
+                    {t`A code app (Google Authenticator, 1Password, Authy and others) makes the code you are asked for at every sign-in.`}
+                    {scannable(step.setup.link) ? ` ${t`Scan this code with the code app on your phone:`}` : ''}
                   </p>
                   {scannable(step.setup.link) ? (
                     <Suspense fallback={<Skeleton lines={6} />}>
-                      <SetupQrCode text={step.setup.link} label={`QR code for your code app: Beyond Hedge Fund, ${login.trim()}`} />
+                      <SetupQrCode text={step.setup.link} label={t`QR code for your code app: Beyond Hedge Fund, ${login.trim()}`} />
                     </Suspense>
                   ) : null}
-                  <p>On this phone? Open it in your code app instead:</p>
+                  <p>{t`On this phone? Open it in your code app instead:`}</p>
                   <p>
                     <a className="k-btn k-btn-secondary" href={step.setup.link}>
-                      Open in your code app
+                      {t`Open in your code app`}
                     </a>
                   </p>
-                  <p className="k-label">Or type this secret</p>
+                  <p className="k-label">{t`Or type this secret`}</p>
                   <p className="k-secret">{step.setup.secret}</p>
-                  <p>Then type the code it shows:</p>
+                  <p>{t`Then type the code it shows:`}</p>
                 </div>
               ) : (
-                <p>Open your code app and type the code it shows for Beyond Hedge Fund.</p>
+                <p>{t`Open your code app and type the code it shows for Beyond Hedge Fund.`}</p>
               )}
             </ConfirmWithCode>
           </Card>
@@ -239,19 +250,18 @@ function SignInForm({ givenLogin }: { givenLogin: string }) {
 
         {step.kind === 'password' ? (
           <p>
-            New here?{' '}
+            {t`New here?`}{' '}
             <Link className="k-btn k-btn-quiet" to="/demo">
-              Try the demo
+              {t`Try the demo`}
             </Link>
           </p>
         ) : null}
 
         <details className="foot">
-          <summary>Advanced</summary>
-          <p>
-            The fund’s owner can also <Link to="/connect">Connect with an API key</Link>.
-          </p>
+          <summary>{t`Advanced`}</summary>
+          <p>{rich()`The fund’s owner can also ${<Link to="/connect">{t`Connect with an API key`}</Link>}.`}</p>
         </details>
+        <LanguageSwitch before />
       </div>
     </Section>
   )

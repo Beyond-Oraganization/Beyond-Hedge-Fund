@@ -111,14 +111,17 @@ function kellyEstimate({ closed, won, lost, averageWin, averageLoss }) {
   return { trades: closed, wins: won, losses: lost, averageWin, averageLoss, winProbability, lossProbability, payoffRatio, percent, whyUnusable }
 }
 
-/** A command that ended with this exit code, message and hint (Cli/ErrorReporter.cs). */
+/** A command that ended with this exit code, message and hint (Cli/ErrorReporter.cs); `facts`: its error code and what it is about. */
 export class Exit extends Error {
-  constructor(code, message, hint = null) {
+  constructor(code, message, hint = null, facts = {}) {
     super(message)
     this.code = code
     this.hint = hint
+    this.facts = facts
   }
 }
+
+const missing = (symbol, interval) => ({ code: 'market-missing', about: { symbol, interval } })
 
 function prng(seed) {
   let a = seed >>> 0
@@ -343,7 +346,7 @@ export function createBot(options = {}) {
   }
   const marketOrFail = (symbol, interval) => {
     const market = s.markets.get(keyOf(symbol, interval.code))
-    if (!market || !market.candles.length) throw new Exit(1, `${symbol} ${interval.code} is not set up.`, `Add it with: market add ${symbol} ${interval.code}`)
+    if (!market || !market.candles.length) throw new Exit(1, `${symbol} ${interval.code} is not set up.`, `Add it with: market add ${symbol} ${interval.code}`, missing(symbol, interval.code))
     return market
   }
 
@@ -728,7 +731,7 @@ export function createBot(options = {}) {
 
   // ---------- commands ----------
   const requireLogin = () => {
-    if (!s.user) throw new Exit(3, 'You need to log in first.', "Run 'login' (or 'register' to create an account).")
+    if (!s.user) throw new Exit(3, 'You need to log in first.', "Run 'login' (or 'register' to create an account).", { code: 'not-signed-in' })
   }
   const sleep = (ms, signal) =>
     new Promise((resolve, reject) => {
@@ -1090,7 +1093,7 @@ export function createBot(options = {}) {
       const limit = Number(opt.limit ?? 5000)
       if (!(Number.isInteger(limit) && limit >= 1 && limit <= 10000)) throw new Exit(1, `--limit takes 1 to 10,000 candles a page, not ${opt.limit}.`)
       const market = s.markets.get(keyOf(symbol, interval.code))
-      if (!market?.candles.length) throw new Exit(1, `${symbol} ${interval.code} is not set up.`)
+      if (!market?.candles.length) throw new Exit(1, `${symbol} ${interval.code} is not set up.`, `Add it with: market add ${symbol} ${interval.code}`, missing(symbol, interval.code))
       const from = opt.from ? Date.parse(opt.from.length <= 10 ? `${opt.from}T00:00:00Z` : `${opt.from.replace(/Z$/, '')}Z`) : null
       const after = market.candles.filter((c) => from == null || c.openTime >= from)
       const page = after.slice(0, limit)
@@ -1294,9 +1297,12 @@ export function createBot(options = {}) {
         leverageLine,
         ...warnings.map((warning) => `⚠ ${warning}`),
       ].filter(Boolean).join(' ')
+      // The text's sentences apart, and each warning with its kind (Cli/Rendering/SizingViews.cs, Trading/TradingEvents.cs).
+      const warningDetails = warnings.map((warning) => ({ kind: warning === routed?.warning ? 'instrument' : 'exposure', text: warning }))
+      const lines = text.split(/(?<=\.) /)
       const json = { strategy: 'sample', market: `${market.symbol} ${market.interval.code}`, sizing, currency: cur, balance: s.account.balance, unassigned: amount == null ? null : unassigned,
         others, smallestOrder: null, budget: view, wouldStart: refusal == null, refusal, unchecked: null, text,
-        leverage: String(leverage), effectiveLeverage: at, margin, exposure, warnings, tradedSymbol: traded, data: routed?.data ?? null }
+        leverage: String(leverage), effectiveLeverage: at, margin, exposure, warnings, tradedSymbol: traded, data: routed?.data ?? null, lines, warningDetails }
       if (input.opt.json) {
         o.text(JSON.stringify(json, null, 2))
         return { json }
@@ -1542,18 +1548,18 @@ COMMANDS:
         const answer = await commands[twoWord](o, argv.slice(2), undefined, signal)
         if (typeof answer === 'number') code = answer
       } else if (branch) {
-        throw new Exit(2, second ? `Unknown command '${second}'.` : `Command '${first}' needs a sub-command.`, HELP_HINT)
+        throw new Exit(2, second ? `Unknown command '${second}'.` : `Command '${first}' needs a sub-command.`, HELP_HINT, second ? { code: 'unknown-command' } : {})
       } else if (commands[first]) {
         const answer = await commands[first](o, argv.slice(1), undefined, signal)
         if (typeof answer === 'number') code = answer
         if (answer && typeof answer === 'object') json = answer.json
       } else {
-        throw new Exit(2, `Unknown command '${first}'.`, HELP_HINT)
+        throw new Exit(2, `Unknown command '${first}'.`, HELP_HINT, { code: 'unknown-command' })
       }
     } catch (failure) {
       if (failure instanceof Exit) {
         code = failure.code
-        error = { message: failure.message, hint: failure.hint }
+        error = { message: failure.message, hint: failure.hint, ...failure.facts }
       } else {
         code = 1
         error = { message: `Unexpected error: ${failure.message}`, hint: 'The log file has the details; --verbose prints them here.' }

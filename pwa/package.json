@@ -22,6 +22,8 @@
     "icons": "node scripts/icons.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "record-fixtures": "node scripts/record-fixtures.mjs",
+    "sentences": "node scripts/sentences.mjs",
+    "words": "node scripts/words.mjs",
     "engine": "node scripts/engine.mjs",
     "format": "prettier --write ."
   },

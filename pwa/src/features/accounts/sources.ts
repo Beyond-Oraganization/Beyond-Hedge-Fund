@@ -3,6 +3,7 @@ import { cmd } from '../../api/commands.ts'
 import { parsed, unreadable, type Parsed } from '../../api/parse/blocks.ts'
 import type { CommandFailure } from '../../api/client.ts'
 import type { CommandResult } from '../../api/types.ts'
+import { isUnknownCommand } from '../../api/client.ts'
 
 /**
  * Whose candles an account's strategies read (`data-source list --json`, Trading/DataSources.cs; ADR 0011 in Beyond-Bot-Bybit):
@@ -58,7 +59,7 @@ export const useDataSources = () => useCommand('data-sources', cmd.dataSourceLis
 export const useSymbols = (account: string | null) => useCommand('symbols', cmd.marketSymbols(), parseSymbols, { account, enabled: account !== null, staleTime: 10 * 60_000 })
 
 /** True when the bot has no such command: it is from before the command (a person is told it is not theirs). */
-export const beforeCommand = (error: CommandFailure | null) => error != null && /unknown command|is not a command you can run/i.test(error.message)
+export const beforeCommand = (error: CommandFailure | null) => error != null && isUnknownCommand(error)
 /** {@link beforeCommand}, for `data-source`. */
 export const beforeDataSources = beforeCommand
 

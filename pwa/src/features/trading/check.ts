@@ -27,6 +27,8 @@ export type StartCheck = {
   margin: number | null
   exposure: number | null
   warnings: string[]
+  /** The warnings with their kinds; absent from a bot before them. */
+  warningDetails?: { kind: string; text: string }[]
   tradedSymbol: string | null
   data: SessionData | null
 }
@@ -55,14 +57,23 @@ export function readCheck(result: CommandResult): StartCheck | null {
     margin: number(json.margin),
     exposure: number(json.exposure),
     warnings: Array.isArray(json.warnings) ? json.warnings.filter((warning): warning is string => typeof warning === 'string') : [],
+    ...(Array.isArray(json.warningDetails) && {
+      warningDetails: json.warningDetails.filter((warning): warning is { kind: string; text: string } => isObject(warning) && typeof warning.kind === 'string' && typeof warning.text === 'string'),
+    }),
     tradedSymbol: typeof json.tradedSymbol === 'string' ? json.tradedSymbol : null,
     data: readData(json.data),
   }
 }
 
 /** The warnings about size (ADR 0010: more than ten times the balance), apart from those about where the signals come from. */
-export const exposureWarnings = (check: StartCheck) => check.warnings.filter((warning) => / in exposure: /.test(warning))
-export const signalWarnings = (check: StartCheck) => check.warnings.filter((warning) => !/ in exposure: /.test(warning))
+export const exposureWarnings = (check: StartCheck) => check.warnings.filter((warning) => aboutExposure(check, warning))
+export const signalWarnings = (check: StartCheck) => check.warnings.filter((warning) => !aboutExposure(check, warning))
+
+// A bot from before the kinds says it in the sentence only; that check can go once every server runs the bot of 27 December 2026 or later.
+const aboutExposure = (check: StartCheck, warning: string) => {
+  const detail = check.warningDetails?.find((one) => one.text === warning)
+  return detail ? detail.kind === 'exposure' : / in exposure: /.test(warning)
+}
 
 /** The check's text without its warnings, for a screen that shows them apart: the bot ends the text with "⚠ <warning>" each. */
 export const textWithoutWarnings = (check: StartCheck) => check.warnings.reduce((text, warning) => text.replace(`⚠ ${warning}`, ''), check.text).replace(/\s{2,}/g, ' ').trim()

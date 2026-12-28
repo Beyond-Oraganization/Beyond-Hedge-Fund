@@ -3,10 +3,13 @@
  * language the app is in: "1000,50", "1.000,50", "1 000,50" and "1,000.50" are the same amount. What could be two numbers is
  * asked about, never guessed: these fields decide about money.
  */
-export type Language = 'en' | 'uk' | 'pl' | 'de'
+import { useLanguage } from './index.ts'
+import type { Language } from './translator.ts'
+
+export type { Language }
 
 /** The language numbers are read and written in when none is named. */
-const inUse = (): Language => 'en'
+const inUse = (): Language => useLanguage.getState().language
 
 /** The mark a language writes between thousands, where it could be taken for a decimal one. Polish and Ukrainian use a space. */
 const THOUSANDS: Partial<Record<Language, '.' | ','>> = { en: ',', de: '.' }

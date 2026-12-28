@@ -9,7 +9,7 @@
 //
 // A code of 000000 is always wrong, so a test can see a refused code. Each can add passkeys (keys.mjs) and come back with one.
 import { randomBytes } from 'node:crypto'
-import { createKeys } from './keys.mjs'
+import { createKeys, NEEDS_CODE, NOT_THIS_DEVICE, NOT_THIS_PASSKEY } from './keys.mjs'
 import { option, refusalFor, seesStrategies } from './policy.mjs'
 
 export { seesStrategies }
@@ -25,7 +25,17 @@ const PEOPLE = () => [
 ]
 
 const answer = (json, text, asJson) => ({ exitCode: 0, output: asJson ? JSON.stringify(json, null, 2) : text, blocks: [{ type: 'text', text }], error: null, json: asJson ? json : null })
-const failed = (message, hint = null) => ({ exitCode: 1, output: message, blocks: [], error: { message, hint }, json: null })
+const failed = (message, hint = null, code = null) => ({ exitCode: 1, output: message, blocks: [], error: { message, hint, ...(code && { code }) }, json: null })
+/** The bot's error code of a key's refusal (Api/ErrorCodes.cs), or none. */
+const codeOf = (refusal) => (refusal === NEEDS_CODE ? 'code-needed' : refusal === NOT_THIS_DEVICE || refusal === NOT_THIS_PASSKEY || /so it is removed/.test(refusal) ? 'key-gone' : null)
+const refused = (refusal) => failed(refusal, null, codeOf(refusal))
+/** Fund/People.cs AppLanguages: the four an app speaks, or none. */
+export const language = (text) => {
+  const code = text?.trim().toLowerCase()
+  if (!code) return { code: null }
+  if (['en', 'uk', 'pl', 'de'].includes(code)) return { code }
+  return { refusal: code === 'ua' ? 'uk is Ukrainian; ua is the country.' : `'${text}' is not a language the app speaks: en, uk, pl or de.` }
+}
 
 /** `origins`: the addresses of the app the bot knows (BEYONDBOT_API_ORIGINS); any when not given. */
 export function createPeople({ origins = () => true } = {}) {
@@ -37,7 +47,7 @@ export function createPeople({ origins = () => true } = {}) {
 
   const view = (person, session) => ({
     via: 'person', login: person.login, name: person.name, email: person.email, role: person.role, device: session?.device ?? null, endsAt: session?.endsAt ?? null,
-    trusted: seesStrategies(person),
+    trusted: seesStrategies(person), language: person.language ?? null,
   })
   /** A code works once, and 000000 never. */
   const rightCode = (login, code) => {
@@ -71,7 +81,7 @@ export function createPeople({ origins = () => true } = {}) {
     if (!passkey && !(device && pin && signature)) return failed('Answer the challenge with --passkey, or with --key, --pin and --signature.')
     const { key, refusal, removed } = passkey ? keys.signIn(challenge, passkey) : keys.signInOnDevice(challenge, Number(device), pin, signature)
     if (removed) endFor(removed)
-    if (refusal) return failed(refusal)
+    if (refusal) return refused(refusal)
     const person = people.find((p) => p.login === key.login)
     return person.disabled ? failed('This login is disabled; ask the fund.') : signedIn(person, option(args, '--device'), asJson, key.id)
   }
@@ -97,14 +107,14 @@ export function createPeople({ origins = () => true } = {}) {
           const app = option(args, '--app'), code = option(args, '--code')
           if (!app || !origins(app)) return failed(app ? NOT_THE_APP : "Give the app's address: --app=<ORIGIN>.")
           const { challenge, refusal } = keys.askToAdd(person, session, app, code === null ? null : rightCode(person.login, code))
-          return refusal ? failed(refusal) : answer(challenge, `Add a key with the challenge ${challenge.id}.`, asJson)
+          return refusal ? refused(refusal) : answer(challenge, `Add a key with the challenge ${challenge.id}.`, asJson)
         }
         case 'add': {
           const passkey = option(args, '--passkey'), challenge = option(args, '--challenge'), name = option(args, '--name')
           const given = { kind: option(args, '--kind'), secret: option(args, '--pin'), publicKey: option(args, '--public-key'), signature: option(args, '--signature'), name }
           if (!passkey && !(given.kind && given.secret && given.publicKey && given.signature)) return failed('Give --passkey, or --kind=pin|pattern with --pin, --public-key and --signature.')
           const { key, refusal } = passkey ? keys.add(person, session, challenge, passkey, name) : keys.addOnDevice(person, session, challenge, given)
-          return refusal ? failed(refusal) : answer(key, `${key.name} can sign you in from now on, with a ${key.kind === 'pin' ? 'PIN' : key.kind}.`, asJson)
+          return refusal ? refused(refusal) : answer(key, `${key.name} can sign you in from now on, with a ${key.kind === 'pin' ? 'PIN' : key.kind}.`, asJson)
         }
         case 'rename':
         case 'remove': {
@@ -140,7 +150,7 @@ export function createPeople({ origins = () => true } = {}) {
     manage(args, by = null) {
       const asJson = args.includes('--json')
       const view = (p) => ({ login: p.login, name: p.name, email: p.email, role: p.role, mustChangePassword: p.mustChange, codeSet: p.codeSet, disabled: Boolean(p.disabled),
-        createdAt: p.createdAt ?? '2026-11-01T09:00:00Z', sessions: [...tokens.values()].filter((t) => t.login === p.login).length, trusted: seesStrategies(p), keys: keys.countOf(p.login) })
+        createdAt: p.createdAt ?? '2026-11-01T09:00:00Z', sessions: [...tokens.values()].filter((t) => t.login === p.login).length, trusted: seesStrategies(p), keys: keys.countOf(p.login), language: p.language ?? null })
       const signOut = (login) => { for (const [token, session] of tokens) if (session.login === login) tokens.delete(token) }
       const sub = args[1]
       if (sub === 'list') return answer(people.map(view), people.map((p) => `${p.login} ${p.role}`).join('\n'), asJson)
@@ -270,6 +280,13 @@ export function createPeople({ origins = () => true } = {}) {
     /** `me`, with the accounts the person reaches now and their client (`reach`), as the real bot answers it. */
     me(caller, args, reach = { accounts: null, client: null }) {
       const asJson = args.includes('--json')
+      const given = option(args, '--language')
+      if (given !== null) {
+        if (caller.kind !== 'person') return failed('There is no person here to keep a language for: use people change <LOGIN> --language <CODE>.')
+        const { code, refusal } = language(given)
+        if (refusal) return failed(refusal)
+        caller.person.language = code
+      }
       if (caller.kind === 'person') return answer({ ...view(caller.person, caller.session), ...reach }, `${caller.person.name} (${caller.person.login}), ${caller.person.role}.`, asJson)
       return answer({ via: 'apiKey', login: null, name: null, email: null, role: 'owner', device: null, endsAt: null, trusted: true, accounts: null, client: null }, 'The owner, through the API key.', asJson)
     },

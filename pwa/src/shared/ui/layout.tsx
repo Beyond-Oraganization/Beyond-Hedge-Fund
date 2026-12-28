@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useTitle } from '../../hooks/env.ts'
 import { cx } from './cx.ts'
+import { t } from '../../language/index.ts'
 
 export type Crumb = { label: string; to?: string }
 
@@ -25,7 +26,7 @@ export function PageHeader({
   return (
     <header className="k-page-head">
       {crumbs?.length ? (
-        <nav className="k-crumbs" aria-label="Breadcrumb">
+        <nav className="k-crumbs" aria-label={t`Breadcrumb`}>
           {crumbs.map((crumb) => (
             <span key={crumb.label}>
               {crumb.to ? <Link to={crumb.to}>{crumb.label}</Link> : crumb.label}

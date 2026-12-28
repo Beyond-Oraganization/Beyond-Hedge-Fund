@@ -5,6 +5,7 @@ import { useSettings } from '../state/settings.ts'
 import { SetUpFastWay } from './SetUpFastWay.tsx'
 import { useWaysHere } from './ways.ts'
 import { opener } from './words.ts'
+import { t } from '../language/index.ts'
 
 /** Right after a full sign-in on a device they asked to be remembered on: a faster way for the next one. */
 export default function OfferFaster({ connection, onDone }: { connection: Connection; onDone: () => void }) {
@@ -14,28 +15,28 @@ export default function OfferFaster({ connection, onDone }: { connection: Connec
   if (!ways) return null
   return (
     <>
-      <PageHeader title="Sign in faster next time" meta={`You are signed in as ${login}.`} />
+      <PageHeader title={t`Sign in faster next time`} meta={t`You are signed in as ${login}.`} />
       <Card>
         <div className="k-stack" style={{ gap: 16 }}>
           {ways.passkey ? (
-            <p>Next time, open the app with {opener()} instead of your password and code. What unlocks it stays on this device: the fund never sees your fingerprint or face.</p>
+            <p>{t`Next time, open the app with ${opener()} instead of your password and code. What unlocks it stays on this device: the fund never sees your fingerprint or face.`}</p>
           ) : (
-            <p>Next time, open the app with a PIN or a pattern instead of your password and code. It works on this device only.</p>
+            <p>{t`Next time, open the app with a PIN or a pattern instead of your password and code. It works on this device only.`}</p>
           )}
           <SetUpFastWay
             connection={connection}
             ways={ways}
             onDone={(opens) => {
-              toast.success('Set up', `Next time, ${opens} opens the app.`)
+              toast.success(t`Set up`, t`Next time, ${opens} opens the app.`)
               onDone()
             }}
           />
           <div className="k-row">
             <Button variant="quiet" onClick={onDone}>
-              Not now
+              {t`Not now`}
             </Button>
             <Button variant="quiet" onClick={() => void change({ noFastWay: [...noFastWay, login] }).then(onDone)}>
-              Don’t ask on this device
+              {t`Don’t ask on this device`}
             </Button>
           </div>
         </div>

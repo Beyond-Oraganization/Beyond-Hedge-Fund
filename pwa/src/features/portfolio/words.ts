@@ -63,11 +63,12 @@ export function strategyName(session: Pick<TradingSessionState, 'name' | 'strate
 /**
  * The bot's activity line in a client's words: "Closed XAUUSD buy 2 at a gain of 84.10" → "Closed a Gold trade" (the list
  * shows the gain beside it, with its arrow); "Strategy started: sample, Gold" → "Strategy started: Gold". Anything else stays
- * as the bot wrote it.
+ * as the bot wrote it. `symbol` is the closed trade's market, as the bot gives it beside the sentence; a bot from before
+ * 27 December 2026 gives none, and the sentence is read, until every server runs a later one.
  */
-export function plainActivity(text: string): string {
-  const close = /^Closed (\S+) (?:buy|sell) [\d.]+/.exec(text)
-  if (close) return `Closed a ${marketName(close[1]!)} trade`
+export function plainActivity(text: string, symbol?: string | null): string {
+  const traded = symbol ?? /^Closed (\S+) (?:buy|sell) [\d.]+/.exec(text)?.[1]
+  if (traded) return `Closed a ${marketName(traded)} trade`
   const strategy = /^(Strategy (?:started|stopped)): ?(.*)$/.exec(text)
   if (strategy) {
     // The bot writes "strategy, name" for a start; only that first part can be a strategy's id.

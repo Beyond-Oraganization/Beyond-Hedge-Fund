@@ -8,6 +8,7 @@ import { answered, CommandFailure, type Answered, type Outcome } from './client.
 import { CommandQueue, type Busy, type Priority } from './queue.ts'
 import type { Parsed } from './parse/blocks.ts'
 import type { CommandResult } from './types.ts'
+import { t } from '../language/index.ts'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -191,13 +192,14 @@ type RememberedAnswer = { key: unknown[]; data: CommandData<unknown>; appVersion
 export const reachKey = (connection: { person?: { reach?: string[] } } | null | undefined): string | null => connection?.person?.reach?.join(',') ?? null
 
 /**
- * A refusal that says the account asked for is not the person's (any more): the bot answers 403 "You cannot reach the account"
- * (Api/CommandRunner.cs) or "'x' is not one of your accounts" (Fund/Portfolios.cs). The fund may have just unlinked it.
+ * A refusal that says the account asked for is not the person's (any more): the fund may have just unlinked it.
  */
 export function unreachable(outcome: Outcome): boolean {
   if (!answered(outcome) || outcome.kind === 'ok') return false
-  const message = outcome.result.error?.message ?? ''
-  return /You cannot reach the account|is not one of your accounts/.test(message)
+  const error = outcome.result.error
+  if (error?.code) return error.code === 'account-not-yours'
+  // A bot from before error codes says it in a sentence. This can go once every server runs the bot of 27 December 2026 or later.
+  return /You cannot reach the account|is not one of your accounts/.test(error?.message ?? '')
 }
 
 /** Keeps a bot's answer on this device for starting offline, under the person's reach of the moment; each account's own apart. */
@@ -229,7 +231,7 @@ export function useRead() {
   const { connection, queue } = useBot()
   return useCallback(
     async (args: string[], signal?: AbortSignal, account: string | null = null): Promise<CommandResult> => {
-      if (!queue || !connection) throw new CommandFailure({ kind: 'unreachable', reason: 'No bot is connected.' })
+      if (!queue || !connection) throw new CommandFailure({ kind: 'unreachable', reason: t`No bot is connected.` })
       const outcome = await queue.run(args, { priority: 'interactive', signal, account })
       if (!ok(outcome, [])) throw new CommandFailure(outcome)
       return outcome.result
@@ -247,7 +249,7 @@ export function useAction() {
   const client = useQueryClient()
   return useCallback(
     async (args: string[], options: { invalidate?: string[]; accept?: number[]; signal?: AbortSignal; account?: string | null } = {}): Promise<CommandResult> => {
-      if (!queue || !connection) throw new CommandFailure({ kind: 'unreachable', reason: 'No bot is connected.' })
+      if (!queue || !connection) throw new CommandFailure({ kind: 'unreachable', reason: t`No bot is connected.` })
       const outcome = await queue.run(args, { priority: 'interactive', signal: options.signal, share: false, account: options.account ?? null })
       if (!ok(outcome, options.accept ?? [])) throw new CommandFailure(outcome)
       // Every account change shows on the accounts list, the status and the session.

@@ -1,6 +1,7 @@
 import { DEMO_URL } from '../state/connections.ts'
 import { ExitCode, type CommandResult, type OutputBlock } from './types.ts'
 import { bodyBytes, bodyFor, describe, MAX_BODY_BYTES, normalize, refusal } from './refusal.ts'
+import { t } from '../language/index.ts'
 
 /**
  * Where a bot answers, the key it wants, and this device's connection to it: the token its first login answered
@@ -52,7 +53,7 @@ function isBlock(value: unknown): value is OutputBlock {
 export function readResult(json: unknown): CommandResult {
   const value = json as Partial<CommandResult> | null
   if (!value || typeof value !== 'object' || typeof value.exitCode !== 'number' || !Array.isArray(value.blocks))
-    throw new Error('The answer is not a Beyond Bot command result.')
+    throw new Error(t`The answer is not a Beyond Bot command result.`)
   return {
     command: String(value.command ?? ''),
     exitCode: value.exitCode,
@@ -60,7 +61,7 @@ export function readResult(json: unknown): CommandResult {
     elapsedMs: Number(value.elapsedMs ?? 0),
     output: String(value.output ?? ''),
     blocks: value.blocks.filter(isBlock),
-    error: value.error ? { message: String(value.error.message ?? ''), hint: value.error.hint ?? null } : null,
+    error: value.error ? { message: String(value.error.message ?? ''), hint: value.error.hint ?? null, code: value.error.code ?? null, about: value.error.about ?? null } : null,
     json: value.json ?? null,
     account: typeof value.account === 'string' ? value.account : null,
     connection: typeof value.connection === 'string' ? value.connection : null,
@@ -68,7 +69,7 @@ export function readResult(json: unknown): CommandResult {
 }
 
 /** 429: too many requests a minute from one address that were not signed in, such as tries at a password. */
-const TOO_MANY = 'Too many tries from your network. Try again in a minute.'
+const tooMany = () => t`Too many tries from your network. Try again in a minute.`
 
 const localResult = (args: string[], message: string, hint: string | null): CommandResult => ({
   command: describe(args),
@@ -105,11 +106,11 @@ function readAnswer(target: Target, argv: string[], status: number, body: unknow
     try {
       return { kind, result: readResult(body), roundTripMs }
     } catch {
-      return { kind, result: localResult(argv, target.person ? 'You may not run that.' : 'This connection has expired; sign in again.', null), roundTripMs }
+      return { kind, result: localResult(argv, target.person ? t`You may not run that.` : t`This connection has expired; sign in again.`, null), roundTripMs }
     }
   }
   if (status !== 200 && status !== 400)
-    return { kind: 'badResponse', status, reason: `The bot answered HTTP ${status}.` }
+    return { kind: 'badResponse', status, reason: t`The bot answered HTTP ${status}.` }
   try {
     return classify(readResult(body), roundTripMs)
   } catch (error) {
@@ -161,13 +162,13 @@ export async function runCommand(target: Target, args: string[], options: { sign
 
   if (response.status === 401) return { kind: 'unauthorized' }
   if (response.status === 413) return { kind: 'tooLarge' }
-  if (response.status === 429) return { kind: 'badResponse', status: 429, reason: TOO_MANY }
+  if (response.status === 429) return { kind: 'badResponse', status: 429, reason: tooMany() }
   let body: unknown
   try {
     body = await response.json()
   } catch {
     if (options.signal?.aborted) return { kind: 'cancelled' }
-    return { kind: 'badResponse', status: response.status, reason: 'The answer is not JSON.' }
+    return { kind: 'badResponse', status: response.status, reason: t`The answer is not JSON.` }
   }
   return readAnswer(target, argv, response.status, body, performance.now() - started)
 }
@@ -186,13 +187,30 @@ export class CommandFailure extends Error {
   get kind() {
     return this.outcome.kind
   }
+  /** The bot's code for what failed; null for the app's own failures and from a bot before codes. */
+  get code(): string | null {
+    return errorOf(this.outcome)?.code ?? null
+  }
+  get about() {
+    return errorOf(this.outcome)?.about ?? null
+  }
 }
+
+/**
+ * Whether the failure says the bot has no such command: it is from before the command, or a person is told it is not theirs.
+ * A bot from before error codes says it in a sentence only; that check can go once every server runs the bot of 27 December 2026 or later.
+ */
+export const isUnknownCommand = (error: { code?: string | null; message: string }) =>
+  error.code ? error.code === 'unknown-command' : /unknown command|is not a command you can run/i.test(error.message)
+
+/** The error in the bot's answer, when there is one. */
+export const errorOf = (outcome: Outcome) => (answered(outcome) ? outcome.result.error : null)
 
 /** Plain-language message and hint for any outcome other than success. */
 export function explain(outcome: Outcome): { message: string; hint: string | null } {
   switch (outcome.kind) {
     case 'ok':
-      return { message: 'Done.', hint: null }
+      return { message: t`Done.`, hint: null }
     case 'failed':
     case 'usage':
     case 'expired':
@@ -201,22 +219,22 @@ export function explain(outcome: Outcome): { message: string; hint: string | nul
       const error = outcome.result.error
       if (error) return { message: error.message, hint: error.hint }
       const firstLine = outcome.result.blocks.find((block) => block.type === 'text')
-      return { message: firstLine && firstLine.type === 'text' ? firstLine.text.split('\n')[0] ?? 'The command failed.' : 'The command failed.', hint: null }
+      return { message: firstLine && firstLine.type === 'text' ? firstLine.text.split('\n')[0] ?? t`The command failed.` : t`The command failed.`, hint: null }
     }
     case 'cancelled':
-      return { message: 'Cancelled.', hint: null }
+      return { message: t`Cancelled.`, hint: null }
     case 'unauthorized':
-      return { message: 'The bot refused the API key.', hint: 'Check the key in Connections: it is the content of /etc/beyondbot/api-key on the server.' }
+      return { message: t`The bot refused the API key.`, hint: t`Check the key in Connections: it is the content of /etc/beyondbot/api-key on the server.` }
     case 'tooLarge':
-      return { message: 'That command is too long for the API (4,096 bytes at most).', hint: null }
+      return { message: t`That command is too long for the API (4,096 bytes at most).`, hint: null }
     case 'unreachable':
       return {
-        message: 'The bot cannot be reached.',
-        hint: 'Check the address, that this device trusts the bot’s certificate, the firewall, and that this page’s address is in BEYONDBOT_API_ORIGINS.',
+        message: t`The bot cannot be reached.`,
+        hint: t`Check the address, that this device trusts the bot’s certificate, the firewall, and that this page’s address is in BEYONDBOT_API_ORIGINS.`,
       }
     case 'badResponse':
       if (outcome.status === 429) return { message: outcome.reason, hint: null }
-      return { message: outcome.reason, hint: 'Is this address a Beyond Bot started with `serve`?' }
+      return { message: outcome.reason, hint: t`Is this address a Beyond Bot started with \`serve\`?` }
   }
 }
 

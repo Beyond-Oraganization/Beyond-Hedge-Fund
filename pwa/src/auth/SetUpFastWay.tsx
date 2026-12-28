@@ -5,10 +5,11 @@ import { Banner, Button, ConfirmWithCode } from '../shared/ui/index.ts'
 import { useConnections, type Connection, type FastWay } from '../state/connections.ts'
 import { ChooseSecret } from './ChooseSecret.tsx'
 import { makePasskey } from './passkey.ts'
-import { WORD, type SecretKind } from './secrets.ts'
+import type { SecretKind } from './secrets.ts'
 import { addPasskey, addSecret, needsCode, toAdd, useQuestion } from './signin.ts'
 import type { Ways } from './ways.ts'
 import { opener } from './words.ts'
+import { say, t } from '../language/index.ts'
 
 /**
  * Adds this device as a way to sign in: one press and the device's own prompt, or a PIN or a pattern where it has none or the
@@ -64,7 +65,7 @@ export function SetUpFastWay({ connection, ways, onDone }: { connection: Connect
     const asked = await makePasskey(challenge.passkey)
     setBusy(false)
     if (asked.kind === 'stopped') return
-    if (asked.kind === 'failed') return setProblem('That didn’t work. Try again.')
+    if (asked.kind === 'failed') return setProblem(t`That didn’t work. Try again.`)
     // `already`: the device has a passkey for them, made before this app knew of it. It works just as well.
     await setUp(async () => (asked.kind === 'answer' ? addPasskey(connection.id, challenge, asked.answer) : null), (key) => ({ kind: 'passkey', key }), opener())
   }
@@ -76,13 +77,13 @@ export function SetUpFastWay({ connection, ways, onDone }: { connection: Connect
         return addSecret(connection.id, challenge, kind, secret)
       },
       (key) => ({ kind, key: key! }),
-      `your ${WORD[kind]}`,
+      kind === 'pin' ? t`your PIN` : t`your pattern`,
     )
 
   if (needsCode(question.error) || refusedCode)
     return (
-      <ConfirmWithCode confirmLabel="Continue" busy={busy} error={refusedCode} onConfirm={(code) => void withCode(code)}>
-        <p>You signed in a while ago, so first show that it is you.</p>
+      <ConfirmWithCode confirmLabel={t`Continue`} busy={busy} error={refusedCode} onConfirm={(code) => void withCode(code)}>
+        <p>{t`You signed in a while ago, so first show that it is you.`}</p>
       </ConfirmWithCode>
     )
   if (choosing)
@@ -102,19 +103,19 @@ export function SetUpFastWay({ connection, ways, onDone }: { connection: Connect
   const main = { variant: 'primary', size: 'large', icon: 'lock' } as const
   return (
     <div className="k-stack" style={{ gap: 12 }}>
-      {refused ? <Banner tone="error" title={refused} /> : null}
+      {refused ? <Banner tone="error" title={say(refused)} /> : null}
       {ways.passkey ? (
         <Button {...main} busy={busy} disabled={!question.data} onClick={() => void withPasskey()}>
-          Use {opener()}
+          {t`Use ${opener()}`}
         </Button>
       ) : null}
       {ways.secret ? (
         <>
           <Button {...(ways.passkey ? {} : main)} disabled={busy || !question.data} onClick={() => setChoosing('pin')}>
-            Use a PIN
+            {t`Use a PIN`}
           </Button>
           <Button disabled={busy || !question.data} onClick={() => setChoosing('pattern')}>
-            Use a pattern
+            {t`Use a pattern`}
           </Button>
         </>
       ) : null}

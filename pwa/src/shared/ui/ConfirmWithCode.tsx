@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from './Button.tsx'
+import { say, t } from '../../language/index.ts'
 
 const DIGITS = 6
 
@@ -34,7 +35,7 @@ export function ConfirmWithCode({
     <form className="k-code" onSubmit={submit} noValidate>
       {children ? <div className="k-code-what">{children}</div> : null}
       <div className="k-field">
-        <label htmlFor={`${id}-code`}>6-digit code</label>
+        <label htmlFor={`${id}-code`}>{t`6-digit code`}</label>
         <input
           id={`${id}-code`}
           className="k-code-input"
@@ -48,11 +49,11 @@ export function ConfirmWithCode({
           aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         />
         <span className="k-hint" id={`${id}-hint`}>
-          From your code app, for Beyond Hedge Fund.
+          {t`From your code app, for Beyond Hedge Fund.`}
         </span>
         {error ? (
           <span className="k-field-error" id={`${id}-error`}>
-            {error}
+            {say(error)}
           </span>
         ) : null}
       </div>

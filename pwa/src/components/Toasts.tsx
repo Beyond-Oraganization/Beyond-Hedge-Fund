@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { cx } from './ui.tsx'
+import { say, t } from '../language/index.ts'
 
 export type ToastTone = 'info' | 'success' | 'error'
 export type Toast = {
@@ -39,7 +40,7 @@ export const toast = {
   show: (value: Parameters<ToastState['show']>[0]) => useToasts.getState().show(value),
 }
 
-const LABEL: Record<ToastTone, string> = { info: 'Note', success: 'Done', error: 'Failed' }
+const toneName = (tone: ToastTone) => ({ info: t`Note`, success: t`Done`, error: t`Failed` })[tone]
 
 export function Toasts() {
   const { toasts, dismiss } = useToasts()
@@ -49,13 +50,13 @@ export function Toasts() {
         <div key={item.id} className={cx('toast', item.tone)} role={item.tone === 'error' ? 'alert' : 'status'}>
           <span className="mark" aria-hidden="true" />
           <p className="toast-title">
-            <span className="vh">{LABEL[item.tone]}: </span>
-            {item.title}
+            <span className="vh">{toneName(item.tone)}: </span>
+            {say(item.title)}
           </p>
-          <button type="button" className="x" aria-label="Dismiss" onClick={() => dismiss(item.id)}>
+          <button type="button" className="x" aria-label={t`Dismiss`} onClick={() => dismiss(item.id)}>
             ×
           </button>
-          {item.text ? <p className="toast-text">{item.text}</p> : null}
+          {item.text ? <p className="toast-text">{say(item.text)}</p> : null}
           {item.action ? (
             <div className="toast-actions">
               <button
@@ -66,7 +67,7 @@ export function Toasts() {
                   dismiss(item.id)
                 }}
               >
-                {item.action.label}
+                {say(item.action.label)}
               </button>
             </div>
           ) : null}

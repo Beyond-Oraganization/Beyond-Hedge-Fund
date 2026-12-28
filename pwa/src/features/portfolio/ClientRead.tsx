@@ -4,6 +4,7 @@ import type { CommandData } from '../../api/bot.ts'
 import type { CommandFailure } from '../../api/client.ts'
 import { Skeleton } from '../../components/ui.tsx'
 import { Banner, Button } from '../../shared/ui/index.ts'
+import { isUnknownCommand } from '../../api/client.ts'
 
 /**
  * A read on a client's screen, in a client's words: a skeleton while it loads, what went wrong and a way to try again,
@@ -27,7 +28,7 @@ export function ClientRead<T>({ query, what, children }: { query: UseQueryResult
         </Banner>
       )
     // A server from before the fund's portfolios: "Unknown command 'portfolio'", or to a person, not a command they can run.
-    if (/unknown command|is not a command you can run/i.test(query.error.message))
+    if (isUnknownCommand(query.error))
       return (
         <Banner tone="warn" title={`The fund’s server does not show ${what} yet`}>
           It needs an update first. Nothing has changed in your account.

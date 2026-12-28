@@ -1,6 +1,7 @@
 import type { CommandResult, SessionSnapshot, TradingSessionState } from './types.ts'
 import { parsed, unreadable, type Parsed } from './parse/blocks.ts'
 import { z } from './zod.ts'
+import { t } from '../language/index.ts'
 
 /** A session's name: its own, or the strategy's for a bot from before names (one session per market). */
 export const sessionName = (session: { name?: string; strategy: string }) => session.name ?? session.strategy
@@ -164,14 +165,14 @@ export const SessionSchema = z.object({
 /** The sessions from a `session strategies --json` answer (one account's), checked. */
 export function parseStrategies(result: CommandResult): Parsed<TradingSessionState[]> {
   const checked = SessionSchema.shape.strategies.safeParse(result.json)
-  if (!checked.success) return unreadable(`The sessions have an unexpected shape: ${checked.error.issues[0]?.path.join('.') ?? ''}`)
+  if (!checked.success) return unreadable(t`The sessions have an unexpected shape: ${checked.error.issues[0]?.path.join('.') ?? ''}`)
   return parsed(checked.data as unknown as TradingSessionState[])
 }
 
 /** The snapshot from a `session --json` answer, checked; null fields from a broker that never answered are fine. */
 export function parseSession(result: CommandResult): Parsed<SessionSnapshot> {
   const checked = SessionSchema.safeParse(result.json)
-  if (!checked.success) return unreadable(`The session snapshot has an unexpected shape: ${checked.error.issues[0]?.path.join('.') ?? ''}`)
+  if (!checked.success) return unreadable(t`The session snapshot has an unexpected shape: ${checked.error.issues[0]?.path.join('.') ?? ''}`)
   return parsed(checked.data as unknown as SessionSnapshot)
 }
 

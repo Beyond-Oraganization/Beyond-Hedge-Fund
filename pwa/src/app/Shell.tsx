@@ -23,12 +23,13 @@ import { useReachWatch } from './reach.ts'
 import { BottomNav, SectionTabs, SideNav } from './Navigation.tsx'
 import { StrategyPackLoader } from '../engine/usePack.ts'
 import { CommandPalette } from './Palette.tsx'
+import { t, withWords } from '../language/index.ts'
 
 // What the sign-in does not need comes on demand: a first visit downloads only what it shows.
 const Runtime = lazy(() => import('./Runtime.tsx'))
 const WelcomeBack = lazy(() => import('../auth/WelcomeBack.tsx'))
 const DemoBand = lazy(() => import('../demo/DemoBand.tsx'))
-const InstallHelp = lazy(() => import('../install/InstallHelp.tsx').then((module) => ({ default: module.InstallHelp })))
+const InstallHelp = lazy(withWords(() => import('../install/InstallHelp.tsx').then((module) => ({ default: module.InstallHelp }))))
 
 function ConnectionChip() {
   const { connection } = useBot()
@@ -39,23 +40,24 @@ function ConnectionChip() {
     return (
       <Link to="/connect" className="conn">
         <span className="conn-dot" aria-hidden="true" />
-        <span className="name">Connect</span>
+        <span className="name">{t`Connect`}</span>
       </Link>
     )
   const state = health.unauthorized || health.unreachable ? 'bad' : busy ? 'busy' : health.lastOkAt ? 'ok' : ''
-  const words = health.unauthorized ? (connection.person ? 'signed out' : 'key refused') : health.unreachable ? 'unreachable' : busy ? 'busy' : health.lastOkAt ? 'connected' : 'connecting'
+  const words = health.unauthorized ? (connection.person ? t`signed out` : t`key refused`) : health.unreachable ? t`unreachable` : busy ? t`busy` : health.lastOkAt ? t`connected` : t`connecting`
   // The bot, and the trading account its answers act on (none until this device signs in to one). A client with several
   // accounts names one with each command: the header shows who they are, and no account.
   const reach = connection.person?.role === 'client' ? (connection.person.reach?.length ?? 0) : 0
   const account = reach > 1 ? null : health.account
   const shown = account ? `${connection.name} · ${account}` : connection.name
+  const told = account ? t`${shown}: ${words}. Manage connections` : reach > 1 ? t`${shown}: ${words}, ${reach} trading accounts. Manage connections` : t`${shown}: ${words}, no trading account. Manage connections`
   return (
     <button
       type="button"
       className="conn"
       onClick={() => navigate('/connections')}
       // Starts with the visible text, so voice control finds the button by what it shows.
-      aria-label={`${shown}: ${words}${account ? '' : reach > 1 ? `, ${reach} trading accounts` : ', no trading account'}. Manage connections`}
+      aria-label={told}
     >
       <span className={cx('conn-dot', state)} aria-hidden="true" />
       <span className="name">{shown}</span>
@@ -81,16 +83,16 @@ function Header() {
   return (
     <header className="hdr">
       <div className="hdr-in">
-        <Link to={client ? '/home' : '/'} className={cx('brand', brand === FUND && 'brand-long')} aria-label={`${brand}, ${client ? 'Home' : stranger ? 'Sign in' : 'Account'}`}>
+        <Link to={client ? '/home' : '/'} className={cx('brand', brand === FUND && 'brand-long')} aria-label={client ? t`${brand}, Home` : stranger ? t`${brand}, Sign in` : t`${brand}, Account`}>
           <BotMark size={40} />
           <span>{brand.toUpperCase()}</span>
         </Link>
         <div className="hdr-tools">
           {/* The band scrolls away; this stays, so that no part of a page looks like a real account. */}
-          {connection?.demo ? <span className="hdr-demo">Demo</span> : stranger ? null : <ConnectionChip />}
-          {offerable ? <IconButton icon="install" label="Install" showLabel onClick={() => ui.set({ installOpen: true })} /> : null}
-          <IconButton icon="sun" label="Light theme" showLabel aria-pressed={theme === 'light'} onClick={toggle} />
-          {connection && ready && !connection.demo ? <IconButton icon="lock" label={connection.person ? 'Lock the app' : 'Lock the bot'} onClick={() => (connection.quick ? void lockPerson(connection.id) : setLocking(true))} /> : null}
+          {connection?.demo ? <span className="hdr-demo">{t`Demo`}</span> : stranger ? null : <ConnectionChip />}
+          {offerable ? <IconButton icon="install" label={t`Install`} showLabel onClick={() => ui.set({ installOpen: true })} /> : null}
+          <IconButton icon="sun" label={t`Light theme`} showLabel aria-pressed={theme === 'light'} onClick={toggle} />
+          {connection && ready && !connection.demo ? <IconButton icon="lock" label={connection.person ? t`Lock the app` : t`Lock the bot`} onClick={() => (connection.quick ? void lockPerson(connection.id) : setLocking(true))} /> : null}
         </div>
       </div>
       <LockBot open={locking} onClose={() => setLocking(false)} />
@@ -107,7 +109,7 @@ function BusyBar() {
     <>
       {show ? <div className="busybar" aria-hidden="true" /> : null}
       <div role="status" aria-live="polite" className={long ? 'banner calm' : 'vh'}>
-        {long ? `The bot is busy: ${busy.command}, ${fmtElapsed(now - busy.since)}` : ''}
+        {long ? t`The bot is busy: ${busy.command}, ${fmtElapsed(now - busy.since)}` : ''}
       </div>
     </>
   )
@@ -122,33 +124,33 @@ function Banners() {
   if (!online)
     return (
       <div className="banner" role="status">
-        Offline: showing the bot as this device last saw it.
+        {t`Offline: showing the bot as this device last saw it.`}
       </div>
     )
   if (health.unauthorized && connection.person)
     return (
       <div className="banner" role="alert">
-        Your sign-in has ended.
+        {t`Your sign-in has ended.`}
         <button type="button" className="link" onClick={() => navigate(`/signin?login=${encodeURIComponent(connection.person!.login)}`)}>
-          Sign in again
+          {t`Sign in again`}
         </button>
       </div>
     )
   if (health.unauthorized)
     return (
       <div className="banner" role="alert">
-        The bot refused the API key.
+        {t`The bot refused the API key.`}
         <button type="button" className="link" onClick={() => navigate('/connections')}>
-          Fix it in Connections
+          {t`Fix it in Connections`}
         </button>
       </div>
     )
   if (health.unreachable)
     return (
       <div className="banner" role="alert">
-        The bot cannot be reached{health.lastOkAt ? ` (last answer ${fmtClock(health.lastOkAt)} UTC)` : ''}.
+        {health.lastOkAt ? t`The bot cannot be reached (last answer ${fmtClock(health.lastOkAt)} UTC).` : t`The bot cannot be reached.`}
         <button type="button" className="link" onClick={() => navigate('/connections')}>
-          Check the connection
+          {t`Check the connection`}
         </button>
       </div>
     )
@@ -156,16 +158,16 @@ function Banners() {
     return (
       <div className="banner calm" role="status">
         {connection.person.role === 'client'
-          ? 'No account is linked to you yet: the fund links it for you.'
-          : 'No trading account reaches you yet: the fund’s owner manages the accounts.'}
+          ? t`No account is linked to you yet: the fund links it for you.`
+          : t`No trading account reaches you yet: the fund’s owner manages the accounts.`}
       </div>
     )
   if (health.signedOut)
     return (
       <div className="banner calm" role="status">
-        No trading account on this device: markets and backtests work, trading needs one.
+        {t`No trading account on this device: markets and backtests work, trading needs one.`}
         <button type="button" className="link" onClick={() => navigate('/account')}>
-          Add a trading account
+          {t`Add a trading account`}
         </button>
       </div>
     )
@@ -187,12 +189,12 @@ function UpdatePrompt() {
   if (!needRefresh) return null
   return (
     <div className="banner calm" role="status">
-      A new version of {brand} is ready.
+      {t`A new version of ${brand} is ready.`}
       <button type="button" className="link" disabled={Boolean(busy && busy.priority === 'interactive')} onClick={() => void updateServiceWorker(true)}>
-        Reload now
+        {t`Reload now`}
       </button>
       <button type="button" className="link" onClick={() => setNeedRefresh(false)}>
-        Later
+        {t`Later`}
       </button>
     </div>
   )
@@ -213,7 +215,7 @@ function Unlock() {
     event.preventDefault()
     setError(null)
     if (asksKey) {
-      if (value.trim().length < 32) return setError('The API key has at least 32 characters.')
+      if (value.trim().length < 32) return setError(t`The API key has at least 32 characters.`)
       enterKey(connection.id, value)
       return
     }
@@ -230,19 +232,19 @@ function Unlock() {
   return (
     <section className="sec dark" aria-labelledby={`${id}-title`}>
       <div className="wrap">
-        <p className="kicker">Locked</p>
+        <p className="kicker">{t`Locked`}</p>
         <h1 className="title" id={`${id}-title`}>
-          Unlock {connection.name}.
+          {t`Unlock ${connection.name}.`}
         </h1>
         <p className="lead on-band">
           {asksKey
-            ? 'This device does not keep the API key for this bot. Paste it to connect for this visit.'
+            ? t`This device does not keep the API key for this bot. Paste it to connect for this visit.`
             : connection.relock
-              ? 'You locked this bot. The passphrase you chose opens it; it is then remembered on this device again.'
-              : 'The API key is sealed on this device. Your passphrase opens it.'}
+              ? t`You locked this bot. The passphrase you chose opens it; it is then remembered on this device again.`
+              : t`The API key is sealed on this device. Your passphrase opens it.`}
         </p>
         <form className="form" style={{ marginTop: 28 }} onSubmit={submit}>
-          <Field id={id} label={asksKey ? 'API key' : 'Passphrase'} error={error}>
+          <Field id={id} label={asksKey ? t`API key` : t`Passphrase`} error={error}>
             <input
               id={id}
               type="password"
@@ -257,15 +259,15 @@ function Unlock() {
           </Field>
           <div className="btn-row">
             <Button type="submit" busy={busy} icon="lock">
-              Unlock
+              {t`Unlock`}
             </Button>
             {connections.length > 1 ? (
               <Button variant="ghost" onClick={() => void setActive(connections.find((c) => c.id !== connection.id)?.id ?? null)}>
-                Use another bot
+                {t`Use another bot`}
               </Button>
             ) : null}
             <Link className="more" to="/connections">
-              Connections <Icon name="arrow" />
+              {t`Connections`} <Icon name="arrow" />
             </Link>
           </div>
         </form>
@@ -362,7 +364,7 @@ export function Shell() {
   return (
     <div className="page">
       <button type="button" className="skip" onClick={() => document.getElementById('main')?.focus()}>
-        Skip to content
+        {t`Skip to content`}
       </button>
       <Header />
       {connection?.demo ? (
@@ -398,7 +400,7 @@ export function Shell() {
         </main>
       </div>
       {stranger ? null : <BottomNav sections={sections} />}
-      <Sheet open={ui.installOpen} onClose={() => ui.set({ installOpen: false })} title="Install Beyond Bot">
+      <Sheet open={ui.installOpen} onClose={() => ui.set({ installOpen: false })} title={t`Install Beyond Bot`}>
         <Suspense fallback={<Skeleton />}>
           <InstallHelp />
         </Suspense>

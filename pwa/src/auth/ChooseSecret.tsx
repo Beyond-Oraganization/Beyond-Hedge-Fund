@@ -1,19 +1,18 @@
 import { useState } from 'react'
 import { Banner, Button } from '../shared/ui/index.ts'
 import { SecretPad } from './SecretPad.tsx'
-import { tooEasy, WORD, type SecretKind } from './secrets.ts'
+import { tooEasy, type SecretKind } from './secrets.ts'
+import { say, t } from '../language/index.ts'
 
-const ASKS: Record<SecretKind, [first: string, again: string]> = {
-  pin: ['Choose a PIN of 6 digits', 'Type it once more'],
-  pattern: ['Draw a pattern of 5 dots or more, or tap them', 'Draw it once more'],
+const asksFor = (kind: SecretKind, again: boolean) => {
+  if (kind === 'pin') return again ? t`Type it once more` : t`Choose a PIN of 6 digits`
+  return again ? t`Draw it once more` : t`Draw a pattern of 5 dots or more, or tap them`
 }
 
 /** Choosing a PIN or a pattern: given twice, so a slip does not lock its owner out. `refused`: what the bot said against it. */
 export function ChooseSecret({ kind, busy, refused, onChosen, onBack }: { kind: SecretKind; busy: boolean; refused: string | null; onChosen: (secret: string) => void; onBack: () => void }) {
   const [first, setFirst] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const word = WORD[kind]
-
   function take(secret: string) {
     if (first === null) {
       const no = tooEasy(kind, secret)
@@ -22,24 +21,24 @@ export function ChooseSecret({ kind, busy, refused, onChosen, onBack }: { kind: 
       return
     }
     setFirst(null)
-    if (secret !== first) return setProblem(`The two ${word}s differ. Choose it again.`)
+    if (secret !== first) return setProblem(kind === 'pin' ? t`The two PINs differ. Choose it again.` : t`The two patterns differ. Choose it again.`)
     setProblem(null)
     onChosen(secret)
   }
 
   const said = problem ?? refused
-  const asks = ASKS[kind][first === null ? 0 : 1]
+  const asks = asksFor(kind, first !== null)
   return (
     <div className="k-stack" style={{ gap: 12 }}>
-      {said && first === null ? <Banner tone="error" title={said} /> : null}
+      {said && first === null ? <Banner tone="error" title={say(said)} /> : null}
       <p className="k-label" role="status">
         {asks}
       </p>
-      {kind === 'pattern' && first === null ? <p className="k-hint">A PIN is harder to guess, and a pattern is easier to see over your shoulder.</p> : null}
+      {kind === 'pattern' && first === null ? <p className="k-hint">{t`A PIN is harder to guess, and a pattern is easier to see over your shoulder.`}</p> : null}
       <SecretPad kind={kind} key={first === null ? 'first' : 'again'} label={asks} busy={busy} onDone={take} />
       <div className="k-row" style={{ justifyContent: 'center' }}>
         <Button variant="quiet" disabled={busy} onClick={onBack}>
-          Another way
+          {t`Another way`}
         </Button>
       </div>
     </div>
