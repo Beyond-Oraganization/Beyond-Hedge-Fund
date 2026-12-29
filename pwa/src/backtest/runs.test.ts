@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { changeLanguage, missing } from '../language/index.ts'
+import type { ExposureSummary } from '../engine/types.ts'
+import { NO_CONDITIONS } from './conditions.ts'
 import { deviceAnswer, scenariosAnswer, summaryAnswer } from './fixtures.ts'
 import { figuresOf } from './figures.ts'
 import { curveByTime, endedAbove, keep, keepScenarios, kellyShare, type DeviceRun } from './runs.ts'
@@ -106,6 +109,104 @@ describe('margin and exposure as the page keeps them (2.12.0 on)', () => {
     const answer = leveraged()
     answer.analysis.exposure = { ...answer.analysis.exposure, marginLeverage: 1, maxMarginShare: 1 }
     expect(risk(run(answer))).not.toHaveProperty('Margin')
+  })
+})
+
+describe('the leverage a size by risk needed (nothing is cut any more)', () => {
+  type Sent = Partial<ExposureSummary>
+  /** A run sized by risk, as an engine that sends the new figures answers; `budgeted`: with the balance as its budget. */
+  const atRisk = (exposure: Sent, { budgeted = false, skippedOpens = 0 } = {}): DeviceRun => {
+    const answer = deviceAnswer({ sizing: { method: 'Risk', value: 200, kelly: null } })
+    answer.analysis.skippedOpens = skippedOpens
+    answer.analysis.exposure = { ...answer.analysis.exposure, marginLeverage: 1, cappedOpens: 0, unaffordableOpens: 0, leverageNeeded: 0, largestMargin: 0, ...exposure }
+    return { ...run(answer), ...(budgeted ? { conditions: { ...NO_CONDITIONS, budgeted: true } } : {}) }
+  }
+  const rows = (kept: DeviceRun) => Object.fromEntries(figuresOf(kept).groups.flatMap((group) => group.rows))
+  const NEW_ROWS = ['Leverage needed', 'Margin to have free', 'Capped positions']
+  const newRows = (kept: DeviceRun) => Object.keys(rows(kept)).filter((label) => NEW_ROWS.includes(label))
+
+  it('says how many openings a broker would refuse at the leverage given, and which the largest needed', () => {
+    const shown = rows(atRisk({ marginLeverage: 10, unaffordableOpens: 1200, leverageNeeded: 40 }, { skippedOpens: 1203 }))
+
+    expect(shown['Leverage needed']).toBe('At 1:10 a broker refuses openings that need more margin than all the money, so they are left out: 1,200. The largest opening needed 1:40.')
+    // Those are not said a second time among the skipped ones.
+    expect(shown['Skipped opens']).toBe('3 open signals found no room, not enough money or no usable stop')
+  })
+
+  it('says nothing of other skipped opens when the margin was why each was left out', () => {
+    expect(rows(atRisk({ marginLeverage: 10, unaffordableOpens: 2, leverageNeeded: 40 }, { skippedOpens: 2 }))).not.toHaveProperty('Skipped opens')
+  })
+
+  it('says without a leverage that every opening counts, and which leverage the largest needed', () => {
+    expect(rows(atRisk({ leverageNeeded: 25 }))['Leverage needed']).toBe(
+      'At least 1:25 for the largest position. No leverage given, so every opening counts; a broker that gives less refuses it. Give a leverage to leave those out.',
+    )
+  })
+
+  it.each([0, 1])('says nothing without a leverage when none was needed (%s)', (leverageNeeded) => {
+    expect(newRows(atRisk({ leverageNeeded, largestMargin: 800 }))).toEqual([])
+  })
+
+  it('says nothing at a leverage that carried every opening', () => {
+    expect(newRows(atRisk({ marginLeverage: 30, leverageNeeded: 12, largestMargin: 400 }))).toEqual([])
+  })
+
+  it('says with a budget how much margin the account has to have free for the largest position', () => {
+    const shown = rows(atRisk({ marginLeverage: 10, leverageNeeded: 40, largestMargin: 2500 }, { budgeted: true }))
+
+    expect(shown['Margin to have free']).toBe('2,500.00 at 1:10 for the largest position, more than the budget. The account has to have that much free, or the broker refuses it.')
+    expect(shown).not.toHaveProperty('Leverage needed')
+  })
+
+  it('says with a budget and no leverage how many times the budget the largest position is worth', () => {
+    const shown = rows(atRisk({ leverageNeeded: 3, largestMargin: 2500 }, { budgeted: true }))
+
+    expect(shown['Margin to have free']).toBe('No leverage given. The largest position is worth 2,500.00, 2.5 times the budget: the account has to have its margin free, or the broker refuses it.')
+  })
+
+  it('names the currency the run was measured in', () => {
+    const kept = atRisk({ marginLeverage: 10, largestMargin: 2500 }, { budgeted: true })
+    kept.result = { ...kept.result, analysis: { ...kept.result.analysis!, currency: 'EUR' } }
+
+    expect(rows(kept)['Margin to have free']).toMatch(/^2,500\.00 EUR at 1:10 /)
+  })
+
+  it('says nothing of a budget the largest position stays within', () => {
+    expect(newRows(atRisk({ marginLeverage: 10, leverageNeeded: 40, largestMargin: 1000 }, { budgeted: true }))).toEqual([])
+  })
+
+  it('has no row for a run of an older engine, which sends none of the figures', () => {
+    const answer = deviceAnswer({ sizing: { method: 'Risk', value: 200, kelly: null } })
+    answer.analysis.skippedOpens = 3
+    const old = { ...run(answer), conditions: { ...NO_CONDITIONS, budgeted: true, leverage: '10' } }
+
+    expect(newRows(old)).toEqual([])
+    expect(rows(old)['Skipped opens']).toBe('3 open signals found no room, not enough money or no usable stop')
+  })
+
+  it.each(['uk', 'pl', 'de'] as const)('is said in %s', async (language) => {
+    const runs = () => [
+      atRisk({ marginLeverage: 10, unaffordableOpens: 2, leverageNeeded: 40 }),
+      atRisk({ leverageNeeded: 25 }),
+      atRisk({ marginLeverage: 10, largestMargin: 2500 }, { budgeted: true }),
+      atRisk({ largestMargin: 2500 }, { budgeted: true }),
+    ]
+    const added = () => runs().map((kept) => figuresOf(kept).groups.find((group) => group.title === 'Risk')!.rows.at(-1)!)
+    const english = added()
+    try {
+      await changeLanguage(language)
+      missing.clear()
+      const said = added()
+
+      expect([...missing]).toEqual([])
+      said.forEach(([label, value], index) => {
+        expect(label).not.toBe(english[index]![0])
+        expect(value).not.toBe(english[index]![1])
+        expect(value).not.toMatch(/\{\d/)
+      })
+    } finally {
+      await changeLanguage('en')
+    }
   })
 })
 

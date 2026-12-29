@@ -9,5 +9,11 @@
   "Worth knowing": "Gut zu wissen",
   "It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.": "Die Strategie startet trotzdem: Der Bot warnt und lehnt nie ab. Eine kleinere Positionsgröße, ein Budget oder ein niedrigerer Hebel senken das.",
   "It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.": "Die Strategie startet trotzdem: Der Bot warnt und lehnt nie ab. Ein kleinerer Betrag, der am Stop verloren geht, senkt das.",
-  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Die Strategie startet trotzdem: Der Bot warnt und lehnt nie ab. Eine kleinere Positionsgröße oder ein Budget senken das."
+  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Die Strategie startet trotzdem: Der Bot warnt und lehnt nie ab. Eine kleinere Positionsgröße oder ein Budget senken das.",
+  "Leverage needed": "Benötigter Hebel",
+  "Margin to have free": "So viel Margin muss frei sein",
+  "At 1:{0} a broker refuses openings that need more margin than all the money, so they are left out: {1}. The largest opening needed 1:{2}.": "Bei Hebel 1:{0} lehnt ein Broker Eröffnungen ab, die mehr Margin brauchen als das gesamte Geld; sie wurden deshalb weggelassen: {1}. Die größte Eröffnung brauchte 1:{2}.",
+  "At least 1:{0} for the largest position. No leverage given, so every opening counts; a broker that gives less refuses it. Give a leverage to leave those out.": "Mindestens 1:{0} für die größte Position. Kein Hebel angegeben, daher zählt jede Eröffnung; ein Broker, der weniger gibt, lehnt diese Position ab. Geben Sie einen Hebel an, um solche Eröffnungen wegzulassen.",
+  "{0} at 1:{1} for the largest position, more than the budget. The account has to have that much free, or the broker refuses it.": "{0} bei Hebel 1:{1} für die größte Position, mehr als das Budget. So viel muss auf dem Konto frei sein, sonst lehnt der Broker sie ab.",
+  "No leverage given. The largest position is worth {0}, {1} times the budget: the account has to have its margin free, or the broker refuses it.": "Kein Hebel angegeben. Die größte Position ist {0} wert, das {1}-Fache des Budgets: Die Margin dafür muss auf dem Konto frei sein, sonst lehnt der Broker sie ab."
 }

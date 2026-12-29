@@ -274,8 +274,18 @@ export type ExposureSummary = {
   /** Engine 2.12.0 on: the leverage positions opened at (1 before), and the most margin they tied up over the equity. */
   marginLeverage?: number
   maxMarginShare?: number
-  /** Positions sized by risk that the cap made smaller, so their stops lose less than the amount; an engine before risk sizing sends none. */
+  /** Positions sized by risk that an older engine cut, so their stops lose less than the amount; always 0 since nothing is cut. */
   cappedOpens?: number
+  /**
+   * With a sizing by risk; an engine that cuts positions sends none of the three, and they are 0 when there is nothing to say.
+   * Openings left out because their margin alone was more than all the money at `marginLeverage`, which a broker refuses (only
+   * above 1 and without a budget; counted among the skipped ones).
+   */
+  unaffordableOpens?: number
+  /** The smallest whole leverage that carried the largest margin an opening needed, left out or not. */
+  leverageNeeded?: number
+  /** The largest margin an opening needed at `marginLeverage`, left out or not, in the backtest's currency. */
+  largestMargin?: number
 }
 
 /** Everything a backtest is measured by after its replay (Core/Backtesting/BacktestAnalysis.cs, engine 2.7.0 on). */

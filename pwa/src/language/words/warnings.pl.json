@@ -9,5 +9,11 @@
   "Worth knowing": "Warto wiedzieć",
   "It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Możesz to zmniejszyć, ustawiając mniejsze pozycje, budżet albo niższą dźwignię finansową.",
   "It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Pozycja będzie mniejsza, jeśli na stopie ma być tracona mniejsza kwota.",
-  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Możesz to zmniejszyć, ustawiając mniejsze pozycje albo budżet."
+  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Możesz to zmniejszyć, ustawiając mniejsze pozycje albo budżet.",
+  "Leverage needed": "Potrzebna dźwignia finansowa",
+  "Margin to have free": "Ile depozytu musi być wolne",
+  "At 1:{0} a broker refuses openings that need more margin than all the money, so they are left out: {1}. The largest opening needed 1:{2}.": "Przy dźwigni 1:{0} broker odrzuca otwarcia, które wymagają depozytu większego niż wszystkie pieniądze, więc je pominięto: {1}. Największe otwarcie wymagało dźwigni 1:{2}.",
+  "At least 1:{0} for the largest position. No leverage given, so every opening counts; a broker that gives less refuses it. Give a leverage to leave those out.": "Co najmniej 1:{0} dla największej pozycji. Nie podano dźwigni, więc liczy się każde otwarcie; broker, który daje mniejszą, odrzuci tę pozycję. Podaj dźwignię, aby pominąć takie otwarcia.",
+  "{0} at 1:{1} for the largest position, more than the budget. The account has to have that much free, or the broker refuses it.": "{0} przy dźwigni 1:{1} dla największej pozycji, czyli więcej niż budżet. Tyle musi być wolne na rachunku, inaczej broker ją odrzuci.",
+  "No leverage given. The largest position is worth {0}, {1} times the budget: the account has to have its margin free, or the broker refuses it.": "Nie podano dźwigni. Największa pozycja jest warta {0}, czyli {1}-krotność budżetu: na rachunku musi być wolny depozyt na nią, inaczej broker ją odrzuci."
 }
