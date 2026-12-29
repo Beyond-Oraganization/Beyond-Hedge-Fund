@@ -29,7 +29,7 @@ import { type TickEntry, useLogs, useTicks } from '../state/logs.ts'
 import { brokerLabel } from '../features/accounts/brokers.ts'
 import { useBrokers } from '../features/accounts/useBrokers.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
-import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings, type StartCheck } from '../features/trading/check.ts'
+import { exposureHint, readBudget, readCheck, readLeverage, textWithoutWarnings, warningGroups, type StartCheck } from '../features/trading/check.ts'
 import { leverageRead, leverageWords } from '../strategy/leverage.ts'
 import { signalMarket, signalWords } from '../strategy/signals.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
@@ -366,26 +366,17 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
             {live
               ? `${current?.login} is a LIVE account: this strategy places real orders with real money. The bot previews the newest candle and trades from the next close on.`
               : 'The bot previews the newest candle and trades from the next close on; it keeps trading until you stop it or it logs out.'}
-            {/* Above the review, so it is read before Start: the bot warns of positions worth over ten times the balance and never refuses them. */}
-            {check && signalWarnings(check).length ? (
-              <div style={{ marginTop: 16 }}>
-                <Callout label="Signals at another price" tone="warn">
-                  {signalWarnings(check).map((warning) => (
+            {/* Above the review, so it is read before Start: what the bot warns of, it starts all the same. */}
+            {(check ? warningGroups(check) : []).map(({ title, kind, warnings }) => (
+              <div key={title} style={{ marginTop: 16 }}>
+                <Callout label={title} tone="warn">
+                  {warnings.map((warning) => (
                     <p key={warning}>{warning}</p>
                   ))}
+                  {kind === 'exposure' ? <p className="hint">{exposureHint(input.sizing)}</p> : null}
                 </Callout>
               </div>
-            ) : null}
-            {check && exposureWarnings(check).length ? (
-              <div style={{ marginTop: 16 }}>
-                <Callout label="Above ten times the balance" tone="warn">
-                  {exposureWarnings(check).map((warning) => (
-                    <p key={warning}>{warning}</p>
-                  ))}
-                  <p className="hint">It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.</p>
-                </Callout>
-              </div>
-            ) : null}
+            ))}
           </>
         }
         danger={live}

@@ -1,0 +1,13 @@
+{
+  "Signals at another price": "Sygnały przy innej cenie",
+  "Much larger than your money": "Znacznie więcej niż Twoje pieniądze",
+  "Much at stake": "Dużo do stracenia",
+  "Margin not named by the broker": "Broker nie podał depozytu zabezpieczającego",
+  "Too small for the broker": "Poniżej minimum brokera",
+  "Leverage for both strategies": "Dźwignia finansowa dla obu strategii",
+  "Look at the size": "Sprawdź wielkość",
+  "Worth knowing": "Warto wiedzieć",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Możesz to zmniejszyć, ustawiając mniejsze pozycje, budżet albo niższą dźwignię finansową.",
+  "It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Pozycja będzie mniejsza, jeśli na stopie ma być tracona mniejsza kwota.",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Strategia i tak wystartuje: bot ostrzega, ale nigdy nie odmawia. Możesz to zmniejszyć, ustawiając mniejsze pozycje albo budżet."
+}

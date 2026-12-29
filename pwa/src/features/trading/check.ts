@@ -1,6 +1,8 @@
 import { plainNumber } from '../../api/commands.ts'
 import type { CommandResult, MarketIdJson, SessionData } from '../../api/types.ts'
+import { t } from '../../language/index.ts'
 import { readAmount } from '../../language/numbers.ts'
+import { readSizing } from '../../strategy/config.ts'
 import { LEVERAGE_ERROR, leverageOf } from '../../strategy/leverage.ts'
 import { amountError } from '../../words.ts'
 
@@ -65,14 +67,64 @@ export function readCheck(result: CommandResult): StartCheck | null {
   }
 }
 
-/** The warnings about size (ADR 0010: more than ten times the balance), apart from those about where the signals come from. */
-export const exposureWarnings = (check: StartCheck) => check.warnings.filter((warning) => aboutExposure(check, warning))
-export const signalWarnings = (check: StartCheck) => check.warnings.filter((warning) => !aboutExposure(check, warning))
+/** The title a warning stands under: by its kind alone, never another kind's. A kind the app does not know gets the neutral one. */
+export function warningTitle(kind: string | undefined): string {
+  switch (kind) {
+    case 'instrument':
+    case 'price':
+      return t`Signals at another price`
+    case 'exposure':
+      return t`Much larger than your money`
+    case 'risk':
+      return t`Much at stake`
+    case 'margin':
+      return t`Margin not named by the broker`
+    case 'tooSmall':
+      return t`Too small for the broker`
+    case 'leverage':
+      return t`Leverage for both strategies`
+    case 'size':
+      return t`Look at the size`
+    default:
+      return t`Worth knowing`
+  }
+}
 
-// A bot from before the kinds says it in the sentence only; that check can go once every server runs the bot of 27 December 2026 or later.
-const aboutExposure = (check: StartCheck, warning: string) => {
-  const detail = check.warningDetails?.find((one) => one.text === warning)
-  return detail ? detail.kind === 'exposure' : / in exposure: /.test(warning)
+// A bot from before the kinds warned of two things only, and said which in the sentence: the size, and where the signals come
+// from. That guess can go once every server runs the bot of 27 December 2026 or later.
+const kindOf = (check: StartCheck, warning: string): string | undefined => {
+  if (!check.warningDetails) return / in exposure: /.test(warning) ? 'exposure' : 'instrument'
+  return check.warningDetails.find((detail) => detail.text === warning)?.kind
+}
+
+export type WarningGroup = { title: string; kind: string | undefined; warnings: string[] }
+
+/** The check's warnings under their titles: each title once, in the order the bot first says a warning of it. */
+export function warningGroups(check: StartCheck): WarningGroup[] {
+  const groups = new Map<string, WarningGroup>()
+  for (const warning of check.warnings) {
+    const kind = kindOf(check, warning)
+    const title = warningTitle(kind)
+    const group = groups.get(title)
+    if (group) group.warnings.push(warning)
+    else groups.set(title, { title, kind, warnings: [warning] })
+  }
+  return [...groups.values()]
+}
+
+/**
+ * What brings a size far above the money down. A size by risk follows the amount at the stop alone, not the leverage or a
+ * budget; a Kelly size is the position’s worth, whatever the leverage.
+ */
+export function exposureHint(sizing: string | undefined): string {
+  switch (readSizing(sizing)?.method) {
+    case 'risk':
+      return t`It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.`
+    case 'kelly':
+      return t`It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.`
+    default:
+      return t`It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.`
+  }
 }
 
 /** The check's text without its warnings, for a screen that shows them apart: the bot ends the text with "⚠ <warning>" each. */

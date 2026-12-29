@@ -1,0 +1,13 @@
+{
+  "Signals at another price": "Сигнали за іншою ціною",
+  "Much larger than your money": "Значно більше за ваші гроші",
+  "Much at stake": "Під ризиком багато",
+  "Margin not named by the broker": "Брокер не назвав маржу",
+  "Too small for the broker": "Менше, ніж приймає брокер",
+  "Leverage for both strategies": "Кредитне плече для обох стратегій",
+  "Look at the size": "Перевірте розмір",
+  "Worth knowing": "Варто знати",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншим розміром позиції, бюджетом або нижчим кредитним плечем.",
+  "It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншою сумою, яку втрачають на стопі.",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншим розміром позиції або бюджетом."
+}
