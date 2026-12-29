@@ -566,6 +566,11 @@
   "reader": "client"
  },
  {
+  "pattern": " 1 position is still open; its closing is still noted.",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": " A position has had no price: the log says in which market.",
   "gaps": [],
   "reader": "client"
@@ -591,6 +596,16 @@
   "reader": "client"
  },
  {
+  "pattern": " This position is larger, and a broker can give a larger one less leverage.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": " and be a whole number.",
+  "gaps": [],
+  "reader": "backtest"
+ },
+ {
   "pattern": " at a gain of {0}",
   "gaps": [
    null
@@ -613,6 +628,13 @@
   "pattern": " closed only ",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": " {0} positions are still open; their closings are still noted.",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
  },
  {
   "pattern": "'help' lists the commands.",
@@ -758,7 +780,22 @@
   "reader": "client"
  },
  {
+  "pattern": "'{0}' is not a managed account.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "'{0}' is not a managed account. A data source has to be, so the trading process keeps it open and opens it again after every restart: fund manage {1}.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "'{0}' is not a managed account. Signals need one that is opened again after every restart: fund manage {1}.",
   "gaps": [
    null,
    null
@@ -1102,6 +1139,13 @@
   "reader": "backtest"
  },
  {
+  "pattern": "--good-for is a number of hours, up to {0}.",
+  "gaps": [
+   "0"
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "--last takes 1 to {0}.",
   "gaps": [
    null
@@ -1142,6 +1186,16 @@
   "pattern": "--may-write is yes or no.",
   "gaps": [],
   "reader": "staff"
+ },
+ {
+  "pattern": "--most-open is a number of positions, 1 or more.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "--none takes no level with it.",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": "--psr is a probability from 0 to 1, e.g. 0.93.",
@@ -1201,6 +1255,11 @@
   "reader": "client"
  },
  {
+  "pattern": "--warn is a percentage above 0 and below 100.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "--watch never ends, so it does not work over the API.",
   "gaps": [],
   "reader": "client"
@@ -1256,6 +1315,17 @@
  {
   "pattern": "A PIN has {0} digits.",
   "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "A budget of {0} {1} does not fit: the other sessions hold the whole {2} {3} balance ({4}). Stop a session to free money.",
+  "gaps": [
+   "#,0.00",
+   null,
+   "#,0.00",
+   null,
    null
   ],
   "reader": "client"
@@ -1498,10 +1568,61 @@
   "reader": "client"
  },
  {
+  "pattern": "A position made {0} on average, the worst {1}.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} %",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   },
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} %",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "A position of {0} in {1} was closed, and none of its strategies closed it.",
   "gaps": [
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "A position with this stop ties up {0}% of the {1} {2} {3} as margin (1:{4} here) and is worth {5}× it.",
+  "gaps": [
+   "0",
+   "#,0.00",
+   null,
+   {
+    "words": [
+     {
+      "pattern": "balance",
+      "gaps": []
+     },
+     {
+      "pattern": "budget",
+      "gaps": []
+     }
+    ]
+   },
+   "#,0.##",
+   "0.#"
   ],
   "reader": "client"
  },
@@ -1516,6 +1637,16 @@
    null
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "A setting of it has no name, or one with control characters.",
+  "gaps": [],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "A setting of it is empty.",
+  "gaps": [],
+  "reader": "backtest"
  },
  {
   "pattern": "A setup's backtest needs its figures: give {0} (or copy a stored one with --backtest ID).",
@@ -1878,6 +2009,33 @@
   "reader": "client"
  },
  {
+  "pattern": "An opening is worth telling for {0}. To choose another time: signals on with --good-for HOURS.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "1 hour",
+      "gaps": []
+     },
+     {
+      "pattern": "{0} minutes",
+      "gaps": [
+       "0"
+      ]
+     },
+     {
+      "pattern": "{0} hours",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "An order was not carried out. The reason is in the app.",
   "gaps": [],
   "reader": "client"
@@ -2078,6 +2236,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    },
@@ -2171,6 +2336,11 @@
   "reader": "client"
  },
  {
+  "pattern": "Candle closed (UTC)",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": "Candles from",
   "gaps": [],
   "reader": "staff"
@@ -2196,6 +2366,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    }
@@ -2210,6 +2387,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    }
@@ -2219,33 +2403,6 @@
  {
   "pattern": "Cannot show selection prompt since the current terminal isn't interactive.",
   "gaps": [],
-  "reader": "client"
- },
- {
-  "pattern": "Capped at {0} {1}: a position ties up at most half of the {2} {3} {4} as margin (1:{5} here) and is worth at most ten times it. Its stop loses {6} {7}, not {8} {9}.",
-  "gaps": [
-   "#,0.########",
-   null,
-   "#,0.00",
-   null,
-   {
-    "words": [
-     {
-      "pattern": "balance",
-      "gaps": []
-     },
-     {
-      "pattern": "budget",
-      "gaps": []
-     }
-    ]
-   },
-   "#,0.##",
-   "#,0.00",
-   null,
-   "#,0.00",
-   null
-  ],
   "reader": "client"
  },
  {
@@ -2550,6 +2707,11 @@
   "reader": "staff"
  },
  {
+  "pattern": "Counted since",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Created (UTC)",
   "gaps": [],
   "reader": "client"
@@ -2778,7 +2940,7 @@
   "reader": "staff"
  },
  {
-  "pattern": "Each position is as large as loses this amount of the account's currency when it closes exactly at the strategy's stop, before costs. It is never larger than half of the balance carries as margin, nor worth more than ten times the balance. A price that jumps over the stop loses more. Only for strategies that have a stop.",
+  "pattern": "Each position is as large as loses this amount of the account's currency when it closes exactly at the strategy's stop, before costs. Nothing cuts it down: a stop close to the price makes it many times the balance, which the tick's reason says, and the start too when the newest opening is that large. A price that jumps over the stop loses more. Only for strategies that have a stop.",
   "gaps": [],
   "reader": "client"
  },
@@ -2793,7 +2955,7 @@
   "reader": "client"
  },
  {
-  "pattern": "Each position is worth the Kelly percent of the balance, whatever the leverage: (b·p − q) / b, from the newest full-history backtest of the same setup (run once when there is none). p is the share of trades won, q the share lost, b the average win over the average loss. The value is how much of Kelly to use: 100 is full Kelly, 50 half. It refuses to start without an edge or with fewer than {0} closed trades.",
+  "pattern": "Each position is worth the Kelly percent of the balance, whatever the leverage: (b·p − q) / b, from the newest full-history backtest of the same setup (run once when there is none). p is the share of trades won, q the share lost, b the average win over the average loss. The value is how much of Kelly to use: 100 is full Kelly, 50 half. It refuses to start without an edge, and warns when the backtest has fewer than {0} closed trades.",
   "gaps": [
    null
   ],
@@ -2823,6 +2985,11 @@
   "reader": "client"
  },
  {
+  "pattern": "Every account without its own",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Every candle column must have one value per candle.",
   "gaps": [],
   "reader": "backtest"
@@ -2831,6 +2998,27 @@
   "pattern": "Every problem of the fund reaches your Telegram, also the lesser ones, and a word when it's over.",
   "gaps": [],
   "reader": "staff"
+ },
+ {
+  "pattern": "Failed to cancel order {0}",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
  },
  {
   "pattern": "Failed to cancel the order",
@@ -2913,6 +3101,11 @@
   "reader": "client"
  },
  {
+  "pattern": "Failed to read the funding rates",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Failed to read the leverage settings",
   "gaps": [],
   "reader": "client"
@@ -2979,6 +3172,13 @@
   "reader": "client"
  },
  {
+  "pattern": "Fewer than {0} positions: too few to say much.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Final equity",
   "gaps": [],
   "reader": "staff"
@@ -2987,6 +3187,85 @@
   "pattern": "Fixed amount",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": "For an account without its own: a message at {0}.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0}%",
+      "gaps": [
+       null
+      ]
+     },
+     {
+      "pattern": "none",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "From {0} to {1}: {2}, held {3} on average; {4} {5} a week.",
+  "gaps": [
+   "yyyy-MM-dd",
+   "yyyy-MM-dd",
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "1 position",
+      "gaps": []
+     },
+     {
+      "pattern": "{0} positions",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   },
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "1 hour",
+      "gaps": []
+     },
+     {
+      "pattern": "{0} minutes",
+      "gaps": [
+       "0"
+      ]
+     },
+     {
+      "pattern": "{0} hours",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   },
+   "0.#",
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "message",
+      "gaps": []
+     },
+     {
+      "pattern": "messages",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "staff"
  },
  {
   "pattern": "Full, this session holds up to",
@@ -3200,7 +3479,17 @@
   "reader": "client"
  },
  {
+  "pattern": "Good for",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": "If nobody here closed it by hand, look at the broker: it closes positions by itself when money is short.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "If you did not trade there yourself, look at the broker.",
   "gaps": [],
   "reader": "client"
  },
@@ -3227,11 +3516,61 @@
   "reader": "client"
  },
  {
+  "pattern": "It lost on average.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "It must hold 1 to {0} positions; it says {1}.",
+  "gaps": [
+   "N0",
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "It never closed a position on these candles.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "It says it opens {0} only, and opened the other side on candle {1}.",
+  "gaps": [
+   null,
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "It works once, until {0} UTC, for whoever opens it: don't pass it on.",
   "gaps": [
    "yyyy-MM-dd HH:mm"
   ],
   "reader": "staff"
+ },
+ {
+  "pattern": "Its candles must be one of {0}.",
+  "gaps": [
+   null
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Its description must be {0} letters at most, without control characters.",
+  "gaps": [
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Its market has no symbol.",
+  "gaps": [],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Its name must be 1 to 32 of a to z, 0 to 9 and '-', and start with a letter.",
+  "gaps": [],
+  "reader": "backtest"
  },
  {
   "pattern": "Its newest opening was at {0} UTC, and would open nothing now.",
@@ -3267,8 +3606,24 @@
   "reader": "client"
  },
  {
+  "pattern": "Its title must be {0} letters at most, without control characters.",
+  "gaps": [
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "Kelly criterion",
   "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Kelly is worked out from only {0} closed trades of backtest #{1}: fewer than {2} say too little to size real positions by.",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
   "reader": "client"
  },
  {
@@ -3405,7 +3760,7 @@
   "reader": "client"
  },
  {
-  "pattern": "Kraken Derivatives. In Kraken Derivatives: your name, Settings, Create Key. General API: Read Only (the bot can only look so far). Withdrawal API: No Access.",
+  "pattern": "Kraken Derivatives. In Kraken Derivatives: your name, Settings, Create Key. General API: Full Access. Withdrawal API: No Access.",
   "gaps": [],
   "reader": "client"
  },
@@ -3413,6 +3768,27 @@
   "pattern": "Kraken cannot be reached ({0})",
   "gaps": [
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Kraken did not fill the close of {0}: it names no execution",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "Failed to close the position",
+      "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
@@ -3470,6 +3846,13 @@
   "reader": "client"
  },
  {
+  "pattern": "Kraken has not finished order {0}.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Kraken has paused this contract",
   "gaps": [],
   "reader": "client"
@@ -3477,6 +3860,27 @@
  {
   "pattern": "Kraken is asked too often; the bot waits",
   "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Kraken names no execution: what became of order {0} is not known. It is looked up by its tag",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Kraken says {0}",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "nothing about it",
+      "gaps": []
+     }
+    ]
+   }
+  ],
   "reader": "client"
  },
  {
@@ -3528,6 +3932,11 @@
   "pattern": "Last used (UTC)",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": "Late by",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "Leg {0} has no backtest request.",
@@ -3689,6 +4098,16 @@
   "reader": "client"
  },
  {
+  "pattern": "Look at the position at the broker: the strategy's budget does not count what it made or lost.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Looked at until (UTC)",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": "Loss at the stop",
   "gaps": [],
   "reader": "client"
@@ -3714,7 +4133,22 @@
   "reader": "staff"
  },
  {
+  "pattern": "Menu setup {0}",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Menu setup {0} ({1}) is withdrawn: it can no longer be started.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Menu setup {0} ({1}) is withdrawn: its signals cannot be switched on.",
   "gaps": [
    null,
    null
@@ -3742,6 +4176,11 @@
   "gaps": [
    null
   ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Message at",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -3901,6 +4340,34 @@
   "reader": "client"
  },
  {
+  "pattern": "No leverage given, so every opening counts. The largest position needed at least 1:{0}; a broker that gives less refuses it. With --leverage N those are left out.",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
+ },
+ {
+  "pattern": "No leverage given. The largest position is worth {0}, {1} times the budget: the account has to have its margin free, or the broker refuses it.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "staff"
+ },
+ {
+  "pattern": "No managed account is open at {0}, whose prices {1} has: fund manage <LOGIN> first.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "No managed account is open to read prices through: fund manage <LOGIN> first.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "No managed account yet, so every account reads its own broker's candles. Manage one with: fund manage <LOGIN>",
   "gaps": [],
   "reader": "staff"
@@ -3999,6 +4466,11 @@
   "reader": "client"
  },
  {
+  "pattern": "No position of the entry's size fits: say how many may be open with --most-open.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "No problems reach your Telegram. 'telegram alerts errors' or 'telegram alerts all' turns them on.",
   "gaps": [],
   "reader": "staff"
@@ -4038,6 +4510,21 @@
    }
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "No signal yet.",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
+  "pattern": "No signals are on.",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
+  "pattern": "No signals are on: signals on <ID> switches a menu entry's on.",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "No statement for {0} yet.",
@@ -4104,11 +4591,33 @@
   "reader": "client"
  },
  {
+  "pattern": "No {0} candles are stored yet: market sync {1} {2} first.",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "No {0} {1} candles stored{2}.",
   "gaps": [
    null,
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Nobody has been able to look for some signals. The app says why.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Nobody has been able to look for the signals of {0} since {1} UTC. 'signals status' says why.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd HH:mm"
   ],
   "reader": "client"
  },
@@ -4191,12 +4700,30 @@
   "reader": "client"
  },
  {
+  "pattern": "Nothing is left at a spread of 0: it lost on average before any cost.",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
+  "pattern": "Nothing is left at a spread of {0} (the last price was {1}).",
+  "gaps": [
+   "0.#####",
+   "0.#####"
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "Nothing is published yet.",
   "gaps": [],
   "reader": "client"
  },
  {
   "pattern": "Nothing is published yet. Staff publish a backtest with: published add --setup ID --title … and its figures, or --backtest ID.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Nothing is stopped by this. Look at the account.",
   "gaps": [],
   "reader": "client"
  },
@@ -4229,6 +4756,11 @@
    null,
    null
   ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Nothing was sent. Give the strategy more money or a larger size.",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -4358,6 +4890,11 @@
   "reader": "staff"
  },
  {
+  "pattern": "Open now",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": "Open positions ({0})",
   "gaps": [
    null
@@ -4366,6 +4903,11 @@
  },
  {
   "pattern": "Open this link on your phone and press Start:",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
+  "pattern": "Opens left out",
   "gaps": [],
   "reader": "staff"
  },
@@ -4799,6 +5341,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    }
@@ -5212,6 +5761,14 @@
   "reader": "client"
  },
  {
+  "pattern": "Say which account reads the prices of {0}, with --account: {1}.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Scenario {0} was given twice.",
   "gaps": [
    null
@@ -5316,6 +5873,13 @@
   "reader": "backtest"
  },
  {
+  "pattern": "Show between 1 and {0} signals.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "Sign in first.",
   "gaps": [],
   "reader": "client"
@@ -5323,6 +5887,14 @@
  {
   "pattern": "Sign in to it first: login {0}",
   "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Signals are for candles of a minute to a day; {0} is on {1} candles.",
+  "gaps": [
+   null,
    null
   ],
   "reader": "client"
@@ -5720,6 +6292,13 @@
   "reader": "client"
  },
  {
+  "pattern": "The account signals are read through, '{0}', is not open in the trading process: 'fund accounts' shows it.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "The account these candles come from is not open in the trading process. 'data-source list' shows which it is; a managed account ('fund accounts') is opened at every start.",
   "gaps": [],
   "reader": "client"
@@ -5757,18 +6336,6 @@
   "reader": "backtest"
  },
  {
-  "pattern": "The bot can only look at Kraken accounts so far.",
-  "gaps": [],
-  "reader": "client"
- },
- {
-  "pattern": "The bot can only look at {0} accounts so far",
-  "gaps": [
-   null
-  ],
-  "reader": "client"
- },
- {
   "pattern": "The bot cannot check a part of itself. The reason is in the app.",
   "gaps": [],
   "reader": "client"
@@ -5788,12 +6355,19 @@
   "reader": "client"
  },
  {
+  "pattern": "The broker did not answer in {0} seconds.",
+  "gaps": [
+   "0"
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "The broker did not carry out the order. Its reason is in the app.",
   "gaps": [],
   "reader": "client"
  },
  {
-  "pattern": "The broker did not say what margin the order needs, so nothing was opened. Look at it in the app.",
+  "pattern": "The broker did not name its margin: what was used instead is said here.",
   "gaps": [],
   "reader": "client"
  },
@@ -5829,10 +6403,8 @@
   "reader": "client"
  },
  {
-  "pattern": "The budget cannot be checked against the balance now: {0}",
-  "gaps": [
-   null
-  ],
+  "pattern": "The budget was not compared with the balance just now.",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -5942,6 +6514,28 @@
   "reader": "client"
  },
  {
+  "pattern": "The default of its setting {0} must lie between {1} and {2}{3}",
+  "gaps": [
+   null,
+   null,
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": " and be a whole number.",
+      "gaps": []
+     },
+     {
+      "pattern": ".",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "The demo has two practice accounts of its own. Never type the keys of a real account here.",
   "gaps": [],
   "reader": "client"
@@ -6017,6 +6611,24 @@
   "reader": "backtest"
  },
  {
+  "pattern": "The entry's size is {0}: say it with --most-open.",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "a fixed amount, so how many positions fit depends on the money",
+      "gaps": []
+     },
+     {
+      "pattern": "worked out by Kelly, so how many positions fit depends on the account's leverage",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "The fund does not offer {0} accounts to its clients yet.",
   "gaps": [
    null
@@ -6069,6 +6681,14 @@
   "reader": "client"
  },
  {
+  "pattern": "The largest position ties up {0} as margin at 1:{1}, more than the budget. The account has to have that much free, or the broker refuses it.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "The list of problems",
   "gaps": [],
   "reader": "client"
@@ -6104,6 +6724,13 @@
    "0%"
   ],
   "reader": "backtest"
+ },
+ {
+  "pattern": "The menu has no entry {0} any more.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
  },
  {
   "pattern": "The menu is empty.",
@@ -6373,6 +7000,21 @@
   "reader": "client"
  },
  {
+  "pattern": "The signals of menu entries {0} read their prices through '{1}': give them another account first (signals on <ID> --account <LOGIN>, and signals off <ID> again for one that was off).",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The signals of menu setup {0} were never switched on.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "The size could not be checked: {0}",
   "gaps": [
    {
@@ -6631,6 +7273,11 @@
   "reader": "client"
  },
  {
+  "pattern": "The watch over falls",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "The way to Telegram",
   "gaps": [],
   "reader": "client"
@@ -6682,6 +7329,15 @@
   "pattern": "There are no scenarios to summarise.",
   "gaps": [],
   "reader": "backtest"
+ },
+ {
+  "pattern": "There are no {0} candles yet: market sync {1} {2} first.",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
  },
  {
   "pattern": "There are too few candles of {0} between the start and the end to make alternative histories of.",
@@ -6856,6 +7512,11 @@
   "reader": "backtest"
  },
  {
+  "pattern": "This year it lost on average.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "This {0} {1} account is already signed in as '{2}'. Two logins on one broker account would close each other's positions.",
   "gaps": [
    null,
@@ -6863,6 +7524,11 @@
    null
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "Too late: a position on average",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "Too many attempts for '{0}'; try again in 60 s.",
@@ -6933,6 +7599,11 @@
     ]
    }
   ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Two of its settings have the same name.",
+  "gaps": [],
   "reader": "backtest"
  },
  {
@@ -7130,6 +7801,19 @@
   "reader": "staff"
  },
  {
+  "pattern": "What closing a position of {0} in {1} made is not known, so its strategy's budget does not count it.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "What it opens must be long, short or both.",
+  "gaps": [],
+  "reader": "backtest"
+ },
+ {
   "pattern": "Whole UTC days are resampled together in blocks of about {0} days, the same days for every market.",
   "gaps": [
    "0.0"
@@ -7150,6 +7834,11 @@
   "pattern": "Wins and losses are at least 0 and add up to no more than the trades.",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": "Worst closing",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "Write a rule: {0}",
@@ -7650,6 +8339,21 @@
   "reader": "client"
  },
  {
+  "pattern": "it answered {0} decisions for {1} candles",
+  "gaps": [
+   "N0",
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "it decides differently about candle {0} once later candles are known: it looks into the future, or doesn't answer the same way twice",
+  "gaps": [
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "it did not answer within {0} seconds.",
   "gaps": [
    "0"
@@ -7853,12 +8557,17 @@
   "reader": "staff"
  },
  {
+  "pattern": "off, closing",
+  "gaps": [],
+  "reader": "staff"
+ },
+ {
   "pattern": "old message(s) to Telegram",
   "gaps": [],
   "reader": "client"
  },
  {
-  "pattern": "only {0} closed trades (it needs at least {1})",
+  "pattern": "only {0} closed trades: fewer than {1} say too little about the odds",
   "gaps": [
    null,
    null
@@ -8310,6 +9019,11 @@
   "reader": "client"
  },
  {
+  "pattern": "worked out by Kelly, so how many positions fit depends on the account's leverage",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "yyyy-MM-dd HH:mm",
   "gaps": [],
   "reader": "client"
@@ -8484,12 +9198,504 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} No position will ever open with this budget and this size.",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "The session's money is used up: {0} {1} (budget {2}, results {3}).",
+      "gaps": [
+       "#,0.00",
+       null,
+       "#,0.00",
+       null
+      ]
+     },
+     {
+      "pattern": "{0} is more than the {1} {2} budget, so no position fits. Choose --sizing {3}:{4} or less, or a larger --budget.",
+      "gaps": [
+       null,
+       "#,0.00",
+       null,
+       null,
+       null
+      ]
+     },
+     {
+      "pattern": "{0} opens no {1} position: the {2} is {3} {4}. {5}. Choose --sizing {6}.",
+      "gaps": [
+       null,
+       null,
+       {
+        "words": [
+         {
+          "pattern": "balance",
+          "gaps": []
+         },
+         {
+          "pattern": "budget",
+          "gaps": []
+         }
+        ]
+       },
+       "#,0.00",
+       null,
+       {
+        "words": [
+         {
+          "pattern": " (then steps of {0})",
+          "gaps": [
+           "#,0.########"
+          ]
+         },
+         {
+          "pattern": ", {0}% of the {1} {2} {3}",
+          "gaps": [
+           "#,0.##",
+           "#,0.00",
+           null,
+           {
+            "words": [
+             {
+              "pattern": "balance",
+              "gaps": []
+             },
+             {
+              "pattern": "budget",
+              "gaps": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "pattern": " ({0} {1} margin at 1:{2})",
+          "gaps": [
+           "#,0.00",
+           null,
+           "#,0.##"
+          ]
+         },
+         {
+          "pattern": "{0}: the smallest order is {1}{2}, worth {3} {4} at {5}{6}{7}",
+          "gaps": [
+           null,
+           "#,0.########",
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": " (then steps of {0})",
+              "gaps": [
+               "#,0.########"
+              ]
+             }
+            ]
+           },
+           "#,0.00",
+           null,
+           "#,0.#####",
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": " ({0} {1} margin at 1:{2})",
+              "gaps": [
+               "#,0.00",
+               null,
+               "#,0.##"
+              ]
+             }
+            ]
+           },
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": ", {0}% of the {1} {2} {3}",
+              "gaps": [
+               "#,0.##",
+               "#,0.00",
+               null,
+               {
+                "words": [
+                 {
+                  "pattern": "balance",
+                  "gaps": []
+                 },
+                 {
+                  "pattern": "budget",
+                  "gaps": []
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       null
+      ]
+     },
+     {
+      "pattern": " (no percent of the {0} reaches it: a larger position trades on margin)",
+      "gaps": [
+       {
+        "words": [
+         {
+          "pattern": "balance",
+          "gaps": []
+         },
+         {
+          "pattern": "budget",
+          "gaps": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "pattern": "{0} makes a {1} position of {2} ({3} {4}), below the smallest order. {5}. Choose --sizing {6}{7}.",
+      "gaps": [
+       null,
+       null,
+       "#,0.########",
+       "#,0.00",
+       null,
+       {
+        "words": [
+         {
+          "pattern": " (then steps of {0})",
+          "gaps": [
+           "#,0.########"
+          ]
+         },
+         {
+          "pattern": ", {0}% of the {1} {2} {3}",
+          "gaps": [
+           "#,0.##",
+           "#,0.00",
+           null,
+           {
+            "words": [
+             {
+              "pattern": "balance",
+              "gaps": []
+             },
+             {
+              "pattern": "budget",
+              "gaps": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "pattern": " ({0} {1} margin at 1:{2})",
+          "gaps": [
+           "#,0.00",
+           null,
+           "#,0.##"
+          ]
+         },
+         {
+          "pattern": "{0}: the smallest order is {1}{2}, worth {3} {4} at {5}{6}{7}",
+          "gaps": [
+           null,
+           "#,0.########",
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": " (then steps of {0})",
+              "gaps": [
+               "#,0.########"
+              ]
+             }
+            ]
+           },
+           "#,0.00",
+           null,
+           "#,0.#####",
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": " ({0} {1} margin at 1:{2})",
+              "gaps": [
+               "#,0.00",
+               null,
+               "#,0.##"
+              ]
+             }
+            ]
+           },
+           {
+            "closed": true,
+            "words": [
+             {
+              "pattern": ", {0}% of the {1} {2} {3}",
+              "gaps": [
+               "#,0.##",
+               "#,0.00",
+               null,
+               {
+                "words": [
+                 {
+                  "pattern": "balance",
+                  "gaps": []
+                 },
+                 {
+                  "pattern": "budget",
+                  "gaps": []
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "words": [
+         {
+          "pattern": "{0} (for a stop {1}% away)",
+          "gaps": [
+           null,
+           "0.####"
+          ]
+         },
+         {
+          "pattern": " or ",
+          "gaps": []
+         }
+        ]
+       },
+       {
+        "closed": true,
+        "words": [
+         {
+          "pattern": " (no percent of the {0} reaches it: a larger position trades on margin)",
+          "gaps": [
+           {
+            "words": [
+             {
+              "pattern": "balance",
+              "gaps": []
+             },
+             {
+              "pattern": "budget",
+              "gaps": []
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} Pass {1} to confirm without being asked.",
   "gaps": [
    null,
    null
   ],
   "reader": "staff"
+ },
+ {
+  "pattern": "{0} While the position is below the smallest order, a signal sends nothing: the broker would not take it.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} With this start {1} holds {2} for both, and '{3}' still sizes its positions at {4}.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} keeps one leverage per symbol: '{1}' trades {2} at {3}. Stop it, or start this one at --leverage {4}.",
+      "gaps": [
+       null,
+       null,
+       null,
+       {
+        "closed": true,
+        "words": [
+         {
+          "pattern": "the broker's",
+          "gaps": []
+         },
+         {
+          "pattern": "none",
+          "gaps": []
+         },
+         {
+          "pattern": "1:{0}",
+          "gaps": [
+           null
+          ]
+         },
+         {
+          "pattern": "1",
+          "gaps": []
+         },
+         {
+          "pattern": "broker",
+          "gaps": []
+         }
+        ]
+       },
+       {
+        "words": [
+         {
+          "pattern": "broker",
+          "gaps": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "the broker's",
+      "gaps": []
+     },
+     {
+      "pattern": "none",
+      "gaps": []
+     },
+     {
+      "pattern": "1:{0}",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   },
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "the broker's",
+      "gaps": []
+     },
+     {
+      "pattern": "none",
+      "gaps": []
+     },
+     {
+      "pattern": "1:{0}",
+      "gaps": [
+       null
+      ]
+     },
+     {
+      "pattern": "1",
+      "gaps": []
+     },
+     {
+      "pattern": "broker",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} With this start {1} holds {2} for both.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} keeps one leverage per symbol: '{1}' trades {2} at {3}. Stop it, or start this one at --leverage {4}.",
+      "gaps": [
+       null,
+       null,
+       null,
+       {
+        "closed": true,
+        "words": [
+         {
+          "pattern": "the broker's",
+          "gaps": []
+         },
+         {
+          "pattern": "none",
+          "gaps": []
+         },
+         {
+          "pattern": "1:{0}",
+          "gaps": [
+           null
+          ]
+         },
+         {
+          "pattern": "1",
+          "gaps": []
+         },
+         {
+          "pattern": "broker",
+          "gaps": []
+         }
+        ]
+       },
+       {
+        "words": [
+         {
+          "pattern": "broker",
+          "gaps": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "the broker's",
+      "gaps": []
+     },
+     {
+      "pattern": "none",
+      "gaps": []
+     },
+     {
+      "pattern": "1:{0}",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
  },
  {
   "pattern": "{0} a year [[{1}, {2}]], {3} likely above 0{4}",
@@ -8530,6 +9736,25 @@
    null,
    null,
    null
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "{0} answered {1} decisions for {2} candles.",
+  "gaps": [
+   null,
+   "N0",
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "{0} answered {1} values of '{2}' for {3} candles.",
+  "gaps": [
+   null,
+   "N0",
+   null,
+   "N0"
   ],
   "reader": "backtest"
  },
@@ -8635,6 +9860,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    }
@@ -8660,6 +9892,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    },
@@ -8691,12 +9930,24 @@
   "reader": "client"
  },
  {
-  "pattern": "{0} did not say what margin {1} {2} needs, so the position's size cannot be worked out and nothing is opened ({3}).",
+  "pattern": "{0} did not say what margin {1} {2} needs ({3})",
   "gaps": [
    null,
    "0.########",
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} did not say what margin {1} {2} needs ({3}), so what it said for {4} is used: 1:{5}.",
+  "gaps": [
+   null,
+   "0.########",
+   null,
+   null,
+   "0.########",
+   "0.####"
   ],
   "reader": "client"
  },
@@ -8770,6 +10021,14 @@
    }
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "{0} has no rules to set: its logic is its code. Its settings: {1}.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "backtest"
  },
  {
   "pattern": "{0} has no size until a signal says where its stop is.",
@@ -8921,6 +10180,20 @@
       "gaps": []
      },
      {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       {
+        "words": [
+         {
+          "pattern": "Failed to close the position",
+          "gaps": []
+         }
+        ]
+       },
+       null
+      ]
+     },
+     {
       "pattern": "Failed to close the position",
       "gaps": []
      }
@@ -8990,6 +10263,21 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} holds something else in {1} than the bot's records add up to.",
+  "gaps": [
+   null,
+   {
+    "words": [
+     {
+      "pattern": " and in ",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} is a {1} field; this account trades through {2}.",
   "gaps": [
    null,
@@ -9049,7 +10337,7 @@
   "reader": "client"
  },
  {
-  "pattern": "{0} is more than the {1} {2} {3}, so one stop would lose all of it. Choose a smaller amount.",
+  "pattern": "{0} is more than the {1} {2} {3}, so one stop would lose all of it.",
   "gaps": [
    null,
    "#,0.00",
@@ -9090,6 +10378,21 @@
    null
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "{0} is not a decision (candle {1}): 0 nothing, 1 open long, 2 close long, 3 open short, 4 close short.",
+  "gaps": [
+   null,
+   "N0"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "{0} is not a decision: 0 nothing, 1 open long, 2 close long, 3 open short, 4 close short.",
+  "gaps": [
+   null
+  ],
+  "reader": "backtest"
  },
  {
   "pattern": "{0} is not a whole number of {1}-minute steps, so it cannot be made together with the others.",
@@ -9264,6 +10567,14 @@
   "reader": "backtest"
  },
  {
+  "pattern": "{0} is {1}% below its highest value.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} is {1}: staff and the owner have the strategies by their role. Trust is for clients.",
   "gaps": [
    null,
@@ -9283,14 +10594,7 @@
   "pattern": "{0} keeps one leverage per symbol: '{1}' trades {2} at {3}. Stop it, or start this one at --leverage {4}.",
   "gaps": [
    null,
-   {
-    "words": [
-     {
-      "pattern": "broker",
-      "gaps": []
-     }
-    ]
-   },
+   null,
    null,
    {
     "closed": true,
@@ -9559,7 +10863,7 @@
   "reader": "staff"
  },
  {
-  "pattern": "{0} of the balance: {1}",
+  "pattern": "{0} of the balance: {1}{2}",
   "gaps": [
    {
     "closed": true,
@@ -9631,6 +10935,24 @@
          }
         ]
        }
+      ]
+     }
+    ]
+   },
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "only {0} closed trades: fewer than {1} say too little about the odds",
+      "gaps": [
+       null,
+       null
+      ]
+     },
+     {
+      "pattern": "; {0}",
+      "gaps": [
+       null
       ]
      }
     ]
@@ -9734,6 +11056,15 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} on {1}: a position was not sent. {2}",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} open signal(s) found no room in the budget",
   "gaps": [
    null
@@ -9741,19 +11072,27 @@
   "reader": "staff"
  },
  {
-  "pattern": "{0} open signal(s) found no room, not enough money or no usable stop",
+  "pattern": "{0} open signal(s) found no room, no money or no usable stop",
   "gaps": [
    null
   ],
   "reader": "staff"
  },
  {
-  "pattern": "{0} opens no {1} position.",
+  "pattern": "{0} open signal(s) needed more margin than all the money at 1:{1}; the largest needed 1:{2}",
   "gaps": [
+   null,
    null,
    null
   ],
-  "reader": "client"
+  "reader": "staff"
+ },
+ {
+  "pattern": "{0} open signal(s): by its own count the strategy already held as many positions as it may",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
  },
  {
   "pattern": "{0} opens no {1} position: the {2} is {3} {4}. {5}. Choose --sizing {6}.",
@@ -9904,23 +11243,6 @@
    null
   ],
   "reader": "client"
- },
- {
-  "pattern": "{0} position(s) smaller than {1} asks for: one ties up at most half of the money as margin and is worth at most ten times the money{2}",
-  "gaps": [
-   null,
-   null,
-   {
-    "closed": true,
-    "words": [
-     {
-      "pattern": ". Without --leverage that is half of the money",
-      "gaps": []
-     }
-    ]
-   }
-  ],
-  "reader": "staff"
  },
  {
   "pattern": "{0} position(s), not counted in the balance",
@@ -10124,6 +11446,13 @@
      {
       "pattern": "Failed to close the position",
       "gaps": []
+     },
+     {
+      "pattern": "bb-{0}-{1}",
+      "gaps": [
+       null,
+       null
+      ]
      }
     ]
    },
@@ -10195,6 +11524,15 @@
   "gaps": [
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} {1} left the wallet on {2} and Kraken has no price for it, so what left in dollars is not known",
+  "gaps": [
+   null,
+   null,
+   "yyyy-MM-dd"
   ],
   "reader": "client"
  },
@@ -10423,6 +11761,46 @@
   "reader": "staff"
  },
  {
+  "pattern": "{0}, and the bot has kept none it named for this market and side, so the size is worked out without leverage.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} did not say what margin {1} {2} needs ({3})",
+      "gaps": [
+       null,
+       "0.########",
+       null,
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}, and the last one cannot be read now, so the size is worked out without leverage.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} did not say what margin {1} {2} needs ({3})",
+      "gaps": [
+       null,
+       "0.########",
+       null,
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0}, signals from {1} at {2}",
   "gaps": [
    {
@@ -10463,6 +11841,30 @@
     ]
    },
    null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}, so the last one it named for this market and side is used: 1:{1}, named {2} UTC for {3} {4}.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} did not say what margin {1} {2} needs ({3})",
+      "gaps": [
+       null,
+       "0.########",
+       null,
+       null
+      ]
+     }
+    ]
+   },
+   "0.####",
+   "yyyy-MM-dd HH:mm",
+   "0.########",
    null
   ],
   "reader": "client"
@@ -10972,6 +12374,50 @@
   "reader": "client"
  },
  {
+  "pattern": "{0}: Kraken's answer cannot be read, so what became of order {1} is not known. It is looked up by its tag.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}: a message at {1} below the highest value. Nothing is stopped by it.",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "Every account without its own",
+      "gaps": []
+     }
+    ]
+   },
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0}%",
+      "gaps": [
+       null
+      ]
+     },
+     {
+      "pattern": "none",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}: closed one side, and opened the other on a later candle",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "{0}: its last close, of {1} UTC, is more than {2} days old",
   "gaps": [
    null,
@@ -11117,6 +12563,20 @@
   "reader": "client"
  },
  {
+  "pattern": "{0}: no message on falls.",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "Every account without its own",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0}: the smallest order is {1}{2}, worth {3} {4} at {5}{6}{7}",
   "gaps": [
    null,
@@ -11191,6 +12651,21 @@
    null,
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}: {1} is not closed, because Kraken holds less than the bot's records add up to, so what it holds may be another's. Look in Kraken and close by hand what is still this strategy's.",
+  "gaps": [
+   null,
+   {
+    "words": [
+     {
+      "pattern": " and ",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "client"
  },

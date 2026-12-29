@@ -29,9 +29,13 @@ describe('every sentence of the list', () => {
   const NOT_ALONE = new RegExp([
     /^ |\[\/\]|\[bold\]|^\{0\} of |^Position sizing: \{0\}\. $|^Added \{0\} |^No market on this device turns|^Place a market|is managed: the trading process|^Budget of a session|^The newest candle was only previewed|^\{0\}\. The smallest sizing/,
     // The test puts a date where only a currency stands, and then cannot tell it from the "budget" or "balance" after it.
-    /^Capped at \{0\}|is more than the \{1\} \{2\} \{3\}, so one stop|room for \{4\} at once|the smallest order is \{1\}\{2\}, worth/,
+    /is more than the \{1\} \{2\} \{3\}, so one stop|room for \{4\} at once|the smallest order is \{1\}\{2\}, worth/,
     // Names of a command's own options, which stay as they are; a prefix and an end that are never said by themselves.
     /may start: \{1\}\.$|^Unexpected error: $|^\{0\} was smaller than the broker takes$/,
+    // What the test makes up, not the sentences, which the test below reads as the bot says them. The first has a date where only a
+    // currency stands, before "balance" or "budget". The other two begin with a gap for the bot's words: the test puts nothing there,
+    // or a name where only "balance" or "budget" stands.
+    /^A position with this stop ties up|^\{0\} With this start |^\{0\} No position will ever open/,
   ].map((part) => part.source).join('|'))
 
   it('comes back letter for letter in English, and whole in another language', () => {
@@ -46,6 +50,26 @@ describe('every sentence of the list', () => {
     }
     expect(wrong).toEqual([])
   }, 30_000) // Twelve turns of every sentence: seconds on a busy machine.
+
+  it.each([
+    'A position with this stop ties up 62% of the 10,000.00 USD balance as margin (1:30 here) and is worth 18.6× it.',
+    'A position with this stop ties up 62% of the 10,000.00 USD budget as margin (1:30 here) and is worth 18.6× it.',
+    "Bybit keeps one leverage per symbol: 'gold' trades XAUUSDT at 1:5. Stop it, or start this one at --leverage 5. With this start Bybit holds 1:10 for both.",
+    "Bybit keeps one leverage per symbol: 'gold' trades XAUUSDT at 1:5. Stop it, or start this one at --leverage 5. With this start Bybit holds 1:10 for both, and 'gold' still sizes its positions at 1:5.",
+    "The session's money is used up: 0.00 EUR (budget 100.00, results -100.00). No position will ever open with this budget and this size.",
+  ])('reads whole, as the bot says it: %s', (text) => {
+    expect(same.translated(text)).toBe(text)
+    expect(other.translated(text)).not.toMatch(/balance|budget|ties up|With this start|No position|per symbol|opens no|used up/)
+  })
+
+  // Not read whole yet: the reader cuts at "XAUUSD: the smallest order is …" and takes everything before it for a name, so the
+  // first words stay English. These say what it does today: each turns red once the sentence is read, and then belongs above.
+  const belowSmallest =
+    'fixed:40 makes a XAUUSD position of 0.01 (40.00 EUR), below the smallest order. XAUUSD: the smallest order is 1, worth 4,000.00 EUR at 4000. Choose --sizing fixed:4000.'
+  for (const after of ['While the position is below the smallest order, a signal sends nothing: the broker would not take it.', 'No position will ever open with this budget and this size.'])
+    it(`does not yet read whole: …below the smallest order… ${after}`, () => {
+      expect(other.translated(`${belowSmallest} ${after}`)).toMatch(/makes a/)
+    })
 })
 
 describe('in Ukrainian', () => {
