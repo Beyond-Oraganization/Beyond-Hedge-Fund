@@ -1,0 +1,19 @@
+{
+  "Signals at another price": "Сигнали за іншою ціною",
+  "Much larger than your money": "Значно більше за ваші гроші",
+  "Much at stake": "Під ризиком багато",
+  "Margin not named by the broker": "Брокер не назвав маржу",
+  "Too small for the broker": "Менше, ніж приймає брокер",
+  "Leverage for both strategies": "Кредитне плече для обох стратегій",
+  "Look at the size": "Перевірте розмір",
+  "Worth knowing": "Варто знати",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing, a budget or a lower leverage brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншим розміром позиції, бюджетом або нижчим кредитним плечем.",
+  "It starts anyway: the bot warns and never refuses. A smaller amount at the stop brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншою сумою, яку втрачають на стопі.",
+  "It starts anyway: the bot warns and never refuses. A smaller sizing or a budget brings it down.": "Стратегія все одно запуститься: бот попереджає, але ніколи не відмовляє. Зменшити це можна меншим розміром позиції або бюджетом.",
+  "Leverage needed": "Потрібне кредитне плече",
+  "Margin to have free": "Скільки маржі має бути вільно",
+  "At 1:{0} a broker refuses openings that need more margin than all the money, so they are left out: {1}. The largest opening needed 1:{2}.": "За плеча 1:{0} брокер відхиляє відкриття, яким потрібно більше маржі, ніж усі гроші, тому їх не враховано: {1}. Найбільшому відкриттю було потрібне плече 1:{2}.",
+  "At least 1:{0} for the largest position. No leverage given, so every opening counts; a broker that gives less refuses it. Give a leverage to leave those out.": "Щонайменше 1:{0} для найбільшої позиції. Кредитне плече не задано, тому враховано кожне відкриття; брокер, який дає менше плече, цю позицію відхилить. Задайте плече, щоб такі відкриття не враховувалися.",
+  "{0} at 1:{1} for the largest position, more than the budget. The account has to have that much free, or the broker refuses it.": "{0} за плеча 1:{1} для найбільшої позиції — це більше за бюджет. Стільки має бути вільно на рахунку, інакше брокер її відхилить.",
+  "No leverage given. The largest position is worth {0}, {1} times the budget: the account has to have its margin free, or the broker refuses it.": "Кредитне плече не задано. Вартість найбільшої позиції — {0}, відносно бюджету це {1}×: на рахунку має бути вільна маржа для неї, інакше брокер її відхилить."
+}

@@ -10,9 +10,10 @@ import { createDataSources } from '../../../mock-bot/data-sources.mjs'
 import { queryClient } from '../../api/bot.ts'
 import { ACCOUNT_HEADER } from '../../api/client.ts'
 import type { CommandResult } from '../../api/types.ts'
+import { changeLanguage, missing } from '../../language/index.ts'
 import Trading from '../../screens/Trading.tsx'
 import { useConnections } from '../../state/connections.ts'
-import { exposureWarnings, readBudget, readCheck, readLeverage, signalWarnings, textWithoutWarnings } from './check.ts'
+import { exposureHint, readBudget, readCheck, readLeverage, textWithoutWarnings, warningGroups, warningTitle } from './check.ts'
 
 /**
  * Trading's step 13 (docs/fund-app-redesign-plan.md): a session's budget, checked with `trading check` before it starts,
@@ -29,6 +30,8 @@ let beforeNames = false
 let failCheck = false
 /** Holds the bot's answer to a check back until it is resolved. */
 let slowCheck: Promise<void> | null = null
+/** The warnings the next checks answer with, each with its kind, as a bot says them. */
+let warned: { kind: string; text: string }[] | null = null
 
 const ok = (json: unknown, command = 'x') => HttpResponse.json({ command, exitCode: 0, ok: true, elapsedMs: 3, output: '', blocks: [], error: null, json } satisfies CommandResult)
 
@@ -45,6 +48,7 @@ const server = setupServer(
       return HttpResponse.error()
     }
     const result = await bot.run(args)
+    if (warned && args[1] === 'check') result.json = { ...(result.json as object), warnings: warned.map((warning) => warning.text), warningDetails: warned }
     if (beforeNames && args[0] === 'session') for (const session of (result.json as { strategies?: { name?: string }[] } | null)?.strategies ?? []) delete session.name
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 5, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
@@ -71,6 +75,7 @@ beforeEach(() => {
   beforeNames = false
   slowCheck = null
   failCheck = false
+  warned = null
 })
 afterEach(() => {
   cleanup()
@@ -264,7 +269,7 @@ describe('A leverage for a new session (bot 2.12.0)', () => {
     expect(sent.find((args) => args[1] === 'check')).not.toContain('--leverage')
     expect(within(sheet).getByText('the broker’s, 1:30 here')).toBeInTheDocument()
     // The mock's default, percent:50 at the broker's 1:30, is fifteen times the balance in each position.
-    expect(within(sheet).getByText('Above ten times the balance')).toBeInTheDocument()
+    expect(within(sheet).getByText('Much larger than your money')).toBeInTheDocument()
     expect(within(sheet).getByText(/^Each position is worth [\d,.]+ EUR in exposure: 15× the [\d,.]+ EUR balance\.$/)).toBeInTheDocument()
     expect(within(sheet).getByText(/Leverage the broker's: 1:30 here, so each position is [\d,.]+ EUR margin = [\d,.]+ EUR exposure\.$/)).toBeInTheDocument()
     expect(within(sheet).queryByText(/⚠/)).not.toBeInTheDocument()
@@ -284,7 +289,7 @@ describe('A leverage for a new session (bot 2.12.0)', () => {
     const sheet = await screen.findByRole('dialog')
     expect(sent.find((args) => args[1] === 'check')).toEqual(expect.arrayContaining(['--leverage', '5']))
     expect(within(sheet).getByText('at most 1:5')).toBeInTheDocument()
-    expect(within(sheet).queryByText('Above ten times the balance')).not.toBeInTheDocument()
+    expect(within(sheet).queryByText('Much larger than your money')).not.toBeInTheDocument()
 
     await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -414,7 +419,7 @@ describe('Signals from another account’s broker (bot 2.13.0, ADR 0011)', () =>
     expect(within(sheet).getByText('Signals at another price')).toBeInTheDocument()
     expect(within(sheet).getByText(/^The signals come from XAUUSD \(XAU\/USD\) at cTrader, the orders go to XAUUSDT \(XAU\/USDT\) at Bybit/)).toBeInTheDocument()
     // The warning about size stays apart, under its own heading.
-    expect(within(sheet).getByText('Above ten times the balance')).toBeInTheDocument()
+    expect(within(sheet).getByText('Much larger than your money')).toBeInTheDocument()
 
     await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
     const card = (await screen.findByText('XAUUSDT 1h', { selector: '.h2' })).closest('li')!
@@ -461,15 +466,142 @@ describe('Signals from another account’s broker (bot 2.13.0, ADR 0011)', () =>
     expect(table.getAllByText(/^Signals:/)).toHaveLength(1)
   })
 
-  it('a check from a bot before data sources reads as none, and the two kinds of warning are told apart', () => {
-    const result = (json: object) => ({ json: { wouldStart: true, ...json } }) as unknown as CommandResult
-    const before = readCheck(result({}))!
-    const after = readCheck(result({ tradedSymbol: 'XAUUSDT', data: { from: '', broker: 'cTrader', market: { symbol: 'XAUUSD', interval: 'OneHour' } },
-      warnings: ['The signals come from XAUUSD (XAU/USD) at cTrader, the orders go to XAUUSDT (XAU/USDT) at Bybit: their prices are not the same.', 'Each position is worth 5,000.00 EUR in exposure: 15× the 300.00 EUR balance.'] }))!
+  it('a check from a bot before data sources reads as none', () => {
+    const before = readCheck({ json: { wouldStart: true } } as unknown as CommandResult)!
+    const after = readCheck({ json: { wouldStart: true, tradedSymbol: 'XAUUSDT', data: { from: '', broker: 'cTrader', market: { symbol: 'XAUUSD', interval: 'OneHour' } } } } as unknown as CommandResult)!
 
     expect([before.data, before.tradedSymbol]).toEqual([null, null])
     expect(after.data).toEqual({ from: '', broker: 'cTrader', market: { symbol: 'XAUUSD', interval: 'OneHour' } })
-    expect([signalWarnings(after).length, exposureWarnings(after).length]).toEqual([1, 1])
-    expect(exposureWarnings(after)[0]).toMatch(/^Each position/)
+  })
+})
+
+/** Every kind a bot says a warning of today, and the title it stands under; the last ones are of no kind the app knows. */
+const KINDS: [kind: string | undefined, title: string][] = [
+  ['instrument', 'Signals at another price'],
+  ['price', 'Signals at another price'],
+  ['exposure', 'Much larger than your money'],
+  ['risk', 'Much at stake'],
+  ['margin', 'Margin not named by the broker'],
+  ['tooSmall', 'Too small for the broker'],
+  ['leverage', 'Leverage for both strategies'],
+  ['size', 'Look at the size'],
+  ['inTrade', 'Worth knowing'],
+  ['against', 'Worth knowing'],
+  ['toString', 'Worth knowing'],
+  ['', 'Worth knowing'],
+  [undefined, 'Worth knowing'],
+]
+
+const checkWith = (warningDetails: { kind?: string; text: string }[] | undefined, warnings = warningDetails?.map((warning) => warning.text) ?? []) =>
+  readCheck({ json: { wouldStart: true, warnings, warningDetails } } as unknown as CommandResult)!
+
+describe('The title a warning of a start stands under', () => {
+  it.each(KINDS)('of the kind “%s” is “%s”', (kind, title) => {
+    expect(warningTitle(kind)).toBe(title)
+  })
+
+  it('goes by the kind, whatever the sentence says', () => {
+    const groups = warningGroups(checkWith([{ kind: 'size', text: 'Each position is worth 5,000.00 EUR in exposure: 15× the balance.' }]))
+
+    expect(groups.map((group) => group.title)).toEqual(['Look at the size'])
+  })
+
+  it('holds every warning of its kinds, in the order the bot first says one, and no other', () => {
+    const groups = warningGroups(
+      checkWith([
+        { kind: 'instrument', text: 'a' },
+        { kind: 'size', text: 'b' },
+        { kind: 'against', text: 'c' },
+        { kind: 'price', text: 'd' },
+        { kind: 'size', text: 'e' },
+        { kind: 'somethingNew', text: 'f' },
+      ]),
+    )
+
+    expect(groups.map((group) => [group.title, group.warnings])).toEqual([
+      ['Signals at another price', ['a', 'd']],
+      ['Look at the size', ['b', 'e']],
+      ['Worth knowing', ['c', 'f']],
+    ])
+  })
+
+  it('is the neutral one for a warning the bot sends without a kind', () => {
+    const groups = warningGroups(checkWith([{ kind: 'exposure', text: 'a' }, { text: 'b' }], ['a', 'b', 'c']))
+
+    expect(groups.map((group) => [group.title, group.warnings])).toEqual([
+      ['Much larger than your money', ['a']],
+      ['Worth knowing', ['b', 'c']],
+    ])
+  })
+
+  it('is as it was for a bot from before the kinds, which warned of the size and of the signals only', () => {
+    const groups = warningGroups(
+      checkWith(undefined, ['The signals come from XAUUSD at cTrader, the orders go to XAUUSDT at Bybit: their prices are not the same.', 'Each position is worth 5,000.00 EUR in exposure: 15× the 300.00 EUR balance.']),
+    )
+
+    expect(groups.map((group) => [group.title, group.warnings.length])).toEqual([
+      ['Signals at another price', 1],
+      ['Much larger than your money', 1],
+    ])
+  })
+
+  it('stands over each warning on the confirmation, with what brings a large size down under that one only', async () => {
+    const user = userEvent.setup()
+    warned = [
+      { kind: 'instrument', text: 'Another instrument.' },
+      { kind: 'size', text: 'A budget above the balance.' },
+      { kind: 'exposure', text: 'Fifteen times the balance.' },
+      { kind: 'risk', text: 'One stop would lose it all.' },
+      { kind: 'tooSmall', text: 'Below the smallest order.' },
+      { kind: 'margin', text: 'No margin named.' },
+      { kind: 'leverage', text: 'The leverage holds for both.' },
+      { kind: 'price', text: 'Twice apart.' },
+      { kind: 'somethingNew', text: 'Something new.' },
+    ]
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    const shown = [...sheet.querySelectorAll('.callout')].map((callout) => [callout.querySelector('.label')!.textContent, ...[...callout.querySelectorAll('p:not(.hint)')].map((p) => p.textContent)])
+    expect(shown).toEqual([
+      ['Signals at another price', 'Another instrument.', 'Twice apart.'],
+      ['Look at the size', 'A budget above the balance.'],
+      ['Much larger than your money', 'Fifteen times the balance.'],
+      ['Much at stake', 'One stop would lose it all.'],
+      ['Too small for the broker', 'Below the smallest order.'],
+      ['Margin not named by the broker', 'No margin named.'],
+      ['Leverage for both strategies', 'The leverage holds for both.'],
+      ['Worth knowing', 'Something new.'],
+    ])
+    const hints = [...sheet.querySelectorAll('.callout .hint')]
+    expect(hints).toHaveLength(1)
+    expect(hints[0]!.closest('.callout')!.querySelector('.label')).toHaveTextContent('Much larger than your money')
+  })
+
+  it('says for a large size by risk that only a smaller amount at the stop brings it down', () => {
+    expect(exposureHint('percent:50')).toMatch(/A smaller sizing, a budget or a lower leverage brings it down\.$/)
+    expect(exposureHint(undefined)).toBe(exposureHint('percent:50'))
+    expect(exposureHint('risk:200')).toMatch(/A smaller amount at the stop brings it down\.$/)
+  })
+
+  it('does not tell a Kelly sizing to lower the leverage, which leaves its size as it is', () => {
+    for (const sizing of ['kelly', 'kelly:50']) expect(exposureHint(sizing)).toMatch(/A smaller sizing or a budget brings it down\.$/)
+  })
+
+  it.each(['uk', 'pl', 'de'] as const)('is said in %s, the hints too', async (language) => {
+    const english = [...KINDS.map(([kind]) => warningTitle(kind)), exposureHint('percent:50'), exposureHint('risk:200'), exposureHint('kelly')]
+    try {
+      await changeLanguage(language)
+      missing.clear()
+      const said = [...KINDS.map(([kind]) => warningTitle(kind)), exposureHint('percent:50'), exposureHint('risk:200'), exposureHint('kelly')]
+
+      expect([...missing]).toEqual([])
+      expect(said.filter((words) => english.includes(words))).toEqual([])
+      // Kinds that share a title in English share one here, and no others do.
+      expect(said.map((words) => said.indexOf(words))).toEqual(english.map((words) => english.indexOf(words)))
+    } finally {
+      await changeLanguage('en')
+    }
   })
 })

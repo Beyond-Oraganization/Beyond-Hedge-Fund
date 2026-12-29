@@ -5,6 +5,7 @@ import type { StrategyDefinition, StrategyParameter } from '../api/parse/strateg
 import {
   conditionErrors,
   costsKey,
+  isPlain,
   NO_CONDITIONS,
   NO_COSTS,
   quoteOf,
@@ -370,6 +371,8 @@ export default function Sweep() {
           stored,
         )
         const answer = await engine().backtest(request, candles, controller.signal, conversion.columns)
+        // Its report reads it by the conditions it ran with, as a backtest's does: a budget changes what the figures say.
+        const ran = costsOf.get(marketList[0]!)!
         if (answer.ok)
           setChosenRun({
             kind: 'device',
@@ -380,6 +383,7 @@ export default function Sweep() {
             from: null,
             to: null,
             result: keep(answer),
+            ...(isPlain(ran) ? {} : { conditions: ran }),
           })
       }
     } catch (error) {

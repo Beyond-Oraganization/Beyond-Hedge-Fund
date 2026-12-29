@@ -6,7 +6,7 @@ import { isGone, needsCode } from '../src/auth/signin.ts'
 import { hintAction } from '../src/components/Answer.tsx'
 import { parseActivity } from '../src/features/portfolio/portfolio.ts'
 import { plainActivity } from '../src/features/portfolio/words.ts'
-import { exposureWarnings, readCheck, signalWarnings } from '../src/features/trading/check.ts'
+import { readCheck, warningGroups } from '../src/features/trading/check.ts'
 import { DEFAULT_KEY, startServer } from './server.mjs'
 
 /**
@@ -99,7 +99,7 @@ describe('the facts beside the bot’s sentences', () => {
     expect(outcome.result.json.warningDetails.map((warning) => warning.kind)).toEqual(['exposure'])
     expect(outcome.result.json.lines.length).toBeGreaterThan(0)
     const before = readCheck({ ...outcome.result, json: { ...outcome.result.json, warningDetails: undefined, lines: undefined } })
-    for (const read of [check, before]) expect([exposureWarnings(read).length, signalWarnings(read).length]).toEqual([1, 0])
+    for (const read of [check, before]) expect(warningGroups(read).map((group) => [group.kind, group.warnings.length])).toEqual([['exposure', 1]])
   })
 
   it('a line of the activity says what was traded and what was written about money moved', async () => {

@@ -13,7 +13,7 @@ import { costsKey, NO_COSTS } from '../backtest/conditions.ts'
 import { readTrialLog } from '../backtest/sweep.ts'
 import { EngineContext } from '../engine/context.ts'
 import type { Engine } from '../engine/engine.ts'
-import type { SweepRequest, SweepSummaryRequest } from '../engine/types.ts'
+import type { ExposureSummary, SweepRequest, SweepSummaryRequest } from '../engine/types.ts'
 import { useConnections } from '../state/connections.ts'
 import { db } from '../state/db.ts'
 import Sweep from './Sweep.tsx'
@@ -29,6 +29,8 @@ let summed: SweepSummaryRequest[] = []
 let planProblem: string | null = null
 /** The mock's strategy takes whole numbers only; with this, its spread takes decimals, as many a strategy's parameter does. */
 let decimalSpread = false
+/** What the engine's full run of the chosen trial says it held, over the answer's own. */
+let held: Partial<ExposureSummary> = {}
 
 const server = setupServer(
   http.get('*/engine/version.json', () => HttpResponse.json({ version: '2.10.0', commit: 'test' })),
@@ -50,7 +52,9 @@ const engine: Engine = {
   backtestAll: () => Promise.reject(new Error('not on this screen')),
   combine: () => Promise.reject(new Error('not on this screen')),
   async backtest() {
-    return deviceAnswer()
+    const answer = deviceAnswer()
+    Object.assign(answer.analysis!.exposure, held)
+    return answer
   },
   async planConversion() {
     return { ok: true, engine: '2.10.0', from: 'USD', to: 'USD', steps: [] }
@@ -102,6 +106,7 @@ beforeEach(() => {
   summed = []
   planProblem = null
   decimalSpread = false
+  held = {}
 })
 afterEach(() => {
   cleanup()
@@ -185,6 +190,20 @@ describe('Parameter sweep', () => {
     expect(screen.getByRole('button', { name: 'Export the trials (CSV)' })).toBeEnabled()
     expect(screen.getByRole('link', { name: 'Open as backtest' })).toHaveAttribute('href', expect.stringMatching(/^\/backtest\?strategy=sample&market=XAUUSD\+1h&set=length%3D20&set=spread%3D3&set=lines%3D2/))
     expect(await screen.findByText('Sharpe a year', { selector: '.figure > .label' })).toBeInTheDocument()
+  })
+
+  it('reads the chosen trial under the conditions it ran with: with a budget, the margin to have free', async () => {
+    held = { largestMargin: 2500, leverageNeeded: 3 }
+    show()
+    const user = userEvent.setup()
+    await varyTwelve(user)
+    await user.click(screen.getByText('Costs and conditions'))
+    await user.click(screen.getByRole('checkbox', { name: 'Trade like a live budget of the starting balance' }))
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    expect(await screen.findByText('Margin to have free')).toBeInTheDocument()
+    expect(screen.queryByText('Leverage needed')).not.toBeInTheDocument()
+    expect(swept[0]!.request.base).toMatchObject({ budget: 1000 })
   })
 
   it('counts this sweep’s trials for the next one, which can count them in the deflated Sharpe ratio', async () => {

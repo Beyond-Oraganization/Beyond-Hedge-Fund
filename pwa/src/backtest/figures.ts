@@ -1,5 +1,6 @@
 import { arrow, fmtCount, fmtElapsed, fmtMoney, fmtNumber, fmtPercent, fmtSignedMoney, fmtSignedPercent, fmtTime, tone } from '../format.ts'
-import { fmtRatio } from '../language/numbers.ts'
+import { t } from '../language/index.ts'
+import { fmtRatio, fmtShort } from '../language/numbers.ts'
 import { kellyBasisWords, sizingWords } from '../words.ts'
 import { isDeviceRun, type DeviceResult, type SavedRun } from './runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from './verdict.ts'
@@ -28,7 +29,7 @@ export function figuresOf(run: SavedRun): { headline: Headline[]; groups: Figure
       ...(costs.length ? [{ title: 'Costs', rows: costs }] : []),
       { title: 'Risk-adjusted', rows: riskAdjustedRows(r) },
       market!,
-      { title: 'Risk', rows: riskRows(r, cur) },
+      { title: 'Risk', rows: riskRows(r, cur, run.conditions?.budgeted ?? false) },
       { ...trades!, rows: [...trades!.rows, ...tradeRows(r, cur)] },
       { ...sizing!, rows: [...sizing!.rows, ...kellyRows(r)] },
       { ...about!, rows: r.analysis.conditions ? [...about!.rows, ['Conditions', r.analysis.conditions]] : about!.rows },
@@ -115,7 +116,7 @@ function riskAdjustedRows(r: DeviceResult): [label: string, value: string][] {
 }
 
 /** The marked drawdowns and what was held. */
-function riskRows(r: DeviceResult, cur: string): [label: string, value: string][] {
+function riskRows(r: DeviceResult, cur: string, budgeted: boolean): [label: string, value: string][] {
   const { drawdowns, exposure } = r.analysis!
   return [
     ['Drawdown, marked', `${fmtSignedMoney(drawdowns.maxDrawdown, cur)} (${fmtPercent(drawdowns.maxDrawdownPercent)}), open positions valued at every candle’s close`],
@@ -126,13 +127,14 @@ function riskRows(r: DeviceResult, cur: string): [label: string, value: string][
     ]),
     ['Held at once', `${fmtCount(exposure.mostOpenAtOnce)} positions at most; ${fmtRatio(exposure.maxLeverage, 2)}× the equity at most, ${fmtRatio(exposure.averageLeverage, 2)}× on average`],
     ...marginRows(r, cur),
+    ...neededRows(r, cur, budgeted),
   ]
 }
 
 /**
  * At a leverage above 1 (engine 2.12.0 on, ADR 0010): the most margin the open positions tied up over the equity, and the
  * largest position's worth and margin. Neither at 1, where the margin is the position's worth. At any leverage, how many
- * positions sized by risk the cap made smaller.
+ * positions sized by risk an older engine cut.
  */
 function marginRows(r: DeviceResult, cur: string): [label: string, value: string][] {
   const { marginLeverage, maxMarginShare, cappedOpens } = r.analysis!.exposure
@@ -156,6 +158,42 @@ function marginRows(r: DeviceResult, cur: string): [label: string, value: string
   return [...rows, ...capped]
 }
 
+/**
+ * What a broker has to give for the positions sized by risk, which are never cut: without a budget what it has to lend, with
+ * one what the account has to have free. A row only for what the engine sent; `budgeted`: the balance was the budget.
+ */
+function neededRows(r: DeviceResult, cur: string, budgeted: boolean): [label: string, value: string][] {
+  const { marginLeverage = 1, unaffordableOpens = 0, leverageNeeded = 0, largestMargin = 0 } = r.analysis!.exposure
+  const leveraged = marginLeverage > 1
+  if (budgeted) {
+    const budget = r.initialBalance
+    if (largestMargin <= budget) return []
+    const worth = fmtMoney(largestMargin, cur)
+    return [
+      [
+        t`Margin to have free`,
+        leveraged
+          ? t`${worth} at 1:${fmtNumber(marginLeverage)} for the largest position, more than the budget. The account has to have that much free, or the broker refuses it.`
+          : t`No leverage given. The largest position is worth ${worth}, ${fmtShort(largestMargin / budget, 1)} times the budget: the account has to have its margin free, or the broker refuses it.`,
+      ],
+    ]
+  }
+  if (unaffordableOpens > 0)
+    return [
+      [
+        t`Leverage needed`,
+        t`At 1:${fmtNumber(marginLeverage)} a broker refuses openings that need more margin than all the money, so they are left out: ${fmtCount(unaffordableOpens)}. The largest opening needed 1:${fmtCount(leverageNeeded)}.`,
+      ],
+    ]
+  if (leveraged || leverageNeeded <= 1) return []
+  return [
+    [
+      t`Leverage needed`,
+      t`At least 1:${fmtCount(leverageNeeded)} for the largest position. No leverage given, so every opening counts; a broker that gives less refuses it. Give a leverage to leave those out.`,
+    ],
+  ]
+}
+
 /** What the closed trades say beyond the win rate. */
 function tradeRows(r: DeviceResult, cur: string): [label: string, value: string][] {
   const t = r.analysis!.trades
@@ -164,7 +202,9 @@ function tradeRows(r: DeviceResult, cur: string): [label: string, value: string]
     ['Expectancy', `${fmtSignedPercent(t.expectancyReturn * 100)} a trade, per position`],
     ['Long and short', `${fmtSignedMoney(t.longProfitLoss, cur)} long, ${fmtSignedMoney(t.shortProfitLoss, cur)} short`],
   ]
-  if (r.analysis!.skippedOpens) rows.push(['Skipped opens', `${fmtCount(r.analysis!.skippedOpens)} open signals found ${r.sizing.method === 'Risk' ? 'no room, not enough money or no usable stop' : 'no room in the budget'}`])
+  // Those left out for their margin are said with the leverage they needed (neededRows).
+  const skipped = (r.analysis!.skippedOpens ?? 0) - (r.analysis!.exposure.unaffordableOpens ?? 0)
+  if (skipped > 0) rows.push(['Skipped opens', `${fmtCount(skipped)} open signals found ${r.sizing.method === 'Risk' ? 'no room, not enough money or no usable stop' : 'no room in the budget'}`])
   if (t.impliedPrecision != null)
     rows.push([
       'Win rate needed',
