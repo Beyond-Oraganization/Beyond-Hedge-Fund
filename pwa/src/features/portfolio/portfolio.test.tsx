@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBot } from '../../../mock-bot/bot.mjs'
 import { createClients } from '../../../mock-bot/clients.mjs'
 import { createMenu } from '../../../mock-bot/menu.mjs'
@@ -75,6 +75,10 @@ function show(element: ReactElement) {
     </QueryClientProvider>,
   )
 }
+
+// Noon: what the sample account did two hours ago is today's then. Between 00:00 and 02:00 UTC it was yesterday's.
+beforeEach(() => void vi.setSystemTime(new Date().setUTCHours(12, 0, 0, 0)))
+afterEach(() => void vi.useRealTimers())
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
