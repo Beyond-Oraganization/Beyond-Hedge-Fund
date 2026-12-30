@@ -6,6 +6,7 @@ import { Section, Skeleton } from '../../components/ui.tsx'
 import { useMarkets, useStrategies } from '../../hooks/data.ts'
 import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, type Column } from '../../shared/ui/index.ts'
 import { initialConfig, toInput, validateConfig, type StrategyConfig } from '../../strategy/config.ts'
+import { marketWords } from '../../strategy/pairs.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
 import { menuAddArgs, offered, RISKS, riskWord, sizingWords, useMenu, type MenuSetup, type Risk } from './menu.ts'
 
@@ -161,7 +162,7 @@ export default function MenuEditor() {
   const columns: Column<MenuSetup>[] = [
     { key: 'name', header: 'Setup', card: 'title', wrap: true, render: (s) => <span><strong>{s.name}</strong> <span className="k-feed-account">#{s.id}</span></span> },
     { key: 'risk', header: 'Risk', render: (s) => riskWord(s.risk) },
-    { key: 'market', header: 'Market', render: (s) => `${s.market} · ${s.strategy}` },
+    { key: 'market', header: 'Market', render: (s) => `${marketWords(s.market, s.against)} · ${s.strategy}` },
     { key: 'sizing', header: 'Sizing', wrap: true, render: (s) => sizingWords(s.sizing) },
     { key: 'state', header: 'State', render: (s) => (s.withdrawn ? <Badge tone="neutral">Withdrawn</Badge> : <Badge tone="ok">Offered</Badge>) },
   ]

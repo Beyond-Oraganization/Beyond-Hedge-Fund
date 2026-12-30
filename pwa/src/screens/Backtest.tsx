@@ -17,12 +17,14 @@ import {
 } from '../backtest/runs.ts'
 import { clearRuns, loadDetails, loadRuns, saveRun } from '../backtest/saved.ts'
 import {
+  againstRequest,
   conditionErrors,
   conditionsRequest,
   costsKey,
   costsPart,
   isPlain,
   NO_CONDITIONS,
+  ofOneMarket,
   quoteOf,
   routeWords,
   storedMarkets,
@@ -31,13 +33,13 @@ import {
 } from '../backtest/conditions.ts'
 import {
   planRoute,
-  prepareCandles,
   prepareConversion,
   prepareKelly,
+  prepareMarkets,
   prepareWords,
   type PreparePhase,
 } from '../backtest/prepare.ts'
-import { useMarketCosts } from '../backtest/useMarketCosts.ts'
+import { rememberSecond, useMarketCosts, useSecondCosts } from '../backtest/useMarketCosts.ts'
 import { BacktestTabs } from '../components/backtest/BacktestTabs.tsx'
 import { ConditionsFields } from '../components/backtest/ConditionsFields.tsx'
 import { FailurePanel } from '../components/Answer.tsx'
@@ -70,6 +72,7 @@ import {
   validateConfig,
   type StrategyConfig,
 } from '../strategy/config.ts'
+import { marketWords } from '../strategy/pairs.ts'
 import { amountError, TYPE_AN_AMOUNT } from '../words.ts'
 
 const dateOrNull = (text: string) => (text ? Date.parse(`${text}T00:00:00Z`) : null)
@@ -104,8 +107,10 @@ function withLinkedSetup(config: StrategyConfig, params: URLSearchParams): Strat
   })
   const rules = params.getAll('rule')
   const weekends = params.get('weekends')
+  const against = params.get('against')
   return {
     ...config,
+    ...(against && config.against != null ? { against } : {}),
     params: { ...config.params, ...Object.fromEntries(set) },
     rules: rules.length ? rules : config.rules,
     ...(weekends ? { weekends: weekends !== 'off' } : {}),
@@ -118,10 +123,12 @@ const newSeed = () => Math.floor(Math.random() * 2 ** 31)
 /** "sample on XAUUSD 1h". */
 const titleOf = (run: SavedRun) =>
   isDeviceRun(run)
-    ? `${run.result.strategy} on ${run.result.market.symbol} ${run.result.market.interval}`
+    ? `${run.result.strategy} on ${marketOf(run)}`
     : `${run.report.strategy} on ${run.report.market}`
 const marketOf = (run: SavedRun) =>
-  isDeviceRun(run) ? `${run.result.market.symbol} ${run.result.market.interval}` : run.report.market
+  isDeviceRun(run)
+    ? marketWords(`${run.result.market.symbol} ${run.result.market.interval}`, run.result.against?.symbol)
+    : run.report.market
 
 export default function Backtest() {
   const { connection } = useBot()
@@ -180,7 +187,14 @@ export default function Backtest() {
   const remember = useMarketCosts(connection?.id, marketSymbol || undefined, (costs) =>
     setConditions((form) => ({ ...form, ...costs })),
   )
-  const routeKey = conditions.currency && marketSymbol ? `${marketSymbol}:${conditions.currency}` : ''
+  const definition = definitions?.find((d) => d.name === draft?.strategy)
+  // A pair is measured in the balance's own money, whatever its two markets are priced in, and has no alternative histories.
+  const pair = Boolean(definition?.against)
+  const second = pair ? draft?.against || undefined : undefined
+  const rememberAgainst = useSecondCosts(connection?.id, second, (costs) =>
+    setConditions((form) => ({ ...form, ...costs })),
+  )
+  const routeKey = !pair && conditions.currency && marketSymbol ? `${marketSymbol}:${conditions.currency}` : ''
   useEffect(() => {
     if (!routeKey || !stored.length) return
     let current = true
@@ -210,7 +224,6 @@ export default function Backtest() {
     if (connection) void loadRuns(connection.id).then(setSaved)
   }, [connection])
 
-  const definition = definitions?.find((d) => d.name === draft?.strategy)
   const errors = useMemo(() => {
     const found = draft ? validateConfig(draft, definition) : {}
     const unusable = amountError(balance, 'The starting balance must be above 0.', TYPE_AN_AMOUNT)
@@ -232,10 +245,10 @@ export default function Backtest() {
   /** Asks the bot for its Kelly when the sizing needs it, brings this device's candles up to date, then backtests here. */
   const start = async () => {
     if (!draft || !connection || Object.keys(errors).length || Object.keys(costErrors).length) return
-    if (conditions.currency && routeShown && !routeShown.ok) return
+    if (!pair && conditions.currency && routeShown && !routeShown.ok) return
     const input = toInput(draft, definition, rows ?? [])
-    const market = `${input.symbol} ${input.interval}`
-    const asked = Number(scenarios)
+    const asked = pair ? 0 : Number(scenarios)
+    const used = pair ? { ...conditions, currency: '' } : ofOneMarket(conditions)
     const money = readAmount(balance).value!
     const controller = new AbortController()
     stop.current = controller
@@ -245,14 +258,15 @@ export default function Backtest() {
       const preparing = { signal: controller.signal, onPhase: setPhase }
       // Kelly first: working it out, the bot may fetch weekends its history lacked, which the copy below then takes.
       const { kelly, weekendsNote: kellyNote } = await prepareKelly(input, read, preparing)
-      const candles = await prepareCandles(connection.id, market, read, preparing)
+      const { candles, against } = await prepareMarkets(connection.id, input, read, preparing)
       void remember(conditions)
+      void rememberAgainst(conditions)
       const { conversion, columns } = await prepareConversion(
         engine(),
         connection.id,
         read,
         input.symbol,
-        conditions.currency,
+        used.currency,
         stored,
         preparing,
       )
@@ -269,7 +283,8 @@ export default function Backtest() {
         balance: money,
         from: utc(dateOrNull(from)),
         to: utc(dateOrNull(to)),
-        ...conditionsRequest(conditions, money),
+        ...conditionsRequest(used, money),
+        ...againstRequest(used, against),
         ...(conversion ? { conversion } : {}),
       }
       const answer = await engine().backtest(request, candles, controller.signal, columns)
@@ -308,7 +323,7 @@ export default function Backtest() {
         method,
         result: keep(answer),
         monteCarlo,
-        ...(isPlain(conditions) ? {} : { conditions }),
+        ...(isPlain(used) ? {} : { conditions: used }),
         ...(kellyNote ? { kellyNote } : {}),
       }
       setCurrent(run)
@@ -385,13 +400,17 @@ export default function Backtest() {
                   id={ids.balance}
                   label={conditions.budgeted ? 'Budget' : 'Starting balance'}
                   error={touched ? errors.balance : undefined}
-                  hint={`Simulated; in ${conditions.currency || (quoteOf(marketSymbol) ?? 'the symbol’s quote currency')}.`}
+                  hint={
+                    pair
+                      ? 'Simulated; both symbols together are measured in it, whatever they are priced in.'
+                      : `Simulated; in ${conditions.currency || (quoteOf(marketSymbol) ?? 'the symbol’s quote currency')}.`
+                  }
                 >
                   <AmountInput
                     id={ids.balance}
                     value={balance}
                     onChange={setBalance}
-                    currency={conditions.currency || (quoteOf(marketSymbol) ?? undefined)}
+                    currency={pair ? undefined : conditions.currency || (quoteOf(marketSymbol) ?? undefined)}
                     error={touched ? errors.balance : undefined}
                     describedBy={describedBy(ids.balance, 'hint', touched ? errors.balance : null)}
                   />
@@ -425,9 +444,17 @@ export default function Backtest() {
                 onChange={setConditions}
                 errors={touched ? costErrors : {}}
                 symbol={marketSymbol}
+                against={second}
                 route={routeShown}
+                withCurrency={!pair}
               />
-              <Segmented
+              {pair ? (
+                <p className="hint">
+                  No Monte Carlo here: alternative price histories would take two markets apart that belong together, and a
+                  pair would lose on them whatever it is worth. Judge it by its real history, in parts it was not tuned on.
+                </p>
+              ) : null}
+              {pair ? null : <Segmented
                 name="monte-carlo"
                 legend="Monte Carlo"
                 value={scenarios}
@@ -437,8 +464,8 @@ export default function Backtest() {
                   label: value === '0' ? 'Off' : `${fmtCount(Number(value))} scenarios`,
                 }))}
                 hint="How many alternative price histories of the same dates to backtest the strategy on, each made up at random. 200 take seconds on a computer, longer on a phone."
-              />
-              {scenarios !== '0' ? (
+              />}
+              {!pair && scenarios !== '0' ? (
                 <Segmented
                   name="price-paths"
                   legend="Alternative histories by"
@@ -541,6 +568,7 @@ export default function Backtest() {
                     Each dot is a day: the market’s move across, the strategy’s up, its open positions valued at the
                     day’s close. The slope of the line is beta, how much of the market’s move the strategy carried.
                     Where it crosses the middle line is alpha, what it made on a day the market stood still.
+                    {device.result.against ? ` The market is ${device.result.market.symbol}, the first of the two.` : ''}
                   </p>
                   <MarketBetaChart dots={device.result.dayDots} beta={device.result.marketBeta} />
                 </>
@@ -705,7 +733,9 @@ export default function Backtest() {
                       // Its costs become the market's, so choosing the market (which reads them back) keeps them.
                       void (
                         connection
-                          ? db.set(costsKey(connection.id, run.input.symbol), costsPart(restored))
+                          ? db
+                              .set(costsKey(connection.id, run.input.symbol), costsPart(restored))
+                              .then(() => (run.input.against ? rememberSecond(connection.id, run.input.against, restored) : undefined))
                           : Promise.resolve()
                       ).then(() => {
                         setDraft(known ? applySetup(used, used, known).config : used)

@@ -4,6 +4,7 @@ import { readCopy, updateCopy, type Ask, type CopyInfo } from '../data/candles.t
 import { fmtCount, fmtTime } from '../format.ts'
 import type { Engine } from '../engine/engine.ts'
 import type { CandleColumns, ConversionColumns, ConversionHop } from '../engine/types.ts'
+import { bundleOf } from './combined.ts'
 import { hopsFor, requestHops, type PlannedHop, type StoredMarket } from './conditions.ts'
 import { kellyShare } from './runs.ts'
 
@@ -33,6 +34,25 @@ export async function prepareCandles(connectionId: string, market: string, ask: 
   const candles = await readCopy(connectionId, market)
   if (!candles) throw new Error(`This device has no ${market} candles.`)
   return candles
+}
+
+/**
+ * The candles a run reads, as the engine takes them: its market's, and for a pair the second symbol's after them, counted in
+ * `against` (the bot's ADR 0007).
+ */
+export async function prepareMarkets(
+  connectionId: string,
+  input: Pick<StrategyInput, 'symbol' | 'interval' | 'against'>,
+  ask: Ask,
+  options: Options = {},
+): Promise<{ candles: CandleColumns; against: { symbol: string; count: number } | null }> {
+  const candles = await prepareCandles(connectionId, `${input.symbol} ${input.interval}`, ask, options)
+  if (!input.against) return { candles, against: null }
+  const second = await prepareCandles(connectionId, `${input.against} ${input.interval}`, ask, options)
+  return {
+    candles: bundleOf([{ symbol: input.symbol, interval: input.interval, candles }, { symbol: input.against, interval: input.interval, candles: second }]).candles,
+    against: { symbol: input.against, count: second.time.length },
+  }
 }
 
 /**

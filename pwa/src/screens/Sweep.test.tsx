@@ -29,6 +29,8 @@ let summed: SweepSummaryRequest[] = []
 let planProblem: string | null = null
 /** The mock's strategy takes whole numbers only; with this, its spread takes decimals, as many a strategy's parameter does. */
 let decimalSpread = false
+/** With this, it trades two symbols against each other. */
+let ofTwo = false
 /** What the engine's full run of the chosen trial says it held, over the answer's own. */
 let held: Partial<ExposureSummary> = {}
 
@@ -39,6 +41,7 @@ const server = setupServer(
     const result = await bot.run(args)
     if (decimalSpread && args[0] === 'strategies')
       for (const strategy of result.json as { parameters: { name: string; wholeNumber: boolean }[] }[]) for (const parameter of strategy.parameters) if (parameter.name === 'spread') parameter.wholeNumber = false
+    if (ofTwo && args[0] === 'strategies') for (const strategy of result.json as { against?: string }[]) strategy.against = 'XAGUSD'
     return HttpResponse.json({ command: args.join(' '), elapsedMs: 7, ...result, json: result.json ?? null, ok: result.exitCode === 0 } satisfies CommandResult)
   }),
 )
@@ -101,6 +104,7 @@ async function varyTwelve(user: ReturnType<typeof userEvent.setup>) {
 
 beforeAll(() => server.listen())
 beforeEach(() => {
+  ofTwo = false
   bot = createBot({ ticking: false, seed: 3, addDelayMs: 0 })
   swept = []
   summed = []
@@ -170,6 +174,23 @@ describe('Parameter sweep', () => {
     expect(swept[0]).toMatchObject({ trials: 12, request: { base: { strategy: 'sample', symbol: 'XAUUSD', interval: '1h' }, vary: SWEEP_AXES, holdOut: { sharePercent: 30 }, objective: 'Sharpe', earlierTrials: 0 } })
     expect(summed[0]).toMatchObject({ axes: SWEEP_AXES, markets: [{ label: 'XAUUSD 1h', days: ['2025-01-06', '2025-01-07'], daysPerYear: 261 }] })
     expect(summed[0]!.markets[0]!.trials).toHaveLength(12)
+  })
+
+  it('sweeps two symbols against each other from both markets’ candles, on no other market', async () => {
+    ofTwo = true
+    await bot.run(['market', 'add', 'XAGUSD', '1h'])
+    show()
+    const user = userEvent.setup()
+    await varyTwelve(user)
+    expect(screen.getByLabelText('Against')).toHaveValue('XAGUSD')
+    expect(screen.queryByRole('checkbox', { name: 'EURUSD 4h' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    await screen.findByRole('heading', { name: 'sample on XAUUSD 1h: 12 trials' })
+    const { against } = swept[0]!.request.base
+    expect(against).toMatchObject({ symbol: 'XAGUSD', count: expect.any(Number) })
+    expect(against!.count).toBeGreaterThan(100)
+    expect(screen.getByRole('link', { name: 'Open as backtest' })).toHaveAttribute('href', expect.stringContaining('&against=XAGUSD&'))
   })
 
   it('reports the verdict, the heat map, every trial, the overfitting checks and the chosen trial in full', async () => {

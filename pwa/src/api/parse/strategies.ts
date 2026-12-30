@@ -17,6 +17,8 @@ export type StrategyDefinition = {
   title: string
   description: string
   defaultMarket: { symbol: string; interval: string } | null
+  /** The second symbol of its own market, for a strategy that trades a pair (bot 2.17.0 on); none for one market. */
+  against?: string
   parameters: StrategyParameter[]
   /** Null for a bot from before rules (it has no --json catalog): the app then sends none. */
   rules: StrategyRules | null
@@ -32,6 +34,7 @@ const catalogJson = z.array(
     description: z.string(),
     symbol: z.string().nullish(),
     interval: z.string().nullish(),
+    against: z.string().nullish(),
     parameters: z.array(
       z.object({
         name: z.string().min(1),
@@ -74,6 +77,7 @@ export function parseStrategyCatalog(result: CommandResult): Parsed<StrategyDefi
       title: strategy.title,
       description: strategy.description,
       defaultMarket: strategy.symbol && strategy.interval ? { symbol: strategy.symbol, interval: strategy.interval } : null,
+      ...(strategy.against ? { against: strategy.against } : {}),
       parameters: strategy.parameters.map((p) => ({
         name: p.name,
         default: p.default,

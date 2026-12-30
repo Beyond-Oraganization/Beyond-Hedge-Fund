@@ -12,6 +12,7 @@ import { Banner, Button, ButtonLink, Card, Change, EmptyState, KeyFigure, Stat }
 import { useMenu } from '../menu/menu.ts'
 import { ActivityList } from './ActivityList.tsx'
 import { ClientRead } from './ClientRead.tsx'
+import { marketWords, onceEach } from '../../strategy/pairs.ts'
 import { cashFlowsUnconfirmed, useActivity, usePortfolio, type AccountPortfolio } from './portfolio.ts'
 import { shortDate, ValueChart } from './ValueChart.tsx'
 import { marketName, strategyName } from './words.ts'
@@ -97,9 +98,11 @@ function Running({ valuedAt, logins, nameOf, preview }: { valuedAt: string | nul
   function status(running: OnAccount[], unread: AccountSessions[]) {
     const troubled = running.filter(({ session }) => failing(session))
     const where = (login: string) => (several ? ` on ${nameOf(login)}` : '')
-    return troubled.length ? (
-      <Banner tone="warn" title={`${troubled.length === 1 ? 'A strategy' : `${troubled.length} strategies`} could not trade just now`}>
-        {troubled.map(({ login, session }) => `${strategyName(session, setups)}${where(login)}`).join(', ')}. The fund sees this too and looks after it. Nothing else needs you.
+    // A pair that fails in both of its sessions is one strategy.
+    const names = [...new Set(troubled.map(({ login, session }) => `${strategyName(session, setups)}${where(login)}`))]
+    return names.length ? (
+      <Banner tone="warn" title={`${names.length === 1 ? 'A strategy' : `${names.length} strategies`} could not trade just now`}>
+        {names.join(', ')}. The fund sees this too and looks after it. Nothing else needs you.
       </Banner>
     ) : unread.length ? (
       <Banner
@@ -128,13 +131,13 @@ function Running({ valuedAt, logins, nameOf, preview }: { valuedAt: string | nul
     <Card title="Trading for you" actions={preview ? null : <ButtonLink to="/my-strategies" variant="quiet">Strategies</ButtonLink>}>
       {running.length ? (
         <ul className="k-feed">
-          {running.map(({ login, session }) => (
+          {running.filter(({ login, session }) => onceEach(running.filter((other) => other.login === login).map((other) => other.session)).includes(session)).map(({ login, session }) => (
             <li key={`${login}/${sessionName(session)}`} className="k-running">
               <span className="k-feed-text">
                 <strong>{strategyName(session, setups)}</strong>
                 <span className="k-feed-account">
                   {' '}
-                  · {marketName(session.market.symbol)}, since {shortDate(session.startedAt)}
+                  · {marketWords(marketName(session.market.symbol), session.pair && marketName(session.pair.symbol))}, since {shortDate(session.startedAt)}
                   {several ? ` · ${nameOf(login)}` : ''}
                 </span>
               </span>

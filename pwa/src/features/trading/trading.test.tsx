@@ -117,6 +117,33 @@ describe('A name for a new session', () => {
   })
 })
 
+describe('A strategy that trades two symbols', () => {
+  it('shows both on each of its sessions, and stopping one stops the pair', async () => {
+    const leg = (name: string, symbol: string, other: string, session: string, isFirst: boolean) => ({
+      name, market: { symbol, interval: 'OneHour' }, strategy: 'two', parameters: {}, rules: [], startedAt: '2026-12-01T08:00:00Z', ticks: 3, trades: 2, lastTick: null, lastError: null, lastErrorAt: null,
+      nextTickAt: '2026-12-01T12:00:00Z', pair: { symbol: other, session, isFirst },
+    })
+    const legs = [leg('metals A', 'XAUUSD', 'XAGUSD', 'metals B', false), leg('metals B', 'XAGUSD', 'XAUUSD', 'metals A', true)]
+    const real = bot.run.bind(bot)
+    bot.run = async (args: string[]) => {
+      const result = await real(args[1] === 'stop' ? ['status'] : args)
+      if (args[0] === 'session' && result.json && 'strategies' in (result.json as object)) (result.json as { strategies: unknown[] }).strategies = legs
+      return result
+    }
+    const user = userEvent.setup()
+    show()
+
+    expect(await screen.findByText('XAUUSD 1h against XAGUSD')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '1 strategy trading.' })).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Stop' })[1]!)
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText(/both of its sessions stop/)).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Stop' }))
+
+    await waitFor(() => expect(sent.find((args) => args[1] === 'stop')).toEqual(['trading', 'stop', '--name', 'metals']))
+  })
+})
+
 describe('A budget for a new session', () => {
   it('is checked before starting: the confirmation says what it carries, and the start sends it', async () => {
     const user = userEvent.setup()

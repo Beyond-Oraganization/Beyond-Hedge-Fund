@@ -6,6 +6,7 @@ import {
   type ConditionErrors,
   type ConditionsForm,
   type MarketCosts,
+  type SecondCosts,
 } from '../../backtest/conditions.ts'
 import type { FillAt } from '../../engine/types.ts'
 import { leverageRead } from '../../strategy/leverage.ts'
@@ -38,6 +39,11 @@ const COSTS: { key: keyof MarketCosts; label: string; hint: string }[] = [
   { key: 'swapShort', label: 'Swap short, % a year', hint: 'The same for a short.' },
 ]
 
+const SECOND_COSTS: { key: keyof SecondCosts; label: string; hint: string }[] = [
+  { key: 'againstSpread', label: 'Bid–ask spread', hint: 'Of the second symbol, in its own price’s units.' },
+  { key: 'againstSlippage', label: 'Slippage', hint: 'Of the second symbol, in its own price’s units.' },
+]
+
 /**
  * How much like the broker a backtest trades: the market's costs (remembered on this device per market), when a signal
  * fills, whether it holds no more positions than a live budget, the leverage positions open at, and the currency it is
@@ -48,6 +54,7 @@ export function ConditionsFields({
   onChange,
   errors,
   symbol,
+  against,
   route,
   withCurrency = true,
 }: {
@@ -55,6 +62,8 @@ export function ConditionsFields({
   onChange: (form: ConditionsForm) => void
   errors: ConditionErrors
   symbol: string
+  /** The second symbol, for a strategy that trades a pair. */
+  against?: string
   /** How the chosen currency is reached ("÷ EURUSD 4h"), or why it cannot be; null while unknown or for the market's own. */
   route: { text: string; ok: boolean } | null
   /** False for a leg of a combined backtest, whose currency is the combined one. */
@@ -107,7 +116,26 @@ export function ConditionsFields({
               </Field>
             )
           })}
+          {against
+            ? SECOND_COSTS.map(({ key, label, hint }) => {
+                const id = `${base}-${key}`
+                return (
+                  <Field key={key} id={id} label={`${label}, ${against}`} hint={hint} error={errors[key]}>
+                    <ReadInput
+                      id={id}
+                      placeholder="0"
+                      value={form[key] ?? ''}
+                      onChange={(typed) => set({ [key]: typed })}
+                      understood={numberWords(form[key] ?? '')}
+                      error={errors[key]}
+                      describedBy={describedBy(id, hint, errors[key])}
+                    />
+                  </Field>
+                )
+              })
+            : null}
         </div>
+        {against ? <p className="hint">The commission and the swaps are percents and count for both symbols.</p> : null}
         <Segmented
           name={`${base}-fill`}
           legend="Fill at"

@@ -6,7 +6,7 @@ import { readAmount, readDecimal, readList, readWhole, roundTo, type ReadList } 
 import { fmtCount } from '../format.ts'
 import { db } from '../state/db.ts'
 import { amountError, listWords, TYPE_AN_AMOUNT } from '../words.ts'
-import { conditionsRequest, readNumber, type ConditionsForm } from './conditions.ts'
+import { againstRequest, conditionsRequest, readNumber, type ConditionsForm } from './conditions.ts'
 import type { PreparedConversion } from './prepare.ts'
 
 /**
@@ -153,6 +153,8 @@ export function sweepRequest(
   conversion: PreparedConversion['conversion'],
   earlierTrials: number,
   heatMap: { x: string; y: string } | null,
+  /** A pair's second symbol, with its candles counted. */
+  against: { symbol: string; count: number } | null = null,
 ): SweepRequest {
   const balance = readAmount(form.balance).value ?? 1000
   const base: EngineRequest = {
@@ -167,6 +169,7 @@ export function sweepRequest(
     from: form.from ? `${form.from}T00:00:00` : null,
     to: form.to ? `${form.to}T00:00:00` : null,
     ...conditionsRequest({ ...conditions, currency: '' }, balance),
+    ...againstRequest(conditions, against),
     ...(conversion ? { conversion } : {}),
   }
   const drawdown = readDecimal(form.maxDrawdown)

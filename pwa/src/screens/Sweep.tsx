@@ -12,8 +12,9 @@ import {
   storedMarkets,
   type ConditionsForm,
   type MarketCosts,
+  ofOneMarket,
 } from '../backtest/conditions.ts'
-import { prepareCandles, prepareConversion, prepareWords, type PreparePhase } from '../backtest/prepare.ts'
+import { prepareConversion, prepareMarkets, prepareWords, type PreparePhase } from '../backtest/prepare.ts'
 import { keep, weekendWords, type DeviceRun } from '../backtest/runs.ts'
 import {
   addToTrialLog,
@@ -50,7 +51,7 @@ import {
   type SweepWork,
   type VaryForm,
 } from '../backtest/sweep.ts'
-import { useMarketCosts } from '../backtest/useMarketCosts.ts'
+import { useMarketCosts, useSecondCosts } from '../backtest/useMarketCosts.ts'
 import { FailurePanel } from '../components/Answer.tsx'
 import { BacktestTabs } from '../components/backtest/BacktestTabs.tsx'
 import { ConditionsFields } from '../components/backtest/ConditionsFields.tsx'
@@ -102,8 +103,8 @@ function phaseWords(phase: Phase): string {
 const now = () => Date.now()
 
 /** "/backtest?strategy=…&market=…&set=…&rule=…": the chosen trial on the one-strategy screen. */
-function backtestLink(strategy: string, market: string, parameters: Record<string, number>, rules: string[], weekends?: boolean) {
-  const query = new URLSearchParams({ strategy, market })
+function backtestLink(strategy: string, market: string, parameters: Record<string, number>, rules: string[], weekends?: boolean, against?: string) {
+  const query = new URLSearchParams({ strategy, market, ...(against ? { against } : {}) })
   for (const [name, value] of Object.entries(parameters)) query.append('set', `${name}=${asTyped(value)}`)
   for (const rule of rules) query.append('rule', rule)
   if (weekends != null) query.append('weekends', weekends ? 'on' : 'off')
@@ -207,7 +208,11 @@ export default function Sweep() {
   const { counts, axes: axesNow, errors: varyErrors } = readVary(vary, definition?.parameters ?? [])
   const ruleSets = 1 + extraRules.length
   const trials = trialCount(counts, ruleSets)
-  const marketList = draft ? [draft.market, ...extraMarkets.filter((market) => market !== draft.market)] : []
+  // A pair is swept alone: another market would need a second symbol of its own.
+  const pair = Boolean(definition?.against)
+  const second = pair ? draft?.against || undefined : undefined
+  const marketList = draft ? [draft.market, ...(pair ? [] : extraMarkets.filter((market) => market !== draft.market))] : []
+  const rememberAgainst = useSecondCosts(connection?.id, second, (costs) => setConditions((current) => ({ ...current, ...costs })))
   const workOn = (list: string[]): SweepWork => ({
     trials,
     candles: list.map((market) => {
@@ -253,6 +258,7 @@ export default function Sweep() {
         ),
       ]
       void remember(conditions)
+      void rememberAgainst(conditions)
       const earlierTrials = form.countEarlier ? earlier : 0
       let first: SweepRequest | null = null
       const axes = axesNow()
@@ -261,7 +267,7 @@ export default function Sweep() {
       const costsOf = new Map<string, ConditionsForm>()
       for (const market of marketList) {
         const [symbol = ''] = market.split(' ')
-        const costs = market === draft.market ? conditions : { ...conditions, ...((await db.get<MarketCosts>(costsKey(connection.id, symbol))) ?? NO_COSTS) }
+        const costs = market === draft.market ? (pair ? conditions : ofOneMarket(conditions)) : { ...conditions, ...((await db.get<MarketCosts>(costsKey(connection.id, symbol))) ?? NO_COSTS) }
         if (Object.keys(conditionErrors(costs)).length)
           return setProblem(`The costs remembered for ${symbol} cannot be read: choose that market above, and correct them under Costs and conditions.`)
         costsOf.set(market, costs)
@@ -273,13 +279,13 @@ export default function Sweep() {
           signal: controller.signal,
           onPhase: (step: PreparePhase) => setPhase({ ...step, label: market }),
         }
-        const candles = await prepareCandles(connection.id, market, read, preparing)
+        const { candles, against } = await prepareMarkets(connection.id, { symbol, interval, against: input.against }, read, preparing)
         const { conversion, columns } = await prepareConversion(
           engine(),
           connection.id,
           read,
           symbol,
-          conditions.currency,
+          pair ? '' : conditions.currency,
           stored,
           preparing,
         )
@@ -292,6 +298,7 @@ export default function Sweep() {
           conversion,
           earlierTrials,
           heatAxes,
+          against,
         )
         if (!first) {
           first = request
@@ -366,13 +373,13 @@ export default function Sweep() {
       if (chosen) {
         setPhase({ step: 'chosen' })
         const request = { ...first.base, parameters: chosen.parameters, rules: sets[chosen.ruleSet] }
-        const candles = await prepareCandles(connection.id, draft.market, read, {})
+        const { candles } = await prepareMarkets(connection.id, input, read)
         const conversion = await prepareConversion(
           engine(),
           connection.id,
           read,
           marketSymbol,
-          conditions.currency,
+          pair ? '' : conditions.currency,
           stored,
         )
         const answer = await engine().backtest(request, candles, controller.signal, conversion.columns)
@@ -461,7 +468,7 @@ export default function Sweep() {
                 ))}
               </fieldset>
               <RuleSets definition={definition} extra={extraRules} onChange={setExtraRules} />
-              <fieldset className="stack-sm">
+              {pair ? null : <fieldset className="stack-sm">
                 <legend className="h3">Markets</legend>
                 <p className="hint">
                   The same trials on other markets too: settings that do well on several are far more believable than
@@ -486,7 +493,7 @@ export default function Sweep() {
                       </label>
                     ))}
                 </div>
-              </fieldset>
+              </fieldset>}
               <div className="form-grid">
                 <Field id={ids.balance} label="Starting balance" error={touched ? errors.balance : undefined}>
                   <AmountInput
@@ -637,7 +644,9 @@ export default function Sweep() {
                 onChange={setConditions}
                 errors={touched ? costErrors : {}}
                 symbol={marketSymbol}
+                against={second}
                 route={null}
+                withCurrency={!pair}
               />
               <label className="check" htmlFor={ids.earlier}>
                 <input
@@ -965,6 +974,7 @@ function SweepSections({ sweep, chosenRun }: { sweep: SavedSweep; chosenRun: Dev
                       chosen.parameters,
                       sweep.request.ruleSets?.[chosen.ruleSet] ?? sweep.request.base.rules ?? [],
                       sweep.request.base.weekends,
+                      sweep.request.base.against?.symbol,
                     )}
                   >
                     Open as backtest

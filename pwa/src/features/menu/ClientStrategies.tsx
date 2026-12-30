@@ -13,6 +13,7 @@ import { Badge, Banner, Button, Card, Change, EmptyState, PageHeader } from '../
 import { AccountSwitch } from '../accounts/AccountSwitch.tsx'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
 import { inSentence, marketName, strategyName } from '../portfolio/words.ts'
+import { marketWords, onceEach, strategyOf } from '../../strategy/pairs.ts'
 import { readBudget, readCheck, type StartCheck } from '../trading/check.ts'
 import { newestBySetup, testedWords, usePublished, type PublishedBacktest } from '../published/published.ts'
 import { riskWord, sizingWords, useMenu, type MenuSetup } from './menu.ts'
@@ -33,7 +34,7 @@ function Running({ session, account, where, menu }: { session: TradingSessionSta
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const name = sessionName(session)
+  const name = strategyOf(session)
   const shown = strategyName(session, menu)
   const spoken = `${inSentence(shown)}${where ? ` on ${where}` : ''}`
   const budget = session.budget
@@ -57,7 +58,7 @@ function Running({ session, account, where, menu }: { session: TradingSessionSta
         {open ? <Badge tone="neutral">{open === 1 ? '1 trade open' : `${open} trades open`}</Badge> : null}
       </div>
       <p className="k-hint">
-        {marketName(session.market.symbol)} · since {day(session.startedAt)}
+        {marketWords(marketName(session.market.symbol), session.pair && marketName(session.pair.symbol))} · since {day(session.startedAt)}
         {budget ? ` · budget ${fmtMoney(budget.amount, budget.currency)}` : ''} · {session.trades === 1 ? '1 trade' : `${session.trades} trades`}
       </p>
       {budget?.results != null ? (
@@ -286,7 +287,7 @@ function RunningOn({ logins, several, nameOf, menu }: { logins: string[]; severa
   const reads = useAccountSessions(logins)
   const list = (login: string, running: TradingSessionState[]) => (
     <ul className="k-strategies">
-      {running.map((session) => (
+      {onceEach(running).map((session) => (
         <Running key={sessionName(session)} session={session} account={login} where={several ? nameOf(login) : null} menu={menu} />
       ))}
     </ul>

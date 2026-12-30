@@ -53,6 +53,9 @@ export const STOPPED: StrategyDefinition = {
   },
 }
 
+/** One that trades two symbols against each other: made up like the others, and its logic is its code, so it has no rules. */
+export const PAIR: StrategyDefinition = { ...SAMPLE, name: 'two', title: 'Sample of two', against: 'XAGUSD', rules: null }
+
 /** A strategy of a bot from before rules. */
 export const LEGACY: StrategyDefinition = { ...SAMPLE, name: 'old', rules: null, sizing: null, parameters: [...SAMPLE.parameters, { name: 'trigger', default: 1, min: 1, max: 10, meaning: 'Band', whole: true }] }
 

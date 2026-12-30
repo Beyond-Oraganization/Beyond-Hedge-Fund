@@ -25,13 +25,14 @@ import {
 } from '../backtest/combined.ts'
 import { costsKey, costsPart, CURRENCIES, NO_CONDITIONS, storedMarkets } from '../backtest/conditions.ts'
 import {
-  prepareCandles,
+  prepareMarkets,
   prepareConversion,
   prepareKelly,
   prepareWords,
   type PreparePhase,
 } from '../backtest/prepare.ts'
-import { useMarketCosts } from '../backtest/useMarketCosts.ts'
+import { rememberSecond, useMarketCosts, useSecondCosts } from '../backtest/useMarketCosts.ts'
+import { marketWords } from '../strategy/pairs.ts'
 import { FailurePanel } from '../components/Answer.tsx'
 import { BacktestTabs } from '../components/backtest/BacktestTabs.tsx'
 import {
@@ -152,6 +153,9 @@ export default function CombinedBacktest() {
       setEditing({ leg: { id: newId(), label: '', config, budget: '1000', conditions: NO_CONDITIONS }, isNew: true })
   }
 
+  // A leg that trades a pair has no alternative histories, so neither has the whole.
+  const pairs = legs.some((leg) => leg.config.against != null)
+
   /** Backtests every leg on this device, each in the combined currency, then adds them up. */
   const start = async () => {
     setTouched(true)
@@ -175,21 +179,22 @@ export default function CombinedBacktest() {
         }
         // Kelly first: working it out, the bot may fetch weekends its history lacked, which the copy below then takes.
         const { kelly, weekendsNote } = await prepareKelly(input, read, preparing)
-        const candles = await prepareCandles(connection.id, `${input.symbol} ${input.interval}`, read, preparing)
+        const { candles, against } = await prepareMarkets(connection.id, input, read, preparing)
         void db.set(costsKey(connection.id, input.symbol), costsPart(leg.conditions))
+        if (input.against) void rememberSecond(connection.id, input.against, leg.conditions)
         const { conversion, columns, markets: hops } = await prepareConversion(
           engine(),
           connection.id,
           read,
           input.symbol,
-          form.currency,
+          against ? '' : form.currency,
           stored,
           preparing,
         ).catch((error: Error) => {
           throw new Error(`${name}: ${error.message}`)
         })
         kellyNotes.push(weekendsNote)
-        jobs.push({ request: legRequest(leg, input, kelly, form, conversion), candles, conversion: columns })
+        jobs.push({ request: legRequest(leg, input, kelly, form, conversion, against), candles, conversion: columns })
         bundled.push({ symbol: input.symbol, interval: input.interval, candles }, ...hops)
       }
 
@@ -208,7 +213,7 @@ export default function CombinedBacktest() {
       const requests: EngineRequest[] = jobs.map((job) => job.request)
       const combined = await engine().combine(combineRequest(form, legs, ran, requests), controller.signal)
       if (!combined.ok) return setProblem(combined.error.message)
-      const scenarios = Number(form.scenarios)
+      const scenarios = pairs ? 0 : Number(form.scenarios)
       let monteCarlo: CombinedRun['monteCarlo'] = null
       if (scenarios) {
         setPhase({ step: 'scenarios', done: 0, total: scenarios })
@@ -421,7 +426,13 @@ export default function CombinedBacktest() {
                   />
                 </Field>
               </div>
-              <Segmented
+              {pairs ? (
+                <p className="hint">
+                  No Monte Carlo while a leg trades two symbols against each other: alternative histories would take apart what
+                  belongs together, and that leg would lose on them whatever it is worth.
+                </p>
+              ) : null}
+              {pairs ? null : <Segmented
                 name="combined-monte-carlo"
                 legend="Monte Carlo"
                 value={form.scenarios}
@@ -431,8 +442,8 @@ export default function CombinedBacktest() {
                   label: value === '0' ? 'Off' : `${fmtCount(Number(value))} scenarios`,
                 }))}
                 hint="How many alternative histories of the same dates to backtest every leg on, all the markets made together. Each scenario replays every leg: 100 take about 15 seconds on a computer, longer on a phone."
-              />
-              {form.scenarios !== '0' ? (
+              />}
+              {!pairs && form.scenarios !== '0' ? (
                 <Segmented
                   name="combined-price-paths"
                   legend="Alternative histories by"
@@ -681,6 +692,16 @@ function LegSheet({
     }
     setDraft((current) => ({ ...current, conditions: { ...current.conditions, ...costs } }))
   })
+  const second = definition?.against ? draft.config.against || undefined : undefined
+  // As for the first: a saved leg keeps the costs it was given.
+  const firstSecond = useRef(!isNew)
+  useSecondCosts(connectionId, second, (costs) => {
+    if (firstSecond.current) {
+      firstSecond.current = false
+      return
+    }
+    setDraft((current) => ({ ...current, conditions: { ...current.conditions, ...costs } }))
+  })
   const configErrors = validateConfig(draft.config, definition)
   const errors = legErrors(draft, others)
   const shown = touched ? errors : {}
@@ -707,7 +728,7 @@ function LegSheet({
         <Field
           id={ids.label}
           label="Name (optional)"
-          hint={`“${draft.config.strategy} on ${draft.config.market}” when empty.`}
+          hint={`“${draft.config.strategy} on ${marketWords(draft.config.market, second)}” when empty.`}
           error={shown.label}
         >
           <input
@@ -746,6 +767,7 @@ function LegSheet({
           onChange={(conditions) => setDraft({ ...draft, conditions })}
           errors={shown}
           symbol={symbol}
+          against={second}
           route={null}
           withCurrency={false}
         />

@@ -13,6 +13,8 @@ export type Mode = 'demo' | 'live'
 export type StrategyInput = {
   strategy: string
   symbol: string
+  /** The second symbol of a pair (bot 2.17.0 on), read at the same interval; none for a strategy of one market. */
+  against?: string
   /** Interval code, e.g. "1h". */
   interval: string
   params: Record<string, number>
@@ -40,10 +42,11 @@ export function utcArg(value: Date | number | string): string {
   return date.toISOString().slice(0, 19)
 }
 
-const strategyArgs = ({ strategy, symbol, interval, params, rules = [], weekends }: StrategyInput) => [
+const strategyArgs = ({ strategy, symbol, against, interval, params, rules = [], weekends }: StrategyInput) => [
   strategy,
   '--symbol',
   symbol,
+  ...(against ? ['--against', against] : []),
   '--interval',
   interval,
   ...Object.entries(params).flatMap(([name, value]) => ['--set', `${name}=${plainNumber(value)}`]),

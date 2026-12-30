@@ -145,6 +145,8 @@ export const SessionSchema = z.object({
       leverage: str.optional(),
       // Where its signals come from when that is another account's broker (bot 2.13.0); none from a bot before.
       data: z.object({ from: str, broker: str, market }).nullish(),
+      // One leg of a pair (bot 2.17.0): the session that trades the other.
+      pair: z.object({ symbol: str, session: str, isFirst: z.boolean() }).nullish(),
     }),
   ),
   system: z.object({

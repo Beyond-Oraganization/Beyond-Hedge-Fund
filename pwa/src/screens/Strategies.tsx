@@ -3,6 +3,7 @@ import { DataTable } from '../components/DataTable.tsx'
 import { ScreenHead } from '../components/ScreenHead.tsx'
 import { ButtonLink, Pill, Section } from '../components/ui.tsx'
 import { useStrategies } from '../hooks/data.ts'
+import { marketWords } from '../strategy/pairs.ts'
 
 export default function Strategies() {
   const strategies = useStrategies()
@@ -23,7 +24,7 @@ export default function Strategies() {
                       <p className="label mute">Strategy</p>
                       <div className="pills">
                         <Pill tone="solid">{definition.name}</Pill>
-                        {market ? <Pill>{market}</Pill> : null}
+                        {market ? <Pill>{marketWords(market, definition.against)}</Pill> : null}
                       </div>
                     </div>
                     <div className="stack">

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { marketLabel } from '../api/intervals.ts'
+import { sessionName } from '../api/session.ts'
 import type { OrderSide, SessionSnapshot, TradingSessionState } from '../api/types.ts'
 import { toast } from '../components/Toasts.tsx'
 import { fmtNumber, fmtPrice, fmtSignedMoney } from '../format.ts'
 import { useSettings } from '../state/settings.ts'
+import { onceEach } from '../strategy/pairs.ts'
 import { say, t } from '../language/index.ts'
 
 /** A system notification while the app runs in the background (asked for in Settings only), plus the toast. */
@@ -24,7 +26,8 @@ async function notify(title: string, body: string, tone: 'info' | 'success' | 'e
 const opened = (market: string, side: OrderSide) =>
   side === 'Buy' ? t`${market}: opened buy` : side === 'Sell' ? t`${market}: opened sell` : t`${market}: opened ${side.toLowerCase()}`
 
-const same = (a: TradingSessionState, b: TradingSessionState) => marketLabel(a.market) === marketLabel(b.market) && a.strategy === b.strategy
+// By name as well: several strategies can trade one market, and two pairs often share a symbol.
+const same = (a: TradingSessionState, b: TradingSessionState) => marketLabel(a.market) === marketLabel(b.market) && a.strategy === b.strategy && sessionName(a) === sessionName(b)
 
 /**
  * Compares each new snapshot with the one before: there is no push channel from the bot, so this is how trades,
@@ -60,8 +63,9 @@ export function useSnapshotAlerts(snapshot: SessionSnapshot | null) {
       if (session.lastError && session.lastErrorAt !== old?.lastErrorAt)
         void notify(t`${marketLabel(session.market)}: a tick failed`, say(session.lastError), 'error')
     }
-    for (const old of before.strategies)
-      if (!snapshot.strategies.some((s) => same(s, old))) void notify(t`${marketLabel(old.market)} stopped trading`, t`${old.strategy} is no longer running.`, 'info')
+    // A pair's two sessions stop as one strategy.
+    for (const old of onceEach(before.strategies.filter((s) => !snapshot.strategies.some((now) => same(now, s)))))
+      void notify(t`${old.pair ? `${marketLabel(old.market)} / ${old.pair.symbol}` : marketLabel(old.market)} stopped trading`, t`${old.strategy} is no longer running.`, 'info')
 
     if (before.system.broker.isConnected && !snapshot.system.broker.isConnected)
       void notify(t`Broker disconnected`, snapshot.system.broker.lastError ? say(snapshot.system.broker.lastError) : t`The bot lost its connection to the broker.`, 'error')

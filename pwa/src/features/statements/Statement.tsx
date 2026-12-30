@@ -4,6 +4,7 @@ import { fmtMoney, fmtSignedMoney } from '../../format.ts'
 import { Banner, Button, ButtonLink, Change, DataTable, type Column } from '../../shared/ui/index.ts'
 import { useTitle } from '../../hooks/env.ts'
 import { ClientRead } from '../portfolio/ClientRead.tsx'
+import { plural } from '../../words.ts'
 import { isMonth, monthName, useStatement, type AccountStatement, type Statement as StatementData, type StatementStrategy, type StatementTrade } from './statements.ts'
 
 /** "31 Oct 2026". */
@@ -127,10 +128,13 @@ function AccountDetail({ account, named, statement }: { account: AccountStatemen
       {account.tradeList.length ? (
         <section className="k-statement-block" aria-label={`${prefix}closed positions`}>
           <h2 className="k-statement-h">
-            {prefix}Positions closed ({account.trades}: {account.wins} with a gain, {account.losses} with a loss)
+            {prefix}
+            {account.tradeList.length > account.trades
+              ? `${account.tradeList.length} positions closed, in ${plural(account.trades, 'trade')} (${account.wins} with a gain, ${account.losses} with a loss)`
+              : `Positions closed (${account.trades}: ${account.wins} with a gain, ${account.losses} with a loss)`}
           </h2>
           <DataTable columns={tradeColumns(currency)} rows={account.tradeList} rowKey={(t, index) => `${t.closedAt}-${index}`} surface="paper" />
-          <p className="k-hint">Results are after the broker’s charges. Altogether: {fmtSignedMoney(account.realized, currency)}.</p>
+          <p className="k-hint">Results are after the broker’s charges. Altogether: {fmtSignedMoney(account.realized, currency)}.{account.tradeList.length > account.trades ? ' A strategy that trades two symbols against each other holds two positions for one trade.' : ''}</p>
         </section>
       ) : null}
 

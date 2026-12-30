@@ -44,6 +44,14 @@ const month = (back: number) => {
 }
 const account = (json: Record<string, unknown>) => (json.accounts as Record<string, unknown>[])[0]!
 
+/** A month in which a pair closed once: two positions, and one trade. */
+const withAPair = (json: Record<string, unknown>) => {
+  const position = { openedAt: '2026-11-03T09:00:00Z', closedAt: '2026-11-03T15:00:00Z', side: 'buy', quantity: 1, entryPrice: 100, strategy: 'metals' }
+  const [first] = json.accounts as Record<string, unknown>[]
+  return { ...json, accounts: [{ ...first, trades: 1, wins: 1, losses: 0, realized: 30, strategies: [{ name: 'metals', trades: 1, wins: 1, losses: 0, result: 30 }],
+    tradeList: [{ ...position, symbol: 'XAUUSD', result: 80 }, { ...position, symbol: 'XAGUSD', side: 'sell', result: -50 }] }] }
+}
+
 let n = 0
 function show(path: string, element = <Statement />) {
   const id = `statements-${++n}`
@@ -192,4 +200,13 @@ describe('reading a statement', () => {
   })
 
   it('names a month', () => expect(monthName('2026-10')).toBe('October 2026'))
+
+  it('says how many trades the positions were, where a strategy held two for one', async () => {
+    change = withAPair
+    show(`/me/statements/${month(1)}`)
+
+    expect(await screen.findByRole('heading', { name: '2 positions closed, in 1 trade (1 with a gain, 0 with a loss)' })).toBeInTheDocument()
+    expect(screen.getByText(/two symbols against each other holds two positions for one trade/)).toBeInTheDocument()
+  })
+
 })

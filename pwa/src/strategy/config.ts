@@ -3,6 +3,7 @@ import type { MarketRow } from '../api/parse/markets.ts'
 import type { SizingCatalog, StrategyDefinition } from '../api/parse/strategies.ts'
 import { asTyped, readAmount, readDecimal, readWhole } from '../language/numbers.ts'
 import { amountError } from '../words.ts'
+import { firstSecond, secondSymbols } from './pairs.ts'
 import { compileRuleSyntax, readRule, type RuleGrammar } from './rules.ts'
 
 /** How big each position is: a sizing method of the bot's catalog (`percent`, `fixed`, `kelly`) and its value, as typed. */
@@ -16,6 +17,8 @@ export type SizingConfig = { method: string; value: string }
 export type StrategyConfig = {
   strategy: string
   market: string
+  /** The second symbol, for a strategy that trades a pair: '' until one is chosen, none for a strategy of one market. */
+  against?: string
   params: Record<string, string>
   rules: string[]
   sizing: SizingConfig | null
@@ -23,7 +26,7 @@ export type StrategyConfig = {
   weekends?: boolean
 }
 
-/** What is wrong with a config, by place: `strategy`, `market`, `param:<name>`, `rules`, `rule:<index>`, `sizing`. */
+/** What is wrong with a config, by place: `strategy`, `market`, `against`, `param:<name>`, `rules`, `rule:<index>`, `sizing`. */
 export type ConfigErrors = Record<string, string>
 export const paramKey = (name: string) => `param:${name}`
 export const ruleKey = (index: number) => `rule:${index}`
@@ -72,10 +75,11 @@ export const tradesWeekends = (markets: MarketRow[], market: string) => markets.
 
 /**
  * What to say about weekends for a config on a market: the switch where the market trades then, and nothing otherwise. Said,
- * not left to defaults: the engine goes by the market's name and the bot by its broker.
+ * not left to defaults: the engine goes by the market's name and the bot by its broker. A pair trades then when both of its
+ * symbols do: it is compared only while both are open.
  */
-export const weekendsFor = (config: Pick<StrategyConfig, 'weekends'>, markets: MarketRow[], market: string) =>
-  tradesWeekends(markets, market) ? (config.weekends ?? true) : undefined
+export const weekendsFor = (config: Pick<StrategyConfig, 'weekends' | 'against'>, markets: MarketRow[], market: string) =>
+  tradesWeekends(markets, market) && (!config.against || tradesWeekends(markets, `${config.against} ${market.split(' ')[1]}`)) ? (config.weekends ?? true) : undefined
 
 /** The market to start from: the one asked for, else the strategy's own, else the first stored one. */
 function marketFor(definition: StrategyDefinition, markets: MarketRow[], preferred?: { symbol?: string | null; interval?: string | null }): string {
@@ -88,12 +92,26 @@ function marketFor(definition: StrategyDefinition, markets: MarketRow[], preferr
 export function initialConfig(definitions: StrategyDefinition[], markets: MarketRow[], preferred?: { symbol?: string | null; interval?: string | null; strategy?: string | null }): StrategyConfig | null {
   const definition = definitions.find((d) => d.name === preferred?.strategy) ?? definitions[0]
   if (!definition) return null
-  return { strategy: definition.name, market: marketFor(definition, markets, preferred), params: defaultParams(definition), rules: defaultRules(definition), sizing: defaultSizing(definition.sizing) }
+  const market = marketFor(definition, markets, preferred)
+  return { strategy: definition.name, market, ...secondOf(definition, markets, market), params: defaultParams(definition), rules: defaultRules(definition), sizing: defaultSizing(definition.sizing) }
+}
+
+/** The second symbol a config begins with, where its strategy has one. */
+function secondOf(definition: StrategyDefinition | undefined, markets: MarketRow[], market: string): Pick<StrategyConfig, 'against'> {
+  const against = firstSecond(definition, markets, market)
+  return against == null ? {} : { against }
+}
+
+/** Another market: the second symbol stays while it is stored at the new market's interval, and is not the market itself. */
+export function withMarket(config: StrategyConfig, definition: StrategyDefinition | undefined, markets: MarketRow[], market: string): StrategyConfig {
+  const { against, ...rest } = config
+  return { ...rest, market, ...(against && definition?.against && secondSymbols(markets, market).includes(against) ? { against } : secondOf(definition, markets, market)) }
 }
 
 /** Another strategy: its defaults, on the same market, sized as before (sizing is the session's, not the strategy's). */
-export const withStrategy = (config: StrategyConfig, definition: StrategyDefinition): StrategyConfig => ({
+export const withStrategy = ({ against: _, ...config }: StrategyConfig, definition: StrategyDefinition, markets: MarketRow[] = []): StrategyConfig => ({
   ...config,
+  ...secondOf(definition, markets, config.market),
   strategy: definition.name,
   params: defaultParams(definition),
   rules: defaultRules(definition),
@@ -116,7 +134,9 @@ export function applySetup(
   const params = { ...defaultParams(definition), ...Object.fromEntries(Object.entries(setup.params).filter(([name]) => known.has(name))) }
   const rules = definition.rules ? (setup.rules.length ? [...setup.rules] : defaultRules(definition)) : []
   const sizing = definition.sizing ? (setup.sizing ?? config.sizing ?? defaultSizing(definition.sizing)) : null
-  return { config: { ...config, strategy: definition.name, params, rules, sizing, weekends: setup.weekends }, dropped }
+  // A setup has no market, so the second symbol is the config's too; one that has none yet has to be given it.
+  const { against, ...rest } = config
+  return { config: { ...rest, ...(definition.against ? { against: against ?? '' } : {}), strategy: definition.name, params, rules, sizing, weekends: setup.weekends }, dropped }
 }
 
 export const usesDefaultRules = (config: StrategyConfig, definition: StrategyDefinition) =>
@@ -131,6 +151,8 @@ export function validateConfig(config: StrategyConfig, definition: StrategyDefin
   if (!definition) return { strategy: 'Choose a strategy.' }
   const errors: ConfigErrors = {}
   if (!config.market) errors.market = 'Choose a stored market.'
+  if (definition.against && !config.against) errors.against = 'Choose the second symbol: this strategy trades two against each other.'
+  else if (definition.against && config.against === config.market.split(' ')[0]) errors.against = 'Choose another symbol than the first.'
   for (const parameter of definition.parameters) {
     const text = config.params[parameter.name] ?? ''
     const value = readDecimal(text)
@@ -182,6 +204,7 @@ export function toInput(config: StrategyConfig, definition: StrategyDefinition |
   return {
     strategy: config.strategy,
     symbol,
+    ...(definition?.against && config.against ? { against: config.against } : {}),
     interval,
     params: Object.fromEntries(Object.entries(config.params).map(([name, text]) => [name, readDecimal(text) ?? NaN])),
     rules: definition?.rules ? config.rules.map((rule) => rule.trim().replace(/\s+/g, ' ')) : [],
@@ -194,6 +217,7 @@ export function toInput(config: StrategyConfig, definition: StrategyDefinition |
 export const configFromInput = (input: StrategyInput): StrategyConfig => ({
   strategy: input.strategy,
   market: `${input.symbol} ${input.interval}`,
+  ...(input.against ? { against: input.against } : {}),
   params: Object.fromEntries(Object.entries(input.params).map(([name, value]) => [name, asTyped(value)])),
   rules: [...(input.rules ?? [])],
   sizing: readSizing(input.sizing),

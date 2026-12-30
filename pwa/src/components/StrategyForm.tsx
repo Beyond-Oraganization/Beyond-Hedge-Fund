@@ -12,13 +12,15 @@ import {
   SIZING_KEY,
   sizingFor,
   storedMarkets,
-  tradesWeekends,
   usesDefaultRules,
+  weekendsFor,
+  withMarket,
   withStrategy,
   type ConfigErrors,
   type SizingConfig,
   type StrategyConfig,
 } from '../strategy/config.ts'
+import { secondSymbols } from '../strategy/pairs.ts'
 import { MAX_SETUP_NAME, findSetup, useSetups } from '../strategy/setups.ts'
 import { brokerLabel } from '../features/accounts/brokers.ts'
 import { t } from '../language/index.ts'
@@ -208,8 +210,10 @@ export function StrategyForm({
 }) {
   const strategyId = useId()
   const marketId = useId()
+  const againstId = useId()
   const definition = definitions.find((d) => d.name === config.strategy)
   const stored = useMemo(() => storedMarkets(markets), [markets])
+  const seconds = useMemo(() => (definition?.against ? secondSymbols(markets, config.market) : []), [definition, markets, config.market])
   // Whose candles each market is, once there is more than one broker's: an account reads its own broker's, or its data source's.
   const feeds = useMemo(() => {
     const known = new Map(markets.flatMap((m) => (m.interval && m.feed ? [[`${m.symbol} ${m.interval}`, brokerLabel(m.feed)] as const] : [])))
@@ -217,7 +221,7 @@ export function StrategyForm({
   }, [markets])
   const grammar = grammarOf(definition)
   // Undefined where no market of the form trades at weekends: the switch is not there, and there is nothing to choose.
-  const weekends = [config.market, ...also].some((market) => tradesWeekends(markets, market)) ? (config.weekends ?? true) : undefined
+  const weekends = [config.market, ...also].map((market) => weekendsFor(config, markets, market)).find((on) => on != null)
   const ruleErrors = useMemo(() => Object.fromEntries(config.rules.map((_, index) => [index, errors[ruleKey(index)]])), [config.rules, errors])
 
   return (
@@ -229,7 +233,7 @@ export function StrategyForm({
             value={config.strategy}
             onChange={(event) => {
               const next = definitions.find((d) => d.name === event.target.value)
-              if (next) onChange(withStrategy(config, next))
+              if (next) onChange(withStrategy(config, next, markets))
             }}
           >
             {definitions.map((d) => (
@@ -240,7 +244,7 @@ export function StrategyForm({
           </select>
         </Field>
         <Field id={marketId} label="Market" error={errors.market} hint={stored.length ? 'Markets stored on the bot.' : 'No market is stored yet: add one on Markets.'}>
-          <select id={marketId} value={config.market} onChange={(event) => onChange({ ...config, market: event.target.value })} aria-invalid={errors.market ? true : undefined}>
+          <select id={marketId} value={config.market} onChange={(event) => onChange(withMarket(config, definition, markets, event.target.value))} aria-invalid={errors.market ? true : undefined}>
             {stored.length ? null : <option value="">No stored market</option>}
             {stored.map((market) => (
               <option key={market} value={market}>
@@ -249,6 +253,29 @@ export function StrategyForm({
             ))}
           </select>
         </Field>
+        {definition?.against ? (
+          <Field
+            id={againstId}
+            label="Against"
+            error={errors.against}
+            hint={seconds.length ? 'The second symbol: one of the two is bought while the other is sold.' : 'No other symbol is stored at this interval: add one on Markets.'}
+          >
+            <select
+              id={againstId}
+              value={config.against ?? ''}
+              onChange={(event) => onChange({ ...config, against: event.target.value })}
+              aria-invalid={errors.against ? true : undefined}
+              aria-describedby={describedBy(againstId, 'hint', errors.against)}
+            >
+              {config.against ? null : <option value="">Choose the second symbol</option>}
+              {seconds.map((symbol) => (
+                <option key={symbol} value={symbol}>
+                  {feeds.has(`${symbol} ${config.market.split(' ')[1]}`) ? `${symbol} (${feeds.get(`${symbol} ${config.market.split(' ')[1]}`)})` : symbol}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
       </div>
       {weekends == null ? null : <WeekendSwitch on={weekends} onChange={(next) => onChange({ ...config, weekends: next })} />}
       {definition?.parameters.length ? (

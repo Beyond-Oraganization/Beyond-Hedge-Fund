@@ -19,6 +19,8 @@ export type MenuSetup = {
   strategy: string
   /** "XAUUSD 1h" */
   market: string
+  /** The second symbol of a pair (bot 2.17.0 on). */
+  against?: string
   parameters: Record<string, number>
   rules: string[]
   sizing: string
@@ -53,6 +55,7 @@ export function parseMenu(result: CommandResult): Parsed<MenuSetup[]> {
             rules: Array.isArray(s.rules) ? s.rules.filter((r): r is string => typeof r === 'string') : [], sizing: str(s.sizing) ?? '', backtestId: num(s.backtestId),
             withdrawn: s.withdrawn === true, createdAt: str(s.createdAt) ?? '',
             ...(typeof s.weekends === 'boolean' ? { weekends: s.weekends } : {}),
+            ...(typeof s.against === 'string' ? { against: s.against } : {}),
           }]
         : [],
     ),
@@ -107,7 +110,7 @@ export function limitsArgs(client: number, setups: number[], { budget, percent, 
 /** `menu add`: a setup from a strategy as the app's forms make it, with the words clients read. */
 export function menuAddArgs(input: StrategyInput, words: { name: string; description: string; risk: Risk }): string[] {
   return [
-    'menu', 'add', input.strategy, '--symbol', input.symbol, '--interval', input.interval,
+    'menu', 'add', input.strategy, '--symbol', input.symbol, ...(input.against ? ['--against', input.against] : []), '--interval', input.interval,
     ...Object.entries(input.params).flatMap(([name, value]) => ['--set', `${name}=${plainNumber(value)}`]),
     ...(input.rules ?? []).flatMap((rule) => ['--rule', rule]),
     ...(input.sizing ? ['--sizing', input.sizing] : []),

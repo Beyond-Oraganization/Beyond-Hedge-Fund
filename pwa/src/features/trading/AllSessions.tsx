@@ -6,6 +6,7 @@ import { fmtMoney } from '../../format.ts'
 import { useAccountSessions } from '../../hooks/accountSessions.ts'
 import { useAccounts } from '../../hooks/accounts.ts'
 import { leverageWords } from '../../strategy/leverage.ts'
+import { marketWords } from '../../strategy/pairs.ts'
 import { signalWords } from '../../strategy/signals.ts'
 import { outcomeWords } from '../../words.ts'
 import { Badge, Banner, Card, DataTable, type Column } from '../../shared/ui/index.ts'
@@ -60,7 +61,7 @@ export function AllSessions() {
       wrap: true,
       render: (row) => (
         <span className="k-cell-stack">
-          <span>{`${marketLabel(row.market)} · ${row.strategy}`}</span>
+          <span>{`${marketWords(marketLabel(row.market), row.pair?.symbol)} · ${row.strategy}`}</span>
           {row.data ? <span className="k-hint">Signals: {signalWords(row.data)}</span> : null}
         </span>
       ),

@@ -18,7 +18,8 @@ import { fmtRatio, readAmount } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
 import type { StrategyConfig } from '../strategy/config.ts'
 import { amountError, TYPE_AN_AMOUNT } from '../words.ts'
-import { conditionErrors, conditionsRequest, quoteOf, readNumber, type ConditionErrors, type ConditionsForm } from './conditions.ts'
+import { marketWords } from '../strategy/pairs.ts'
+import { againstRequest, conditionErrors, conditionsRequest, quoteOf, readNumber, type ConditionErrors, type ConditionsForm } from './conditions.ts'
 import type { PreparedConversion } from './prepare.ts'
 import { dayTime } from './runs.ts'
 
@@ -46,7 +47,7 @@ export const DEFAULT_COMBINED: Required<CombinedForm> = { currency: 'EUR', riskF
 export const formOf = (form: CombinedForm): Required<CombinedForm> => ({ ...DEFAULT_COMBINED, ...form })
 
 /** "sample on XAUUSD 1h", or the name given. */
-export const legName = (leg: LegForm) => leg.label.trim() || `${leg.config.strategy} on ${leg.config.market}`
+export const legName = (leg: LegForm) => leg.label.trim() || `${leg.config.strategy} on ${marketWords(leg.config.market, leg.config.against)}`
 
 export type LegErrors = ConditionErrors & { budget?: string; label?: string }
 
@@ -73,7 +74,7 @@ export function combinedErrors(form: CombinedForm, legs: LegForm[]): Partial<Rec
 const utcDay = (day: string) => (day ? `${day}T00:00:00` : null)
 
 /** One leg's engine request: its setup, its budget as its starting money, its costs and fill, in the combined currency. */
-export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSizing['kelly'], form: CombinedForm, conversion: PreparedConversion['conversion']): EngineRequest {
+export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSizing['kelly'], form: CombinedForm, conversion: PreparedConversion['conversion'], against: { symbol: string; count: number } | null = null): EngineRequest {
   const budget = readAmount(leg.budget).value ?? 0
   return {
     strategy: input.strategy,
@@ -89,6 +90,7 @@ export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSiz
     to: utcDay(form.to),
     riskFree: readNumber(form.riskFree) ?? 0,
     ...conditionsRequest({ ...leg.conditions, currency: '' }, budget),
+    ...againstRequest(leg.conditions, against),
     ...(conversion ? { conversion } : {}),
   }
 }
@@ -104,7 +106,8 @@ export function combineRequest(form: CombinedForm, legs: LegForm[], answers: Dev
     legs: answers.map((answer, index) => ({
       label: legName(legs[index]!),
       symbol: answer.market.symbol,
-      currency: answer.analysis.currency ?? quoteOf(answer.market.symbol) ?? form.currency,
+      // A pair is measured in its budget's money, whatever its markets are priced in.
+      currency: answer.against ? form.currency : (answer.analysis.currency ?? quoteOf(answer.market.symbol) ?? form.currency),
       budget: answer.initialBalance,
       sizing: answer.sizing.method,
       dailyEquity: answer.dailyEquity,
@@ -147,7 +150,7 @@ export function legSummary(name: string, answer: DeviceBacktest, { weekends, kel
   const beta = answer.marketBeta
   return {
     name,
-    market: `${answer.market.symbol} ${answer.market.interval}`,
+    market: marketWords(`${answer.market.symbol} ${answer.market.interval}`, answer.against?.symbol),
     setup: answer.setup,
     conditions: answer.analysis.conditions ?? '',
     returnPercent: answer.finalEquity / answer.initialBalance * 100 - 100,

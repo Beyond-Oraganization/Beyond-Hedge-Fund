@@ -1,5 +1,5 @@
-import { sessionName } from '../../api/session.ts'
 import type { TradingSessionState } from '../../api/types.ts'
+import { strategyOf } from '../../strategy/pairs.ts'
 
 /**
  * A client's words for what the bot names by its own (docs/fund-app-redesign-plan.md, section 5: clients never meet a strategy's id such as "sample"
@@ -53,9 +53,11 @@ export const inSentence = (name: string) => (name === RUN_BY_FUND ? 'the strateg
  * What a client calls a strategy trading for them: the menu's name when it was started from the menu, the name the fund gave
  * it, or "A strategy run by the fund" for one named only by the bot's strategy.
  */
-export function strategyName(session: Pick<TradingSessionState, 'name' | 'strategy'>, menu: { name: string }[] = []): string {
-  const name = sessionName(session)
-  const setup = menu.find((s) => menuSessionName(s.name).toLowerCase() === name.toLowerCase())
+export function strategyName(session: Pick<TradingSessionState, 'name' | 'strategy' | 'pair'>, menu: { name: string }[] = []): string {
+  const name = strategyOf(session)
+  // A pair's two sessions end in a letter of their own, for which the bot shortens a name of full length.
+  const called = (setup: string) => (session.pair ? menuSessionName(setup).slice(0, 38).trimEnd() : menuSessionName(setup)).toLowerCase()
+  const setup = menu.find((s) => called(s.name) === name.toLowerCase())
   if (setup) return setup.name
   return name === session.strategy || looksLikeId(name) ? RUN_BY_FUND : name
 }

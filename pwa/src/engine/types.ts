@@ -64,6 +64,8 @@ export type EngineRequest = {
   conversion?: { currency: string; hops: ConversionHop[] } | null
   /** Engine 2.12.0 on (ADR 0010): exposure ÷ margin the positions open at, 1 to 1000; 1 when left out. */
   leverage?: number
+  /** Engine 2.17.0 on: a pair's second market. Its `count` candles follow the first market's in the columns; the costs are in its own price's units. */
+  against?: { symbol: string; count: number; spread?: number; slippage?: number }
 }
 
 /** How a Monte Carlo makes its alternative price histories (the bot's Core/Backtesting/PricePaths.cs). */
@@ -342,6 +344,8 @@ export type DeviceBacktest = {
   engine: string
   strategy: string
   market: { symbol: string; interval: string }
+  /** Engine 2.17.0 on: a pair's second market. Prices, days and beta are the first's. */
+  against?: { symbol: string; interval: string }
   /** "length=20 spread=3 lines=2, rules: …", the bot's setup line. */
   setup: string
   parameters: Record<string, number>

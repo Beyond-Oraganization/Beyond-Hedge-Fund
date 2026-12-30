@@ -232,6 +232,8 @@ export type TradingSessionState = {
    * traded market's own. `market` is then only where its orders go: use `signalMarket` for the one it reads.
    */
   data?: SessionData | null
+  /** For one leg of a pair (bot 2.17.0 on): the symbol and the name of the session that trades the other, and whether that one is the first. */
+  pair?: { symbol: string; session: string; isFirst: boolean } | null
 }
 
 /** Trading/SessionData.cs: the account (empty for a client), its broker and the market there that a session's strategy reads. */

@@ -100,6 +100,7 @@ const sameNumbers = (a: Record<string, number>, b: Record<string, number>) =>
 export function ranSetup(input: StrategyInput, setup: MenuSetup, definition: StrategyDefinition | undefined): boolean {
   if (input.strategy.toLowerCase() !== setup.strategy.toLowerCase()) return false
   if (`${input.symbol} ${input.interval}`.toUpperCase() !== setup.market.toUpperCase()) return false
+  if ((input.against ?? '').toUpperCase() !== (setup.against ?? '').toUpperCase()) return false
   const defaults = Object.fromEntries((definition?.parameters ?? []).map((p) => [p.name, p.default]))
   if (!sameNumbers({ ...defaults, ...setup.parameters }, { ...defaults, ...input.params })) return false
   const defaultRules = definition?.rules?.defaults ?? []

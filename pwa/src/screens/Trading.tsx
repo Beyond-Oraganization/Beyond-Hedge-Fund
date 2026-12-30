@@ -31,6 +31,7 @@ import { useBrokers } from '../features/accounts/useBrokers.ts'
 import { AllSessions } from '../features/trading/AllSessions.tsx'
 import { exposureHint, readBudget, readCheck, readLeverage, textWithoutWarnings, warningGroups, type StartCheck } from '../features/trading/check.ts'
 import { leverageRead, leverageWords } from '../strategy/leverage.ts'
+import { inputMarket, marketWords, onceEach, strategyOf } from '../strategy/pairs.ts'
 import { signalMarket, signalWords } from '../strategy/signals.ts'
 import { say, t } from '../language/index.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
@@ -49,7 +50,7 @@ function SessionCard({ session, offset, onStop }: { session: TradingSessionState
       <div className="spread">
         <div>
           <p className="label mute">{sessionName(session) === session.strategy ? session.strategy : `${sessionName(session)} · ${session.strategy}`}</p>
-          <p className="h2">{marketLabel(session.market)}</p>
+          <p className="h2">{marketWords(marketLabel(session.market), session.pair?.symbol)}</p>
         </div>
         <div className="btn-row">
           <Link className="btn btn-ghost btn-compact" to={`/markets/${chart.symbol}/${encodeURIComponent(marketLabel(chart).split(' ')[1] ?? '')}`}>
@@ -205,7 +206,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const nameError = typedName && !SESSION_NAME.test(typedName) ? "1 to 40 letters, digits, spaces, '.', '_' or '-'." : null
   const start = asked ?? (draft ? { config: draft, name: typedName, budget: budget.amount, leverage: leverage.arg } : null)
   const sameMarket = start ? running.filter((s) => marketLabel(signalMarket(s)) === start.config.market) : []
-  const replaced = named ? running.find((s) => start?.name && sessionName(s).toLowerCase() === start.name.toLowerCase()) : sameMarket[0]
+  // A pair's two sessions are named after it, so a start under its name replaces both.
+  const replaced = named ? running.find((s) => start?.name && strategyOf(s).toLowerCase() === start.name.toLowerCase()) : sameMarket[0]
   const replacing = replaced != null
   // A LIVE account trades real money: the bot starts it only with --live, sent after this confirmation.
   const { current } = useAccounts()
@@ -234,6 +236,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   const trades = check?.data && check.tradedSymbol ? `${check.tradedSymbol} ${marketLabel(check.data.market).split(' ')[1]}` : start.config.market
   const starting = definitions.find((d) => d.name === start.config.strategy)
   const input = toInput(start.config, starting, marketRows)
+  const both = marketWords(trades, input.against)
   const sessionArg = named ? start.name || null : null
 
   // Asks the bot what the start would trade with; a refusal is shown here and nothing opens. A bot from before
@@ -335,7 +338,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
       {replacing ? (
         <Callout label="Already trading" tone="warn">
           <p>
-            {named ? `“${sessionName(replaced)}” is running (${marketLabel(replaced.market)}).` : `${start.config.market} is being traded.`} Starting replaces that session with these settings.
+            {named ? `“${strategyOf(replaced)}” is running (${marketWords(marketLabel(replaced.market), replaced.pair?.symbol)}).` : `${start.config.market} is being traded.`} Starting replaces that session with these settings.
           </p>
         </Callout>
       ) : named && sameMarket.length ? (
@@ -361,7 +364,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           setConfirming(false)
           setAsked(null)
         }}
-        title={live ? `Trade ${trades} with real money?` : replacing ? `Replace ${trades}?` : `Start trading ${trades}?`}
+        title={live ? `Trade ${both} with real money?` : replacing ? `Replace ${both}?` : `Start trading ${both}?`}
         intro={
           <>
             {live
@@ -385,7 +388,8 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           ...(named ? [['Session', start.name || 'named by the bot'] as [string, string]] : []),
           ...(current ? [['Account', `${current.login}, ${brokerLabel(current.broker, brokers)} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
           ['Strategy', `${starting?.name} – ${starting?.title}`],
-          ['Market', trades],
+          ['Market', both],
+          ...(input.against ? [['Sessions', 'Two, one a symbol: one buys while the other sells. The sizing is for both together.'] as [string, string]] : []),
           ...(input.weekends == null ? [] : [[t`Weekends`, input.weekends ? t`Also at weekends` : t`Not at weekends`] as [string, string]]),
           ...(check?.data ? [['Signals', signalWords(check.data)] as [string, string]] : []),
           ['Parameters', describeParams(input)],
@@ -394,13 +398,13 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           ...(check?.leverage != null || start.leverage != null ? [['Leverage', leverageLine(start.leverage ?? check?.leverage ?? 'broker', check?.effectiveLeverage ?? null)] as [string, string]] : []),
           ...(check?.text ? [['Before starting', textWithoutWarnings(check)] as [string, string]] : []),
           ...(input.rules?.length ? [['Rules, in order', <ol key="rules" className="rule-list mono">{input.rules.map((rule, index) => <li key={index}>{rule}</li>)}</ol>] as [string, ReactNode]] : []),
-          ...(replacing ? [['Replaces', named ? `“${sessionName(replaced)}”` : 'the session trading this market now'] as [string, string]] : []),
+          ...(replacing ? [['Replaces', named ? `“${strategyOf(replaced)}”` : 'the session trading this market now'] as [string, string]] : []),
         ]}
         confirmLabel={live ? 'Start with real money' : replacing ? 'Replace and start' : 'Start trading'}
         onConfirm={async () => {
           const answer = await run(cmd.tradingStart(input, live, sessionArg, start.budget, start.leverage), { invalidate: ['markets'] })
           const { done } = notices(answer)
-          toast.success('Trading', done[0] ?? `${trades} with ${start.config.strategy}`)
+          toast.success('Trading', done[0] ?? `${inputMarket(input)} with ${start.config.strategy}`)
           const reading = parseSignal(answer)
           if (reading.ok) setPreview(reading.value)
         }}
@@ -418,14 +422,16 @@ export default function Trading() {
   const [stopping, setStopping] = useState<TradingSessionState | 'all' | null>(null)
   const snapshot = session.data?.parsed.ok ? session.data.parsed.value : null
   const running = snapshot?.strategies ?? []
+  // A pair's two sessions are one strategy.
+  const strategies = onceEach(running).length
   const offset = clockOffset(session.data)
 
   return (
     <>
       <ScreenHead
         kicker="Trading"
-        title={snapshot ? (running.length ? `${running.length} ${running.length === 1 ? 'strategy' : 'strategies'} trading.` : 'Nothing is trading.') : 'Trading'}
-        lead="Strategies trade one market each, on every closed candle. Stopping always lets the tick in progress finish."
+        title={snapshot ? (strategies ? `${strategies} ${strategies === 1 ? 'strategy' : 'strategies'} trading.` : 'Nothing is trading.') : 'Trading'}
+        lead="Strategies trade one market each, or two against each other, on every closed candle. Stopping always lets the tick in progress finish."
         actions={
           running.length > 1 ? (
             <Button variant="danger" icon="stop" onClick={() => setStopping('all')}>
@@ -481,11 +487,11 @@ export default function Trading() {
       <ConfirmSheet
         open={stopping !== null}
         onClose={() => setStopping(null)}
-        title={stopping === 'all' ? `Stop all ${running.length} strategies?` : `Stop ${stopping ? (stopping.name ? `“${stopping.name}”` : marketLabel(stopping.market)) : ''}?`}
-        intro="Each stops after its tick in progress. Open positions stay open at the broker."
+        title={stopping === 'all' ? `Stop ${strategies === 1 ? 'the strategy' : `all ${strategies} strategies`}?` : `Stop ${stopping ? (stopping.name ? `“${strategyOf(stopping)}”` : marketLabel(stopping.market)) : ''}?`}
+        intro={`Each stops after its tick in progress. Open positions stay open at the broker.${stopping !== 'all' && stopping?.pair ? ' It trades two symbols against each other, so both of its sessions stop.' : ''}`}
         review={
           stopping && stopping !== 'all'
-            ? [['Session', sessionName(stopping)], ['Strategy', stopping.strategy], ['Market', marketLabel(stopping.market)], ['Trades so far', plural(stopping.trades, 'trade')]]
+            ? [['Session', strategyOf(stopping)], ['Strategy', stopping.strategy], ['Market', marketWords(marketLabel(stopping.market), stopping.pair?.symbol)], ['Trades so far', plural(stopping.trades, 'trade')]]
             : running.map((s) => ['Session', `${sessionName(s)}: ${marketLabel(s.market)} (${s.strategy})`] as [string, string])
         }
         confirmLabel="Stop"
@@ -494,7 +500,7 @@ export default function Trading() {
           if (!stopping) return
           const [symbol, interval] = stopping === 'all' ? [] : marketLabel(stopping.market).split(' ')
           // One named session by its name: the others on its market keep trading.
-          const answer = await run(stopping !== 'all' && stopping.name ? cmd.tradingStopSession(stopping.name) : cmd.tradingStop(symbol, interval), { invalidate: ['markets'] })
+          const answer = await run(stopping !== 'all' && stopping.name ? cmd.tradingStopSession(strategyOf(stopping)) : cmd.tradingStop(symbol, interval), { invalidate: ['markets'] })
           toast.info('Stopped', notices(answer).done.join(' ') || 'Trading stopped.')
         }}
       />

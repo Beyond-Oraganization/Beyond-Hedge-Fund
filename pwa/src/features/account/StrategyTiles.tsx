@@ -5,6 +5,7 @@ import { sessionName } from '../../api/session.ts'
 import type { SessionSnapshot } from '../../api/types.ts'
 import { ButtonLink, EmptyState, MoreLink, Section } from '../../components/ui.tsx'
 import { fmtClock, fmtRelative } from '../../format.ts'
+import { marketWords } from '../../strategy/pairs.ts'
 import { signalWords } from '../../strategy/signals.ts'
 import { useNow } from '../../hooks/env.ts'
 import { lastSignalWords, plural } from '../../words.ts'
@@ -28,7 +29,7 @@ export function StrategyTiles({ snapshot, offset, linkTo = '/trading', startLabe
             return (
               <Link key={`${sessionName(session)} ${marketLabel(session.market)}`} to={linkTo} className="tile">
                 <span className="label mute">{sessionName(session) === session.strategy ? session.strategy : `${sessionName(session)} · ${session.strategy}`}</span>
-                <span className="h3">{marketLabel(session.market)}</span>
+                <span className="h3">{marketWords(marketLabel(session.market), session.pair?.symbol)}</span>
                 {session.data ? <span className="mono small">Signals: {signalWords(session.data)}</span> : null}
                 <span className="mono small">Last signal: {lastSignalWords(session.lastTick)}</span>
                 <span className="mono small">

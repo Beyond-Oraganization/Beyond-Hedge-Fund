@@ -166,6 +166,49 @@ describe('Backtest', () => {
     expect(simulated[0]!.request).toMatchObject({ costs: { spread: 0.3 }, fill: 'NextOpen', budget: 1000 })
   })
 
+  it('backtests two symbols against each other from both markets’ candles, without a Monte Carlo or a currency', async () => {
+    const { json } = await bot.run(['strategies', '--json'])
+    const [sample] = json as Record<string, unknown>[]
+    await bot.run(['market', 'add', 'XAGUSD', '1h'])
+    overrides = [['strategies', () => answer({ json: [{ ...sample, name: 'two', against: 'XAGUSD', rules: null }] })]]
+    engineAnswer = deviceAnswer({ strategy: 'two', against: { symbol: 'XAGUSD', interval: '1h' } })
+    show()
+    const user = userEvent.setup()
+    expect(await screen.findByLabelText('Against')).toHaveValue('XAGUSD')
+    expect(screen.queryByRole('group', { name: 'Monte Carlo' })).not.toBeInTheDocument()
+    expect(screen.getByText(/^No Monte Carlo here: alternative price histories would take two markets apart/)).toBeInTheDocument()
+    await user.click(screen.getByText('Costs and conditions'))
+    expect(screen.queryByLabelText('Measured in')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Bid–ask spread, XAGUSD'), '0,02')
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+
+    expect(await screen.findByRole('heading', { name: 'two on XAUUSD 1h against XAGUSD' })).toBeInTheDocument()
+    const { request, candles, conversion } = asked[0]!
+    const count = request.against!.count
+    expect(request).toMatchObject({ symbol: 'XAUUSD', against: { symbol: 'XAGUSD', spread: 0.02 } })
+    // The second market's candles follow the first's: the times begin again there.
+    expect(count).toBeGreaterThan(100)
+    expect(candles.time.length).toBeGreaterThan(count)
+    expect(candles.time[candles.time.length - count]!).toBeLessThan(candles.time[candles.time.length - count - 1]!)
+    expect([simulated, conversion]).toEqual([[], undefined])
+    // Remembered as that market's own, beside whatever else is known of it.
+    const id = useConnections.getState().activeId!
+    expect(await db.get(costsKey(id, 'XAGUSD'))).toMatchObject({ spread: '0,02' })
+  })
+
+  it('asks for the second symbol beside a market that is not the strategy’s own', async () => {
+    const { json } = await bot.run(['strategies', '--json'])
+    const [sample] = json as Record<string, unknown>[]
+    await bot.run(['market', 'add', 'XAGUSD', '1h'])
+    overrides = [['strategies', () => answer({ json: [{ ...sample, name: 'two', against: 'XAGUSD', rules: null }] })]]
+    await bot.run(['market', 'add', 'EURPLN', '1h'])
+    show(undefined, '/backtest?market=EURPLN+1h')
+    await run()
+
+    expect(screen.getByText('Choose the second symbol: this strategy trades two against each other.')).toBeInTheDocument()
+    expect(asked).toEqual([])
+  })
+
   it('starts with the balance typed with a decimal comma, and shows the amount it understood', async () => {
     show()
     const user = userEvent.setup()
