@@ -20,6 +20,11 @@ const FILES: Record<Exclude<Language, 'en'>, { first: File; rest: File }> = {
 const SENTENCES = (() => import('./bot-sentences.json')) as unknown as File<Pattern[]>
 /** How long anything waits for words: a first page without them is then drawn in English, a later one with what is there. */
 const LONGEST_WAIT = 3000
+/**
+ * How long the other words wait for a page to want them. The first screen needs none of them: asked for beside it, they
+ * make it appear later, the more so the larger they grow.
+ */
+const UNWANTED_WORDS_WAIT = 1000
 /** Sentences somebody met without a translation: a test opens every page and expects none. */
 export const missing = new Set<string>()
 
@@ -39,6 +44,8 @@ const inEnglish = speaks('en', english, null)
 
 let current = inEnglish
 let rest: Promise<unknown> = Promise.resolve()
+/** Asks for the other words now, where they are still held back. */
+let fetchRest = () => {}
 /** How often a language was asked for: a later choice wins over an earlier one that took longer to load. */
 let asked = 0
 
@@ -68,7 +75,7 @@ const speak = (next: typeof current) => {
   useLanguage.setState({ language: next.language })
 }
 
-/** At start-up (main.tsx): the first words, then the page; the others arrive behind it. */
+/** At start-up (main.tsx): the first words, then the page; the others when a page wants them, or a moment later. */
 export async function startIn(language: Language) {
   const mine = ++asked
   const first = language === 'en' ? null : await inTime(load(FILES[language].first))
@@ -76,12 +83,21 @@ export async function startIn(language: Language) {
   if (language === 'en' || !first) return speak(inEnglish)
   speak(speaks(language, first, null))
   // However late they come, they are used: by whatever is drawn from then on.
-  rest = Promise.all([load(FILES[language].rest), load(SENTENCES)]).then(([more, sentences]) => {
-    if (more && mine === asked) current = speaks(language, { ...first, ...more }, sentences)
+  const wanted = new Promise<void>((now) => {
+    fetchRest = now
+    setTimeout(now, UNWANTED_WORDS_WAIT)
   })
+  rest = wanted
+    .then(() => Promise.all([load(FILES[language].rest), load(SENTENCES)]))
+    .then(([more, sentences]) => {
+      if (more && mine === asked) current = speaks(language, { ...first, ...more }, sentences)
+    })
 }
-/** The words still on their way, waited for only so long. */
-export const allWords = () => inTime(rest)
+/** The words still on their way, asked for now and waited for only so long. */
+export const allWords = () => {
+  fetchRest()
+  return inTime(rest)
+}
 /** For a page that loads on demand, so that none is drawn half in English: lazy(withWords(() => import('…'))). */
 export const withWords =
   <T>(page: () => Promise<T>) =>
