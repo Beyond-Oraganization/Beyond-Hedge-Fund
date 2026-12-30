@@ -42,6 +42,7 @@ import {
   CombinedNotes,
   CorrelationMatrix,
   LegsTable,
+  WeekendWarnings,
   MarketBetas,
   ShareBars,
 } from '../components/backtest/CombinedReport.tsx'
@@ -64,7 +65,8 @@ import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { db } from '../state/db.ts'
 import type { StrategyDefinition } from '../api/parse/strategies.ts'
 import type { MarketRow } from '../api/parse/markets.ts'
-import { initialConfig, sizingArg, toInput, validateConfig } from '../strategy/config.ts'
+import { t } from '../language/index.ts'
+import { initialConfig, sizingArg, toInput, validateConfig, weekendsFor } from '../strategy/config.ts'
 
 type Phase =
   | (PreparePhase & { leg: string })
@@ -160,16 +162,19 @@ export default function CombinedBacktest() {
     setFailure(null)
     try {
       const jobs: BacktestJob[] = []
+      const kellyNotes: (string | undefined)[] = []
       // Every market a leg trades or converts through, for the Monte Carlo's column bundle.
       const bundled: BundledMarket[] = []
       for (const leg of legs) {
         const name = legName(leg)
         const definition = definitions.find((d) => d.name === leg.config.strategy)
-        const input = toInput(leg.config, definition)
+        const input = toInput(leg.config, definition, rows ?? [])
         const preparing = {
           signal: controller.signal,
           onPhase: (step: PreparePhase) => setPhase({ ...step, leg: name }),
         }
+        // Kelly first: working it out, the bot may fetch weekends its history lacked, which the copy below then takes.
+        const { kelly, weekendsNote } = await prepareKelly(input, read, preparing)
         const candles = await prepareCandles(connection.id, `${input.symbol} ${input.interval}`, read, preparing)
         void db.set(costsKey(connection.id, input.symbol), costsPart(leg.conditions))
         const { conversion, columns, markets: hops } = await prepareConversion(
@@ -183,7 +188,7 @@ export default function CombinedBacktest() {
         ).catch((error: Error) => {
           throw new Error(`${name}: ${error.message}`)
         })
-        const kelly = await prepareKelly(input, read, preparing)
+        kellyNotes.push(weekendsNote)
         jobs.push({ request: legRequest(leg, input, kelly, form, conversion), candles, conversion: columns })
         bundled.push({ symbol: input.symbol, interval: input.interval, candles }, ...hops)
       }
@@ -200,14 +205,14 @@ export default function CombinedBacktest() {
       }
       const ran = answers as DeviceBacktest[]
       setPhase({ step: 'combine' })
-      const combined = await engine().combine(combineRequest(form, legs, ran), controller.signal)
+      const requests: EngineRequest[] = jobs.map((job) => job.request)
+      const combined = await engine().combine(combineRequest(form, legs, ran, requests), controller.signal)
       if (!combined.ok) return setProblem(combined.error.message)
       const scenarios = Number(form.scenarios)
       let monteCarlo: CombinedRun['monteCarlo'] = null
       if (scenarios) {
         setPhase({ step: 'scenarios', done: 0, total: scenarios })
         const bundle = bundleOf(bundled)
-        const requests: EngineRequest[] = jobs.map((job) => job.request)
         const simulated = await engine().simulateCombined(simulateRequest(form, legs, requests, bundle.markets, newSeed()), bundle.candles, scenarios, {
           signal: controller.signal,
           onProgress: (done, total) => setPhase({ step: 'scenarios', done, total }),
@@ -228,7 +233,7 @@ export default function CombinedBacktest() {
         form,
         legs,
         engine: combined.engine,
-        summaries: ran.map((answer, index) => legSummary(legName(legs[index]!), answer)),
+        summaries: ran.map((answer, index) => legSummary(legName(legs[index]!), answer, { weekends: requests[index]!.weekends, kellyNote: kellyNotes[index] })),
         combined: combined.combined,
         monteCarlo,
       }
@@ -303,6 +308,7 @@ export default function CombinedBacktest() {
                       wrap: true,
                       render: (leg) => {
                         const costs = [
+                          weekendsFor(leg.config, rows, leg.config.market) === false && t`weekends off`,
                           leg.conditions.spread && `spread ${leg.conditions.spread}`,
                           leg.conditions.commission && `commission ${leg.conditions.commission}%`,
                           leg.conditions.fill === 'NextOpen' && 'next open',
@@ -584,6 +590,7 @@ function CombinedReportSections({ run }: { run: CombinedRun }) {
         </div>
         <div className="stack">
           <CombinedFigures run={run} />
+          <WeekendWarnings summaries={run.summaries} />
           <div className="stack-sm">
             <h3 className="h3">The legs</h3>
             <LegsTable run={run} />

@@ -176,7 +176,7 @@ describe('the position sizing', () => {
     await userEvent.clear(amount)
     await userEvent.type(amount, '1000,50')
     expect(amount).toHaveAccessibleDescription(/^= 1,000\.50 /)
-    expect(toInput(last(), SAMPLE).sizing).toBe('fixed:1000.5')
+    expect(toInput(last(), SAMPLE, markets).sizing).toBe('fixed:1000.5')
   })
 
   it('says how a percent or a parameter with a decimal comma was read', async () => {
@@ -211,5 +211,94 @@ describe('the market picker', () => {
 
   it('and leaves it out for one broker’s, or a bot that does not say', () => {
     expect(options([row('XAUUSD', 'cTrader'), row('EURUSD')])).toEqual(['XAUUSD 1h', 'EURUSD 1h'])
+  })
+})
+
+describe('the weekend switch', () => {
+  const row = (symbol: string, weekends?: boolean): MarketRow => ({
+    symbol, interval: '1h', candles: 1, first: null, newest: null, age: null, trading: false, ...(weekends == null ? {} : { weekends }),
+  })
+  const listed = [row('BTCUSD', true), row('EURUSD', false), row('XAUUSD')]
+  const off = 'Open positions stay open from Friday to Monday.'
+
+  function Form({ start, also, seen }: { start: string; also?: string[]; seen: StrategyConfig[] }) {
+    const [config, setConfig] = useState(() => ({ ...initialConfig([SAMPLE], listed, {})!, market: start }))
+    return (
+      <StrategyForm
+        definitions={[SAMPLE]}
+        markets={listed}
+        also={also}
+        config={config}
+        errors={{}}
+        onChange={(next) => {
+          seen.push(next)
+          setConfig(next)
+        }}
+      />
+    )
+  }
+  const show = (start: string, also?: string[]) => {
+    const seen: StrategyConfig[] = []
+    render(<Form start={start} also={also} seen={seen} />)
+    return { last: () => seen.at(-1)!, toggle: () => screen.queryByRole('switch', { name: 'Also at weekends' }) }
+  }
+
+  it('stays with a saved setup, as the switch showed it', async () => {
+    const { toggle } = show('BTCUSD 1h')
+    const save = async (name: string) => {
+      await userEvent.type(screen.getByLabelText('Save this setup as'), name)
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    }
+    const apply = async (name: string) => {
+      await userEvent.selectOptions(screen.getByLabelText('Setup'), name)
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    }
+    await userEvent.click(screen.getByText('Saved setups'))
+    await save('All week')
+    await userEvent.click(toggle()!)
+    await save('Weekdays')
+
+    await apply('All week')
+    expect(toggle()).toBeChecked()
+    await apply('Weekdays')
+    expect(toggle()).not.toBeChecked()
+  })
+
+  it('is on as the form opens, and says what turning it off means', async () => {
+    const { toggle, last } = show('BTCUSD 1h')
+    expect(toggle()).toBeChecked()
+    expect(screen.queryByText(off)).not.toBeInTheDocument()
+
+    await userEvent.click(toggle()!)
+
+    expect(toggle()).not.toBeChecked()
+    expect(screen.getByText(off)).toBeInTheDocument()
+    expect(toggle()).toHaveAccessibleDescription(off)
+    expect(toInput(last(), SAMPLE, listed).weekends).toBe(false)
+  })
+
+  it('is not there for a market that is closed at weekends, or with a bot that does not say', async () => {
+    const { toggle } = show('EURUSD 1h')
+    expect(toggle()).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Market'), 'XAUUSD 1h')
+    expect(toggle()).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Market'), 'BTCUSD 1h')
+    expect(toggle()).toBeInTheDocument()
+  })
+
+  it('keeps the choice while another market is picked', async () => {
+    const { toggle } = show('BTCUSD 1h')
+    await userEvent.click(toggle()!)
+
+    await userEvent.selectOptions(screen.getByLabelText('Market'), 'EURUSD 1h')
+    await userEvent.selectOptions(screen.getByLabelText('Market'), 'BTCUSD 1h')
+
+    expect(toggle()).not.toBeChecked()
+  })
+
+  it('is offered when any market the same setup also runs on trades at weekends', () => {
+    expect(show('EURUSD 1h', ['BTCUSD 1h']).toggle()).toBeInTheDocument()
   })
 })

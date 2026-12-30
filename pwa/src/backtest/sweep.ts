@@ -161,6 +161,7 @@ export function sweepRequest(
     interval: input.interval,
     parameters: input.params,
     rules: input.rules,
+    ...(input.weekends == null ? {} : { weekends: input.weekends }),
     sizing: input.sizing,
     balance,
     from: form.from ? `${form.from}T00:00:00` : null,
@@ -253,7 +254,7 @@ export const addToTrialLog = async (connectionId: string, strategy: string, mark
 
 export type { KeptTrial }
 
-type SweepMarket = { label: string; days: number; holdOutStart: number }
+type SweepMarket = { label: string; days: number; holdOutStart: number; weekends?: boolean }
 
 /** The part of a market's sweep that grows with its trials. */
 type MarketsTrials = { trials: KeptTrial[]; problems: SweepProblem[] }
@@ -284,7 +285,7 @@ const trialsKey = (connectionId: string, id: string) => `sweep-trials:${connecti
 
 export async function saveSweep(connectionId: string, sweep: SavedSweep): Promise<ListedSweep[]> {
   await db.set(trialsKey(connectionId, sweep.id), sweep.markets.map(({ trials, problems }): MarketsTrials => ({ trials, problems })))
-  const listed: ListedSweep = { ...sweep, markets: sweep.markets.map(({ label, days, holdOutStart }) => ({ label, days, holdOutStart })) }
+  const listed: ListedSweep = { ...sweep, markets: sweep.markets.map(({ label, days, holdOutStart, weekends }) => ({ label, days, holdOutStart, ...(weekends == null ? {} : { weekends }) })) }
   await db.set(sweepKey(connectionId, sweep.id), listed)
   const all = await loadSweeps(connectionId)
   for (const old of all.slice(0, Math.max(0, all.length - KEPT_SWEEPS))) {

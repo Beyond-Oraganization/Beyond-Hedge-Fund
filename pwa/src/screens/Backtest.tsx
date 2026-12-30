@@ -3,12 +3,14 @@ import { useSearchParams } from 'react-router'
 import { useBot, useRead } from '../api/bot.ts'
 import { CommandFailure } from '../api/client.ts'
 import {
+  conditionsOf,
   curveByTime,
   endedAbove,
   isDeviceRun,
   keep,
   keepScenarios,
   METHOD_NAMES,
+  weekendWords,
   type DeviceRun,
   type KeptScenarios,
   type SavedRun,
@@ -101,10 +103,12 @@ function withLinkedSetup(config: StrategyConfig, params: URLSearchParams): Strat
     return name in config.params && value != null ? [[name, value]] : []
   })
   const rules = params.getAll('rule')
+  const weekends = params.get('weekends')
   return {
     ...config,
     params: { ...config.params, ...Object.fromEntries(set) },
     rules: rules.length ? rules : config.rules,
+    ...(weekends ? { weekends: weekends !== 'off' } : {}),
   }
 }
 
@@ -225,11 +229,11 @@ export default function Backtest() {
     if (details) setCurrent({ ...run, monteCarlo: { ...run.monteCarlo, details } })
   }
 
-  /** Brings this device's candles up to date, asks the bot for its Kelly when the sizing needs it, then backtests here. */
+  /** Asks the bot for its Kelly when the sizing needs it, brings this device's candles up to date, then backtests here. */
   const start = async () => {
     if (!draft || !connection || Object.keys(errors).length || Object.keys(costErrors).length) return
     if (conditions.currency && routeShown && !routeShown.ok) return
-    const input = toInput(draft, definition)
+    const input = toInput(draft, definition, rows ?? [])
     const market = `${input.symbol} ${input.interval}`
     const asked = Number(scenarios)
     const money = readAmount(balance).value!
@@ -239,6 +243,8 @@ export default function Backtest() {
     setProblem(null)
     try {
       const preparing = { signal: controller.signal, onPhase: setPhase }
+      // Kelly first: working it out, the bot may fetch weekends its history lacked, which the copy below then takes.
+      const { kelly, weekendsNote: kellyNote } = await prepareKelly(input, read, preparing)
       const candles = await prepareCandles(connection.id, market, read, preparing)
       void remember(conditions)
       const { conversion, columns } = await prepareConversion(
@@ -250,7 +256,6 @@ export default function Backtest() {
         stored,
         preparing,
       )
-      const kelly = await prepareKelly(input, read, preparing)
       setPhase({ step: 'engine' })
       const request = {
         strategy: input.strategy,
@@ -258,6 +263,7 @@ export default function Backtest() {
         interval: input.interval,
         parameters: input.params,
         rules: input.rules,
+        ...(input.weekends == null ? {} : { weekends: input.weekends }),
         sizing: input.sizing,
         kelly,
         balance: money,
@@ -303,6 +309,7 @@ export default function Backtest() {
         result: keep(answer),
         monteCarlo,
         ...(isPlain(conditions) ? {} : { conditions }),
+        ...(kellyNote ? { kellyNote } : {}),
       }
       setCurrent(run)
       setSaved(await saveRun(connection.id, run, { keepEverything: keepsEverything() }))
@@ -655,7 +662,7 @@ export default function Backtest() {
                   wrap: true,
                   render: (run) =>
                     isDeviceRun(run)
-                      ? run.result.setup
+                      ? [run.result.setup, weekendWords(run.input)].filter(Boolean).join(', ')
                       : `${run.report.parameters ?? ''}${run.report.rules.length ? `, rules: ${run.report.rules.join('; ')}` : ''}`,
                 },
                 {
@@ -831,7 +838,7 @@ const COMPARED_ROWS: CompareRow[] = [
   ],
   [
     'Conditions',
-    (run) => (isDeviceRun(run) && run.result.analysis?.conditions ? run.result.analysis.conditions : 'none'),
+    (run) => (isDeviceRun(run) && conditionsOf(run)) || 'none',
   ],
   [
     'Costs paid',

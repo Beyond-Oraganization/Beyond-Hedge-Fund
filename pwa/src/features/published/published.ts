@@ -95,7 +95,7 @@ const sameNumbers = (a: Record<string, number>, b: Record<string, number>) =>
 
 /**
  * Whether a backtest on this device ran exactly what the menu setup trades: its strategy and market, its parameters and
- * rules (the strategy's defaults for any left out) and its sizing. Only then may its figures stand for the setup.
+ * rules (the strategy's defaults for any left out), its sizing and, where both say, its weekends. Only then may its figures stand for the setup.
  */
 export function ranSetup(input: StrategyInput, setup: MenuSetup, definition: StrategyDefinition | undefined): boolean {
   if (input.strategy.toLowerCase() !== setup.strategy.toLowerCase()) return false
@@ -105,6 +105,7 @@ export function ranSetup(input: StrategyInput, setup: MenuSetup, definition: Str
   const defaultRules = definition?.rules?.defaults ?? []
   const rules = (list: string[] | undefined) => (list?.length ? list : defaultRules).map((rule) => rule.trim())
   if (rules(setup.rules).join('\n') !== rules(input.rules).join('\n')) return false
+  if (setup.weekends != null && input.weekends != null && setup.weekends !== input.weekends) return false
   return (input.sizing ?? definition?.sizing?.default ?? '') === setup.sizing
 }
 

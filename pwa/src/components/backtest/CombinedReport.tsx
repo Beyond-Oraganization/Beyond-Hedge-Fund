@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { combinedVerdict, SPLIT_NAMES, type CombinedRun, type CombinedScenarios, type LegSummary } from '../../backtest/combined.ts'
-import { dayTime } from '../../backtest/runs.ts'
+import { dayTime, weekendWords } from '../../backtest/runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from '../../backtest/verdict.ts'
 import type { CombinedLeg, CombinedResult } from '../../engine/types.ts'
 import { arrow, fmtCount, fmtMoney, fmtPercent, fmtSignedMoney, fmtSignedPercent, tone } from '../../format.ts'
+import { say, t } from '../../language/index.ts'
 import { fmtRatio } from '../../language/numbers.ts'
 import { Chart } from '../Chart.tsx'
 import { DataTable } from '../DataTable.tsx'
@@ -76,6 +77,23 @@ export function CombinedFigures({ run }: { run: CombinedRun }) {
 
 type LegRow = { summary: LegSummary; leg: CombinedLeg }
 
+/** What the legs' backtests and their Kelly said they cannot show about weekends; nothing when there is nothing to say. */
+export function WeekendWarnings({ summaries }: { summaries: LegSummary[] }) {
+  const noted = summaries.filter((summary) => summary.weekendNotes?.length)
+  if (!noted.length) return null
+  return (
+    <Callout label={t`At weekends`} tone="warn">
+      {noted.flatMap((summary) =>
+        summary.weekendNotes!.map((note) => (
+          <p key={`${summary.name}: ${note}`} className="p">
+            <strong>{summary.name}:</strong> {say(note)}
+          </p>
+        )),
+      )}
+    </Callout>
+  )
+}
+
 /** Each leg's own figures (from its own backtest) next to its shares of the combined one. */
 export function LegsTable({ run }: { run: CombinedRun }) {
   const rows: LegRow[] = run.combined.legs.map((leg, index) => ({ leg, summary: run.summaries[index]! }))
@@ -93,7 +111,8 @@ export function LegsTable({ run }: { run: CombinedRun }) {
           wrap: true,
           render: (row) => (
             <span>
-              <strong>{row.leg.label}</strong> <span className="hint">{row.summary.market}</span>
+              <strong>{row.leg.label}</strong>{' '}
+              <span className="hint">{[row.summary.market, weekendWords(row.summary)].filter(Boolean).join(', ')}</span>
             </span>
           ),
         },

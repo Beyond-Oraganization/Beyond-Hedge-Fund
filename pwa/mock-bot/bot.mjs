@@ -33,7 +33,12 @@ const SYMBOLS = {
   EURPLN: { price: 4.312, vol: 0.0009, quote: 'PLN' },
   GBPUSD: { price: 1.2714, vol: 0.0012, quote: 'USD' },
   USDJPY: { price: 151.2, vol: 0.0013, quote: 'JPY' },
+  // cTrader's coin: the one market here that trades at weekends.
+  BTCUSD: { price: 97000, vol: 0.006, quote: 'USD' },
 }
+// Whether the broker says a market closes on Saturdays and Sundays (MarketCalendar.ClosesAtWeekends): cTrader closes currencies and metals.
+const closesAtWeekends = (symbol) => !/^(BTC|ETH)/.test(symbol)
+const WEEKEND_UNATTENDED = 'Positions open on Friday stay open until Monday, and nobody looks after them.'
 // What a Bybit account trades (data-sources.mjs lists them); the mock's own candles are all cTrader's.
 const BYBIT_SYMBOLS = {
   XAUUSDT: { price: 2652, vol: 0.0032, quote: 'USDT' },
@@ -742,7 +747,7 @@ export function createBot(options = {}) {
       }, { once: true })
     })
   const strategyInput = (argv, extra = {}) => {
-    const { pos, opt } = readArgs(argv, { '--symbol': { alias: '-s', value: true }, '--interval': { alias: '-i', value: true }, '--set': { alias: '-p', value: true, multiple: true }, '--rule': { alias: '-r', value: true, multiple: true }, '--defaults': { alias: '-d' }, ...extra })
+    const { pos, opt } = readArgs(argv, { '--symbol': { alias: '-s', value: true }, '--interval': { alias: '-i', value: true }, '--set': { alias: '-p', value: true, multiple: true }, '--rule': { alias: '-r', value: true, multiple: true }, '--defaults': { alias: '-d' }, '--weekends': { value: true }, ...extra })
     const name = pos[0] ?? 'sample'
     if (name.toLowerCase() !== 'sample') throw new Exit(1, `Unknown strategy '${name}'. Available: sample (Sample bands).`)
     const values = {}
@@ -755,6 +760,7 @@ export function createBot(options = {}) {
     const interval = parseInterval(opt.interval ?? SAMPLE.market.interval)
     if (!interval) throw intervalError(opt.interval)
     const resolved = params(values)
+    if (opt.weekends != null && !/^(on|off)$/i.test(opt.weekends)) throw new Exit(1, `--weekends is on or off, not '${opt.weekends}'.`)
     return { symbol: String(opt.symbol ?? SAMPLE.market.symbol).trim().toUpperCase(), interval, params: resolved, rules: rulesOf(opt.rule ?? [], resolved), opt }
   }
   const insightPanel = (o, market, tickReport) =>
@@ -994,7 +1000,18 @@ export function createBot(options = {}) {
       if (s.sessions.size) o.text('The account is trading or open on another connection, so it keeps its old credentials until it is next opened.')
       else signIn(o, s.user)
     },
-    'market list': (o) => {
+    'market list': (o, argv) => {
+      const { opt } = readArgs(argv, { '--json': {} })
+      if (opt.json) {
+        // Cli/Commands/MarketCommands.cs MarketListCommand.Json (bot 2.16.0).
+        const iso = (ms) => (ms == null ? null : new Date(ms).toISOString().replace('.000Z', 'Z'))
+        const json = [...s.markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.interval.ms - b.interval.ms).map((m) => ({
+          symbol: m.symbol, interval: m.interval.code, candles: m.candles.length, first: iso(m.candles[0]?.openTime), newest: iso(m.candles.at(-1)?.openTime),
+          feed: 'cTrader', trading: everySession().some((x) => x.key === keyOf(m.symbol, m.interval.code)), weekends: !closesAtWeekends(m.symbol),
+        }))
+        o.text(JSON.stringify(json, null, 2))
+        return { json }
+      }
       if (!s.markets.size) return o.text('No markets yet. Add one with: market add XAUUSD 1h')
       const t = now()
       o.table(['Symbol', 'Interval', 'Candles', 'First', 'Newest', 'Age', 'Trading', 'Feed'], [...s.markets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.interval.ms - b.interval.ms).map((m) => [
@@ -1289,7 +1306,10 @@ export function createBot(options = {}) {
       const cur = s.account.currency
       const margin = round(marginOf(sizing, amount ?? s.account.balance, at), 2)
       const exposure = round(margin * at, 2)
-      const warnings = [...(routed?.warning ? [routed.warning] : []), ...leverageWarnings(exposure, view ? view.room : null, s.account.balance, cur)]
+      // Trading/TradingSupervisor.cs WeekendWarnings, for the two cases this bot's markets can give.
+      const weekendWarning = closesAtWeekends(market.symbol) || input.opt.weekends == null ? null
+        : input.opt.weekends.toLowerCase() === 'off' ? `It does not trade on Saturdays and Sundays. ${WEEKEND_UNATTENDED}` : null
+      const warnings = [...(routed?.warning ? [routed.warning] : []), ...leverageWarnings(exposure, view ? view.room : null, s.account.balance, cur), ...(weekendWarning ? [weekendWarning] : [])]
       const leverageLine = leverage === 1 && at === 1 ? null : `Leverage ${leverageDescribe(leverage)}${leverage === at ? '' : `: 1:${at} here`}, so each position is ${money2(margin)} ${cur} margin = ${money2(exposure)} ${cur} exposure.`
       const text = [
         routed ? `Trades ${traded} on the signals of ${signalsFrom(routed.data)}.` : null,
@@ -1298,7 +1318,7 @@ export function createBot(options = {}) {
         ...warnings.map((warning) => `⚠ ${warning}`),
       ].filter(Boolean).join(' ')
       // The text's sentences apart, and each warning with its kind (Cli/Rendering/SizingViews.cs, Trading/TradingEvents.cs).
-      const warningDetails = warnings.map((warning) => ({ kind: warning === routed?.warning ? 'instrument' : 'exposure', text: warning }))
+      const warningDetails = warnings.map((warning) => ({ kind: warning === routed?.warning ? 'instrument' : warning === weekendWarning ? 'weekend' : 'exposure', text: warning }))
       const lines = text.split(/(?<=\.) /)
       const json = { strategy: 'sample', market: `${market.symbol} ${market.interval.code}`, sizing, currency: cur, balance: s.account.balance, unassigned: amount == null ? null : unassigned,
         others, smallestOrder: null, budget: view, wouldStart: refusal == null, refusal, unchecked: null, text,

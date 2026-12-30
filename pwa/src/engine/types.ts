@@ -40,6 +40,8 @@ export type EngineRequest = {
   parameters?: Record<string, number>
   /** The rules, in order; none means the strategy's defaults. */
   rules?: string[]
+  /** Engine 2.16.0 on: whether it trades on Saturdays and Sundays; left out, the engine goes by the market's name. */
+  weekends?: boolean
   /** As `--sizing` takes it; the bot's default (half the balance) when left out. */
   sizing?: string
   /** For Kelly sizing: the `kelly` part of the bot's `kelly … --json` answer, so the device sizes as live trading would. */
@@ -383,6 +385,8 @@ export type DeviceBacktest = {
   finalEquity: number
   analysis: BacktestAnalysis
   dailyEquity: DailyEquityPoint[]
+  /** Engine 2.16.0 on: what the run cannot show about weekends, in words; absent when there is nothing to say. */
+  weekendsNote?: string
 }
 
 export type EngineFailure = { ok: false; engine: string; error: { message: string } }
@@ -404,7 +408,7 @@ export type ConversionPlanAnswer = DeviceConversionPlan | EngineFailure
 export type SizingMethodName = 'Percent' | 'Fixed' | 'Kelly' | 'Risk'
 
 /** One leg of a combined backtest, as `Combine` takes it: its own device backtest's daily equity, in the combined currency. */
-export type CombineLegRequest = { label: string; symbol: string; currency: string; budget: number; sizing: SizingMethodName; dailyEquity: DailyEquityPoint[] }
+export type CombineLegRequest = { label: string; symbol: string; currency: string; budget: number; sizing: SizingMethodName; dailyEquity: DailyEquityPoint[]; weekends?: boolean }
 
 /** What `Combine` adds up (engine 2.9.0 on): 2 to 8 legs in one currency; `riskFree` in percent a year. */
 export type CombineRequest = { currency: string; riskFree: number; legs: CombineLegRequest[] }

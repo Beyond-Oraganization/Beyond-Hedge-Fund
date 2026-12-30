@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { figuresOf } from '../../backtest/figures.ts'
-import { isDeviceRun, METHOD_NAMES, type KeptScenarios, type SavedRun } from '../../backtest/runs.ts'
+import { isDeviceRun, METHOD_NAMES, weekendNotes, type KeptScenarios, type SavedRun } from '../../backtest/runs.ts'
 import type { PathMethod, ScenarioSummary } from '../../engine/types.ts'
 import { verdictOf } from '../../backtest/verdict.ts'
 import { fmtCount, fmtMoney, fmtPercent, fmtSignedPercent } from '../../format.ts'
+import { say, t } from '../../language/index.ts'
 import { fmtRatio } from '../../language/numbers.ts'
 import { useSettings } from '../../state/settings.ts'
 import { DataTable } from '../DataTable.tsx'
@@ -34,8 +35,18 @@ export function Remembered({ name, summary, children }: { name: string; summary:
 export function ReportFigures({ run }: { run: SavedRun }) {
   const { headline, groups } = figuresOf(run)
   const verdict = isDeviceRun(run) ? verdictOf(run.result) : null
+  const notes = isDeviceRun(run) ? weekendNotes(run) : []
   return (
     <div className="stack">
+      {notes.length ? (
+        <Callout label={t`At weekends`} tone="warn">
+          {notes.map((note) => (
+            <p key={note} className="p">
+              {say(note)}
+            </p>
+          ))}
+        </Callout>
+      ) : null}
       <div className="figures">
         {headline.map((figure) => (
           <Figure key={figure.label} label={figure.label} value={figure.value} sub={figure.sub} tone={figure.tone} />

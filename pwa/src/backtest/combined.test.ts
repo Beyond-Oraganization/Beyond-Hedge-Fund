@@ -66,7 +66,7 @@ describe('adding the legs up', () => {
   it('hands the engine each leg’s daily equity, budget, sizing and currency', () => {
     const answer = deviceAnswer({ analysis: analysis({ currency: 'EUR' }) })
 
-    const request = combineRequest({ ...DEFAULT_COMBINED, riskFree: '1' }, [leg(), leg({ id: '2', label: 'Zloty' })], [answer, answer])
+    const request = combineRequest({ ...DEFAULT_COMBINED, riskFree: '1' }, [leg(), leg({ id: '2', label: 'Zloty' })], [answer, answer], [])
 
     expect(request).toMatchObject({ currency: 'EUR', riskFree: 1, legs: [{ label: 'sample on XAUUSD 1h', symbol: 'XAUUSD', currency: 'EUR', budget: 1000, sizing: 'Percent' }, { label: 'Zloty' }] })
     expect(request.legs[0]!.dailyEquity).toBe(answer.dailyEquity)

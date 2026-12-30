@@ -12,6 +12,7 @@ import {
   SIZING_KEY,
   sizingFor,
   storedMarkets,
+  tradesWeekends,
   usesDefaultRules,
   withStrategy,
   type ConfigErrors,
@@ -20,6 +21,7 @@ import {
 } from '../strategy/config.ts'
 import { MAX_SETUP_NAME, findSetup, useSetups } from '../strategy/setups.ts'
 import { brokerLabel } from '../features/accounts/brokers.ts'
+import { t } from '../language/index.ts'
 import { amountWords, numberWords } from '../words.ts'
 import { describedBy, Field } from './Field.tsx'
 import { ReadInput } from './ReadInput.tsx'
@@ -92,8 +94,26 @@ function SizingField({ catalog, sizing, error, onChange }: { catalog: SizingCata
   )
 }
 
-/** Named setups (strategy, parameters, rules, sizing) kept on this device for this bot, to apply to any market. */
-function Setups({ definitions, config, onApply }: { definitions: StrategyDefinition[]; config: StrategyConfig; onApply: (config: StrategyConfig) => void }) {
+/** Whether it trades on Saturdays and Sundays: shown only where the market does, on unless turned off. */
+function WeekendSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const hintId = useId()
+  return (
+    <div>
+      <label className="check">
+        <input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)} aria-describedby={on ? undefined : hintId} />
+        <span>{t`Also at weekends`}</span>
+      </label>
+      {on ? null : (
+        <p className="hint" id={hintId} style={{ marginTop: 8 }}>
+          {t`Open positions stay open from Friday to Monday.`}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Named setups (strategy, parameters, rules, sizing, weekends) kept on this device for this bot, to apply to any market. */
+function Setups({ definitions, config, weekends, onApply }: { definitions: StrategyDefinition[]; config: StrategyConfig; weekends: boolean | undefined; onApply: (config: StrategyConfig) => void }) {
   const { connection } = useBot()
   const { setups, save, remove } = useSetups(connection?.id)
   const chooseId = useId()
@@ -114,7 +134,9 @@ function Setups({ definitions, config, onApply }: { definitions: StrategyDefinit
     const trimmed = name.trim()
     if (!trimmed) return
     const replacing = Boolean(findSetup(setups, trimmed))
-    save({ name: trimmed, strategy: config.strategy, params: { ...config.params }, rules: [...config.rules], sizing: config.sizing, savedAt: Date.now() })
+    // The choice as the switch shows it, touched or not; none where there is no switch.
+    const choice = weekends == null ? {} : { weekends }
+    save({ name: trimmed, strategy: config.strategy, params: { ...config.params }, rules: [...config.rules], sizing: config.sizing, ...choice, savedAt: Date.now() })
     setChosen(trimmed)
     setName('')
     toast.success(replacing ? 'Setup replaced' : 'Setup saved', `${trimmed}: ${config.strategy}, ${config.rules.length} rule${config.rules.length === 1 ? '' : 's'}.`)
@@ -174,9 +196,12 @@ export function StrategyForm({
   config,
   onChange,
   errors,
+  also = [],
 }: {
   definitions: StrategyDefinition[]
   markets: MarketRow[]
+  /** Other markets the same setup also runs on (a sweep), which may trade at weekends when this one does not. */
+  also?: string[]
   config: StrategyConfig
   onChange: (config: StrategyConfig) => void
   errors: ConfigErrors
@@ -191,6 +216,8 @@ export function StrategyForm({
     return new Set(known.values()).size > 1 ? known : new Map<string, string>()
   }, [markets])
   const grammar = grammarOf(definition)
+  // Undefined where no market of the form trades at weekends: the switch is not there, and there is nothing to choose.
+  const weekends = [config.market, ...also].some((market) => tradesWeekends(markets, market)) ? (config.weekends ?? true) : undefined
   const ruleErrors = useMemo(() => Object.fromEntries(config.rules.map((_, index) => [index, errors[ruleKey(index)]])), [config.rules, errors])
 
   return (
@@ -223,6 +250,7 @@ export function StrategyForm({
           </select>
         </Field>
       </div>
+      {weekends == null ? null : <WeekendSwitch on={weekends} onChange={(next) => onChange({ ...config, weekends: next })} />}
       {definition?.parameters.length ? (
         <>
           <div className="form-grid">
@@ -260,7 +288,7 @@ export function StrategyForm({
       {definition?.sizing ? (
         <SizingField catalog={definition.sizing} sizing={config.sizing} error={errors[SIZING_KEY]} onChange={(sizing) => onChange({ ...config, sizing })} />
       ) : null}
-      <Setups definitions={definitions} config={config} onApply={onChange} />
+      <Setups definitions={definitions} config={config} weekends={weekends} onApply={onChange} />
     </div>
   )
 }

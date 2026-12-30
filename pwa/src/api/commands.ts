@@ -20,6 +20,11 @@ export type StrategyInput = {
   rules?: string[]
   /** How big each position is, as `--sizing` takes it (`percent:25`, `fixed:500`, `kelly:50`); none means the bot's default. */
   sizing?: string
+  /**
+   * Whether it trades on Saturdays and Sundays (bot 2.16.0). Said only for a market that trades then: a bot from before does
+   * not know the option, and left unsaid the engine and the bot go by different rules.
+   */
+  weekends?: boolean
 }
 
 /** Invariant decimal without grouping or exponent: what `decimal.TryParse(…, InvariantCulture)` reads. */
@@ -35,7 +40,7 @@ export function utcArg(value: Date | number | string): string {
   return date.toISOString().slice(0, 19)
 }
 
-const strategyArgs = ({ strategy, symbol, interval, params, rules = [] }: StrategyInput) => [
+const strategyArgs = ({ strategy, symbol, interval, params, rules = [], weekends }: StrategyInput) => [
   strategy,
   '--symbol',
   symbol,
@@ -43,6 +48,7 @@ const strategyArgs = ({ strategy, symbol, interval, params, rules = [] }: Strate
   interval,
   ...Object.entries(params).flatMap(([name, value]) => ['--set', `${name}=${plainNumber(value)}`]),
   ...rules.flatMap((rule) => ['--rule', rule]),
+  ...(weekends == null ? [] : ['--weekends', weekends ? 'on' : 'off']),
   '-d',
 ]
 
@@ -117,7 +123,9 @@ export const cmd = {
   dataSourceMap: (login: string, data: string, traded: string) => ['data-source', 'map', login, data, traded],
   dataSourceUnmap: (login: string, data: string) => ['data-source', 'unmap', login, data],
 
-  marketList: () => ['market', 'list'],
+  /** As JSON (bot 2.16.0), which also says which markets trade at weekends; a bot from before answers with a usage error. */
+  marketList: () => ['market', 'list', '--json'],
+  marketListText: () => ['market', 'list'],
   /** What the account's broker trades (bot 2.13.0). */
   marketSymbols: () => ['market', 'symbols', '--json'],
   marketAdd: (symbol: string, interval: string) => ['market', 'add', symbol, interval],

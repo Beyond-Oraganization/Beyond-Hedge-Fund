@@ -93,7 +93,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   clients = createClients(createPeople().roleOf)
   const sources = createDataSources(() => clients.managed())
-  bot = createBot({ ticking: false, seed: 3, dataSources: () => sources })
+  bot = createBot({ ticking: false, seed: 3, addDelayMs: 0, dataSources: () => sources })
   menu = createMenu({ clientOf: (login) => clients.clientOf(login) })
   published = createPublished({ setupOf: (id) => menu.setup(id), sees: (who) => !who || who.role !== 'client' || Boolean(who.trusted) })
   person = null
@@ -601,5 +601,23 @@ describe('the menu’s words and links', () => {
     ['kelly:50', 'Kelly sizing (50% of it)'],
   ])('%s', (sizing, words) => {
     expect(sizingWords(sizing)).toBe(words)
+  })
+})
+
+describe('A menu setup on a market that trades at weekends', () => {
+  it('is added with the choice of the switch', async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    const user = userEvent.setup()
+    show(<MenuEditor />, '/menu')
+    const form = await screen.findByRole('region', { name: 'Add a setup' })
+    await user.selectOptions(await within(form).findByLabelText('Market'), await within(form).findByRole('option', { name: 'BTCUSD 1h' }))
+    await user.click(within(form).getByRole('switch', { name: 'Also at weekends' }))
+    await user.type(within(form).getByLabelText('Name clients read'), 'Coin, weekdays')
+    await user.type(within(form).getByLabelText('What it does, and when it loses'), 'Buys dips on weekdays.')
+    await user.click(within(form).getByRole('button', { name: 'Add to the menu' }))
+
+    await waitFor(() => expect(sent.some((args) => args[0] === 'menu' && args[1] === 'add')).toBe(true))
+    const add = sent.find((args) => args[0] === 'menu' && args[1] === 'add')!
+    expect(add).toEqual(expect.arrayContaining(['--symbol', 'BTCUSD', '--weekends', 'off']))
   })
 })

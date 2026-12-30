@@ -22,6 +22,8 @@ export type MenuSetup = {
   parameters: Record<string, number>
   rules: string[]
   sizing: string
+  /** Whether it trades on Saturdays and Sundays (bot 2.16.0). */
+  weekends?: boolean
   backtestId: number | null
   withdrawn: boolean
   createdAt: string
@@ -50,6 +52,7 @@ export function parseMenu(result: CommandResult): Parsed<MenuSetup[]> {
             strategy: str(s.strategy) ?? '', market: str(s.market) ?? '', parameters: isObject(s.parameters) ? (s.parameters as Record<string, number>) : {},
             rules: Array.isArray(s.rules) ? s.rules.filter((r): r is string => typeof r === 'string') : [], sizing: str(s.sizing) ?? '', backtestId: num(s.backtestId),
             withdrawn: s.withdrawn === true, createdAt: str(s.createdAt) ?? '',
+            ...(typeof s.weekends === 'boolean' ? { weekends: s.weekends } : {}),
           }]
         : [],
     ),
@@ -108,6 +111,7 @@ export function menuAddArgs(input: StrategyInput, words: { name: string; descrip
     ...Object.entries(input.params).flatMap(([name, value]) => ['--set', `${name}=${plainNumber(value)}`]),
     ...(input.rules ?? []).flatMap((rule) => ['--rule', rule]),
     ...(input.sizing ? ['--sizing', input.sizing] : []),
+    ...(input.weekends == null ? [] : ['--weekends', input.weekends ? 'on' : 'off']),
     '--name', words.name, '--description', words.description, '--risk', words.risk,
   ]
 }

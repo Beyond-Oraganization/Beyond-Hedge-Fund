@@ -84,7 +84,8 @@ export function createMenu({ clientOf, sees = () => true, now = () => Date.now()
           if (!symbol || !interval) return failed('Give --symbol and --interval: a setup trades one market.')
           const parameters = Object.fromEntries(options(args, '--set').map((p) => p.split('=')).map(([k, v]) => [k, Number(v)]))
           const setup = { id: setups.length + 1, name, description, risk, strategy: args[2] ?? 'sample', market: `${symbol.toUpperCase()} ${interval}`, parameters, rules: options(args, '--rule'),
-            sizing: option(args, '--sizing') ?? 'percent:50', backtestId: option(args, '--backtest') ? Number(option(args, '--backtest')) : null, withdrawn: false, createdAt: at() }
+            sizing: option(args, '--sizing') ?? 'percent:50', backtestId: option(args, '--backtest') ? Number(option(args, '--backtest')) : null, withdrawn: false, createdAt: at(),
+            ...(option(args, '--weekends') ? { weekends: option(args, '--weekends') === 'on' } : {}) }
           setups.push(setup)
           return answer(setup, `Added menu setup ${setup.id}: ${name} (${risk}), ${setup.strategy} on ${setup.market}, ${setup.sizing}.`, asJson)
         }
@@ -144,7 +145,7 @@ export function createMenu({ clientOf, sees = () => true, now = () => Date.now()
       const setup = setups.find((s) => s.id === id)
       if (!setup) return { answer: failed(`No menu setup ${option(args, '--setup')}. 'menu list' shows them.`) }
       if (setup.withdrawn) return { answer: failed(`Menu setup ${id} (${setup.name}) is withdrawn: it can no longer be started.`) }
-      const widened = ['--sizing', '--set', '--rule', '--symbol', '--interval'].filter((o) => option(args, o) != null)
+      const widened = ['--sizing', '--set', '--rule', '--symbol', '--interval', '--weekends'].filter((o) => option(args, o) != null)
       if (widened.length) return { answer: failed(`--setup fixes the strategy, market, parameters, rules and sizing; leave out ${widened.join(', ')}.`) }
       const budgetText = option(args, '--budget')
       const budget = budgetText == null ? null : Number(budgetText)

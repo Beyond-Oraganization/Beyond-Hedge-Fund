@@ -2,6 +2,7 @@ import type { StrategyInput } from '../api/commands.ts'
 import type { ConditionsForm } from './conditions.ts'
 import type { BacktestReport } from '../api/parse/strategies.ts'
 import type { BacktestAnalysis, DeviceBacktest, DeviceScenarios, MarketBeta, PathMethod, ScenarioSummary } from '../engine/types.ts'
+import { t } from '../language/index.ts'
 
 /** A Monte Carlo from before 2.2.0, which resampled the backtest's own trades: runs saved then still hold one. */
 export type TradeResampling = { paths: number; endedAboveStartPercent: number }
@@ -80,6 +81,8 @@ export type DeviceRun = {
   monteCarlo?: KeptScenarios | null
   /** The costs, fill, budget and currency it ran with, as typed (engine 2.8.0 on); absent for a run without any. */
   conditions?: ConditionsForm
+  /** What the bot's Kelly answer said about weekends missing from the history it sizes from (bot 2.16.0). */
+  kellyNote?: string
 }
 
 /** A run from before backtests moved to the device: the bot's printed report, and the curve its extra backtests drew. */
@@ -88,6 +91,21 @@ export type LegacyRun = { id: string; at: number; input: StrategyInput; balance:
 export type SavedRun = DeviceRun | LegacyRun
 
 export const isDeviceRun = (run: SavedRun): run is DeviceRun => 'kind' in run && run.kind === 'device'
+
+/** What the engine and the bot's Kelly said the run cannot show about weekends. */
+export const weekendNotes = (run: DeviceRun): string[] => [...new Set([run.result.weekendsNote, run.kellyNote].filter((note): note is string => Boolean(note)))]
+
+/** The run's weekend choice in words; '' for a market that had none, or a run from before there was one. */
+export function weekendWords(input: { weekends?: boolean }): string {
+  if (input.weekends == null) return ''
+  return input.weekends ? t`weekends on` : t`weekends off`
+}
+
+/** The conditions a run had, with its weekend choice: the engine names it only where it differs from what the market's name says. */
+export function conditionsOf(run: DeviceRun): string {
+  const engine = run.result.analysis?.conditions ?? ''
+  return /\bweekends (on|off)\b/.test(engine) ? engine : [engine, weekendWords(run.input)].filter(Boolean).join(', ')
+}
 
 export const METHOD_NAMES: Record<PathMethod, string> = { Bootstrap: 'bootstrap', BrownianMotion: 'Brownian motion' }
 

@@ -2,7 +2,7 @@ import { arrow, fmtCount, fmtElapsed, fmtMoney, fmtNumber, fmtPercent, fmtSigned
 import { t } from '../language/index.ts'
 import { fmtRatio, fmtShort } from '../language/numbers.ts'
 import { kellyBasisWords, sizingWords } from '../words.ts'
-import { isDeviceRun, type DeviceResult, type SavedRun } from './runs.ts'
+import { conditionsOf, isDeviceRun, type DeviceResult, type SavedRun } from './runs.ts'
 import { alphaTone, alphaWords, sharpeTone } from './verdict.ts'
 
 export type Headline = { label: string; value: string; sub?: string; tone?: 'gain' | 'loss' | 'warn' | 'mute' | null }
@@ -32,7 +32,7 @@ export function figuresOf(run: SavedRun): { headline: Headline[]; groups: Figure
       { title: 'Risk', rows: riskRows(r, cur, run.conditions?.budgeted ?? false) },
       { ...trades!, rows: [...trades!.rows, ...tradeRows(r, cur)] },
       { ...sizing!, rows: [...sizing!.rows, ...kellyRows(r)] },
-      { ...about!, rows: r.analysis.conditions ? [...about!.rows, ['Conditions', r.analysis.conditions]] : about!.rows },
+      { ...about!, rows: conditionsOf(run) ? [...about!.rows, ['Conditions', conditionsOf(run)]] : about!.rows },
     ],
   }
 }

@@ -101,7 +101,7 @@ async function varyTwelve(user: ReturnType<typeof userEvent.setup>) {
 
 beforeAll(() => server.listen())
 beforeEach(() => {
-  bot = createBot({ ticking: false, seed: 3 })
+  bot = createBot({ ticking: false, seed: 3, addDelayMs: 0 })
   swept = []
   summed = []
   planProblem = null
@@ -281,5 +281,38 @@ describe('Parameter sweep', () => {
     await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
 
     expect(await screen.findByText(planProblem)).toBeInTheDocument()
+  })
+})
+
+describe('Parameter sweep over a market that trades at weekends', () => {
+  const toggle = () => screen.queryByRole('switch', { name: 'Also at weekends' })
+
+  it('sends the choice for each market that has one, and takes it along to the backtest', async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    show()
+    const user = userEvent.setup()
+    await varyTwelve(user)
+    expect(toggle()).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'BTCUSD 1h' }))
+    await user.click(toggle()!)
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    await screen.findByRole('heading', { name: 'sample on XAUUSD 1h: 12 trials' })
+    expect(swept.map(({ request }) => [request.base.symbol, request.base.weekends])).toEqual([['XAUUSD', undefined], ['BTCUSD', false]])
+  })
+
+  it('opens the chosen trial as a backtest with the same choice', async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    show()
+    const user = userEvent.setup()
+    await user.selectOptions(await screen.findByLabelText('Market'), await screen.findByRole('option', { name: 'BTCUSD 1h' }))
+    await varyTwelve(user)
+    await user.click(toggle()!)
+    await user.click(screen.getByRole('button', { name: 'Run the sweep' }))
+
+    // The fake engine's summary names gold whatever was swept; the choice is the swept market's.
+    await screen.findByRole('heading', { name: 'sample on XAUUSD 1h: 12 trials' })
+    expect(swept[0]!.request.base).toMatchObject({ symbol: 'BTCUSD', weekends: false })
+    expect(screen.getByRole('link', { name: 'Open as backtest' })).toHaveAttribute('href', expect.stringMatching(/&weekends=off/))
   })
 })

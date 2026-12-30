@@ -14,7 +14,7 @@ import {
   type MarketCosts,
 } from '../backtest/conditions.ts'
 import { prepareCandles, prepareConversion, prepareWords, type PreparePhase } from '../backtest/prepare.ts'
-import { keep, type DeviceRun } from '../backtest/runs.ts'
+import { keep, weekendWords, type DeviceRun } from '../backtest/runs.ts'
 import {
   addToTrialLog,
   candlesBetween,
@@ -78,7 +78,7 @@ import { fmtCount, fmtTime } from '../format.ts'
 import { useMarkets, useStrategies } from '../hooks/data.ts'
 import { asTyped } from '../language/numbers.ts'
 import { db } from '../state/db.ts'
-import { initialConfig, toInput, validateConfig, type StrategyConfig } from '../strategy/config.ts'
+import { initialConfig, toInput, validateConfig, weekendsFor, type StrategyConfig } from '../strategy/config.ts'
 import { listWords } from '../words.ts'
 
 type Phase =
@@ -102,16 +102,19 @@ function phaseWords(phase: Phase): string {
 const now = () => Date.now()
 
 /** "/backtest?strategy=…&market=…&set=…&rule=…": the chosen trial on the one-strategy screen. */
-function backtestLink(strategy: string, market: string, parameters: Record<string, number>, rules: string[]) {
+function backtestLink(strategy: string, market: string, parameters: Record<string, number>, rules: string[], weekends?: boolean) {
   const query = new URLSearchParams({ strategy, market })
   for (const [name, value] of Object.entries(parameters)) query.append('set', `${name}=${asTyped(value)}`)
   for (const rule of rules) query.append('rule', rule)
+  if (weekends != null) query.append('weekends', weekends ? 'on' : 'off')
   return `/backtest?${query}`
 }
 
 /** The setup varied on a market, with its trials, as one run keeps them before saving. */
 type MarketRun = {
   label: string
+  /** This market's weekend choice; none where it has none. */
+  weekends?: boolean
   days: string[]
   daysPerYear: number
   holdOutStart: number
@@ -238,7 +241,7 @@ export default function Sweep() {
     setFailure(null)
     setChosenRun(null)
     try {
-      const input = toInput(draft, definition)
+      const input = toInput(draft, definition, rows ?? [])
       const baseRules = input.rules?.length ? input.rules : (definition.rules?.defaults ?? [])
       const sets = [
         baseRules,
@@ -282,7 +285,7 @@ export default function Sweep() {
         )
         const request = sweepRequest(
           form,
-          { ...input, symbol, interval, rules: baseRules },
+          { ...input, symbol, interval, rules: baseRules, weekends: weekendsFor(draft, rows ?? [], market) },
           costsOf.get(market)!,
           axes,
           sets,
@@ -314,6 +317,7 @@ export default function Sweep() {
         if (!run.trials.length) return setProblem(`${market}: no trial could run. ${run.problems[0]?.message ?? ''}`)
         runs.push({
           label: market,
+          weekends: request.base.weekends,
           days: run.days,
           daysPerYear: run.daysPerYear,
           holdOutStart: run.holdOutStart,
@@ -346,6 +350,7 @@ export default function Sweep() {
         summary: summed.summary,
         markets: runs.map((run) => ({
           label: run.label,
+          ...(run.weekends == null ? {} : { weekends: run.weekends }),
           days: run.days.length,
           holdOutStart: run.holdOutStart,
           trials: run.trials,
@@ -437,6 +442,7 @@ export default function Sweep() {
                 config={draft}
                 onChange={setDraft}
                 errors={touched ? validateConfig(draft, definition) : {}}
+                also={marketList.slice(1)}
               />
               <fieldset className="stack-sm">
                 <legend className="h3">Vary</legend>
@@ -907,6 +913,7 @@ function SweepSections({ sweep, chosenRun }: { sweep: SavedSweep; chosenRun: Dev
               </h2>
             </div>
             <div className="stack">
+              {kept.weekends == null ? null : <p className="hint">{weekendWords(kept)}</p>}
               <SweepVerdictBox market={market} trials={kept.trials} axes={sweep.axes} />
               {kept.problems.length ? (
                 <p className="hint">
@@ -957,6 +964,7 @@ function SweepSections({ sweep, chosenRun }: { sweep: SavedSweep; chosenRun: Dev
                       market.label,
                       chosen.parameters,
                       sweep.request.ruleSets?.[chosen.ruleSet] ?? sweep.request.base.rules ?? [],
+                      sweep.request.base.weekends,
                     )}
                   >
                     Open as backtest

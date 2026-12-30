@@ -81,6 +81,7 @@ export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSiz
     interval: input.interval,
     parameters: input.params,
     rules: input.rules,
+    ...(input.weekends == null ? {} : { weekends: input.weekends }),
     sizing: input.sizing,
     kelly,
     balance: budget,
@@ -92,8 +93,11 @@ export function legRequest(leg: LegForm, input: StrategyInput, kelly: SessionSiz
   }
 }
 
-/** What `Combine` adds up: each leg's own backtest, its daily equity in the combined currency. */
-export function combineRequest(form: CombinedForm, legs: LegForm[], answers: DeviceBacktest[]): CombineRequest {
+/**
+ * What `Combine` adds up: each leg's own backtest, its daily equity in the combined currency. The weekend choice goes as
+ * the leg's own request had it: it decides how many days a year counts.
+ */
+export function combineRequest(form: CombinedForm, legs: LegForm[], answers: DeviceBacktest[], requests: EngineRequest[]): CombineRequest {
   return {
     currency: form.currency,
     riskFree: readNumber(form.riskFree) ?? 0,
@@ -104,6 +108,7 @@ export function combineRequest(form: CombinedForm, legs: LegForm[], answers: Dev
       budget: answer.initialBalance,
       sizing: answer.sizing.method,
       dailyEquity: answer.dailyEquity,
+      ...(requests[index]?.weekends == null ? {} : { weekends: requests[index].weekends }),
     })),
   }
 }
@@ -130,9 +135,14 @@ export type LegSummary = {
   costsPaid: number | null
   /** Each day's [time in ms, equity]. */
   equityDays: [number, number][]
+  /** The leg's weekend choice, where its market had one. */
+  weekends?: boolean
+  /** What the engine and Kelly said the leg cannot show about weekends. */
+  weekendNotes?: string[]
 }
 
-export function legSummary(name: string, answer: DeviceBacktest): LegSummary {
+export function legSummary(name: string, answer: DeviceBacktest, { weekends, kellyNote }: { weekends?: boolean; kellyNote?: string } = {}): LegSummary {
+  const notes = [...new Set([answer.weekendsNote, kellyNote].filter((note): note is string => Boolean(note)))]
   const returns = answer.analysis.returns
   const beta = answer.marketBeta
   return {
@@ -154,6 +164,8 @@ export function legSummary(name: string, answer: DeviceBacktest): LegSummary {
     drawdownPercent: answer.analysis.drawdowns.maxDrawdownPercent,
     costsPaid: answer.analysis.costs?.paid ?? null,
     equityDays: answer.dailyEquity.map((day) => [dayTime(day.day), day.equity]),
+    ...(weekends == null ? {} : { weekends }),
+    ...(notes.length ? { weekendNotes: notes } : {}),
   }
 }
 

@@ -68,7 +68,7 @@ function AddSetup({ onOutcome }: { onOutcome: (outcome: Outcome) => void }) {
     if (Object.keys(errors).length || missing) return
     setBusy(true)
     try {
-      const result = await run(menuAddArgs(toInput(config!, definition), { name: words.name.trim(), description: words.description.trim(), risk: words.risk }), { invalidate: ['menu', 'menu-all'] })
+      const result = await run(menuAddArgs(toInput(config!, definition, rows!), { name: words.name.trim(), description: words.description.trim(), risk: words.risk }), { invalidate: ['menu', 'menu-all'] })
       onOutcome({ tone: 'ok', text: result.output.trim().split('\n')[0] ?? 'Added.' })
       setWords({ name: '', description: '', risk: 'steady' })
       setTouched(false)

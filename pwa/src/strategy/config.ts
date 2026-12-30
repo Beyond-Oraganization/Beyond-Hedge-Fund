@@ -13,7 +13,15 @@ export type SizingConfig = { method: string; value: string }
  * tried, and how its positions are sized (null on a bot from before sizing). It is the same shape for every
  * strategy; what a strategy accepts comes from the bot's catalog, so a new strategy needs no change here.
  */
-export type StrategyConfig = { strategy: string; market: string; params: Record<string, string>; rules: string[]; sizing: SizingConfig | null }
+export type StrategyConfig = {
+  strategy: string
+  market: string
+  params: Record<string, string>
+  rules: string[]
+  sizing: SizingConfig | null
+  /** The weekend switch: on unless turned off, as the bot does when nothing is said. */
+  weekends?: boolean
+}
 
 /** What is wrong with a config, by place: `strategy`, `market`, `param:<name>`, `rules`, `rule:<index>`, `sizing`. */
 export type ConfigErrors = Record<string, string>
@@ -59,6 +67,16 @@ export function sizingFor(catalog: SizingCatalog, name: string): SizingConfig {
 
 export const storedMarkets = (markets: MarketRow[]) => markets.filter((m) => m.interval).map((m) => `${m.symbol} ${m.interval}`)
 
+/** Whether a market trades on Saturdays and Sundays: only then is there a choice, and only a bot from 2.16.0 says so. */
+export const tradesWeekends = (markets: MarketRow[], market: string) => markets.some((m) => m.weekends && `${m.symbol} ${m.interval}` === market)
+
+/**
+ * What to say about weekends for a config on a market: the switch where the market trades then, and nothing otherwise. Said,
+ * not left to defaults: the engine goes by the market's name and the bot by its broker.
+ */
+export const weekendsFor = (config: Pick<StrategyConfig, 'weekends'>, markets: MarketRow[], market: string) =>
+  tradesWeekends(markets, market) ? (config.weekends ?? true) : undefined
+
 /** The market to start from: the one asked for, else the strategy's own, else the first stored one. */
 function marketFor(definition: StrategyDefinition, markets: MarketRow[], preferred?: { symbol?: string | null; interval?: string | null }): string {
   const stored = storedMarkets(markets)
@@ -85,11 +103,12 @@ export const withStrategy = (config: StrategyConfig, definition: StrategyDefinit
 /**
  * A saved setup applied to the strategy as the bot describes it now: parameters it no longer has are dropped (and
  * named), new ones take their defaults, rules are kept only by a strategy that has rules, and the setup's sizing is
- * used by a bot that sizes (a setup saved before sizing keeps the current one).
+ * used by a bot that sizes (a setup saved before sizing keeps the current one). The choice about weekends is the
+ * setup's: one saved without a choice gets the default.
  */
 export function applySetup(
   config: StrategyConfig,
-  setup: Pick<StrategyConfig, 'strategy' | 'params' | 'rules'> & { sizing?: SizingConfig | null },
+  setup: Pick<StrategyConfig, 'strategy' | 'params' | 'rules' | 'weekends'> & { sizing?: SizingConfig | null },
   definition: StrategyDefinition,
 ): { config: StrategyConfig; dropped: string[] } {
   const known = new Set(definition.parameters.map((p) => p.name))
@@ -97,7 +116,7 @@ export function applySetup(
   const params = { ...defaultParams(definition), ...Object.fromEntries(Object.entries(setup.params).filter(([name]) => known.has(name))) }
   const rules = definition.rules ? (setup.rules.length ? [...setup.rules] : defaultRules(definition)) : []
   const sizing = definition.sizing ? (setup.sizing ?? config.sizing ?? defaultSizing(definition.sizing)) : null
-  return { config: { ...config, strategy: definition.name, params, rules, sizing }, dropped }
+  return { config: { ...config, strategy: definition.name, params, rules, sizing, weekends: setup.weekends }, dropped }
 }
 
 export const usesDefaultRules = (config: StrategyConfig, definition: StrategyDefinition) =>
@@ -154,10 +173,12 @@ function validateSizing(sizing: SizingConfig | null, catalog: SizingCatalog | nu
 
 /**
  * What the commands send. Rules go only to a strategy that has them, and always in full, so a run says exactly what it
- * did; the sizing likewise, as `METHOD:VALUE`, only to a bot that sizes.
+ * did; the sizing likewise, as `METHOD:VALUE`, only to a bot that sizes, and the weekend switch only for a market that
+ * trades at weekends.
  */
-export function toInput(config: StrategyConfig, definition: StrategyDefinition | undefined): StrategyInput {
+export function toInput(config: StrategyConfig, definition: StrategyDefinition | undefined, markets: MarketRow[]): StrategyInput {
   const [symbol = '', interval = ''] = config.market.split(' ')
+  const weekends = weekendsFor(config, markets, config.market)
   return {
     strategy: config.strategy,
     symbol,
@@ -165,6 +186,7 @@ export function toInput(config: StrategyConfig, definition: StrategyDefinition |
     params: Object.fromEntries(Object.entries(config.params).map(([name, text]) => [name, readDecimal(text) ?? NaN])),
     rules: definition?.rules ? config.rules.map((rule) => rule.trim().replace(/\s+/g, ' ')) : [],
     ...(definition?.sizing && config.sizing ? { sizing: sizingArg(config.sizing) } : {}),
+    ...(weekends == null ? {} : { weekends }),
   }
 }
 
@@ -175,6 +197,7 @@ export const configFromInput = (input: StrategyInput): StrategyConfig => ({
   params: Object.fromEntries(Object.entries(input.params).map(([name, value]) => [name, asTyped(value)])),
   rules: [...(input.rules ?? [])],
   sizing: readSizing(input.sizing),
+  ...(input.weekends == null ? {} : { weekends: input.weekends }),
 })
 
 /**
