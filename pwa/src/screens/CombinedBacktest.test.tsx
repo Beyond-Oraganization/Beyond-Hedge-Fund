@@ -96,7 +96,7 @@ async function addLeg(user: ReturnType<typeof userEvent.setup>, market: string, 
 
 beforeAll(() => server.listen())
 beforeEach(() => {
-  bot = createBot({ ticking: false, seed: 3 })
+  bot = createBot({ ticking: false, seed: 3, addDelayMs: 0 })
   jobs = []
   combined = []
   simulated = []
@@ -261,5 +261,58 @@ describe('Several strategies', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Add the leg' }))
 
     expect(within(sheet).getByText('Another leg has this name; give this one its own.')).toBeInTheDocument()
+  })
+})
+
+describe('Several strategies, some on a market that trades at weekends', () => {
+  /** Adds a leg on BTCUSD with its weekends switched off. */
+  async function addWeekdayLeg(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Add a leg' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add a leg' })
+    await user.selectOptions(within(sheet).getByLabelText('Market'), 'BTCUSD 1h')
+    await user.click(within(sheet).getByRole('switch', { name: 'Also at weekends' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Add the leg' }))
+  }
+
+  it('sends each leg its own choice, to its backtest and to the sum, and shows it', async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    show()
+    const user = userEvent.setup()
+    await screen.findByRole('button', { name: 'Add a leg' })
+    await addWeekdayLeg(user)
+    await addLeg(user, 'EURUSD 4h')
+    expect(within(screen.getByRole('table', { name: 'Legs' })).getByText(/weekends off/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run the combined backtest' }))
+
+    await screen.findByRole('heading', { name: 'Gold + Zloty' })
+    expect(jobs.map((job) => [job.request.symbol, job.request.weekends])).toEqual([['BTCUSD', false], ['EURUSD', undefined]])
+    expect(combined[0]!.legs.map((leg) => leg.weekends)).toEqual([false, undefined])
+    expect(within(screen.getByRole('table', { name: 'The legs' })).getByText(/weekends off/)).toBeInTheDocument()
+  })
+
+  it('asks for a leg’s Kelly before it copies its candles: the bot may fetch missing weekends while working it out', async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    // The sample strategy has no edge in the made-up candles, so the bot's answer to `kelly` is made up here.
+    const lines: string[] = []
+    const answered = bot.run.bind(bot)
+    const kelly = { estimate: deviceAnswer().kelly, shareOfKelly: 100, backtestId: 7, backtestedAt: '2026-11-08T12:00:00Z', from: '2019-01-02T00:00:00Z', to: '2026-11-08T12:00:00Z' }
+    vi.spyOn(bot, 'run').mockImplementation(async (args) => {
+      lines.push(args.join(' '))
+      return args[0] === 'kelly' ? { exitCode: 0, output: '', blocks: [], error: null, json: { method: 'Kelly', value: 25, kelly } } : answered(args)
+    })
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a leg' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add a leg' })
+    await user.selectOptions(within(sheet).getByLabelText('Market'), 'BTCUSD 1h')
+    await user.selectOptions(within(sheet).getByLabelText('Position sizing'), 'kelly')
+    await user.click(within(sheet).getByRole('button', { name: 'Add the leg' }))
+    await addLeg(user, 'EURUSD 4h')
+    await user.click(screen.getByRole('button', { name: 'Run the combined backtest' }))
+    await screen.findByRole('heading', { name: 'Gold + Zloty' })
+
+    const first = (command: string) => lines.findIndex((line) => line.startsWith(command))
+    expect(first('kelly ')).toBeGreaterThanOrEqual(0)
+    expect(first('kelly ')).toBeLessThan(first('candles export'))
   })
 })

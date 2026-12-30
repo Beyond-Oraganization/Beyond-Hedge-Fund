@@ -71,7 +71,7 @@ describe('validateConfig', () => {
 
 describe('toInput and the command it makes', () => {
   it('sends every parameter and every rule, in order', () => {
-    const input = toInput(sampleConfig({ params: { length: '30', spread: '1', lines: '3' }, rules: ['open  short on cross down above 3 ', 'close short on cross up above 3'] }), SAMPLE)
+    const input = toInput(sampleConfig({ params: { length: '30', spread: '1', lines: '3' }, rules: ['open  short on cross down above 3 ', 'close short on cross up above 3'] }), SAMPLE, [])
     expect(cmd.backtest(input)).toEqual([
       'backtest', 'sample', '--symbol', 'XAUUSD', '--interval', '1h',
       '--set', 'length=30', '--set', 'spread=1', '--set', 'lines=3',
@@ -81,7 +81,7 @@ describe('toInput and the command it makes', () => {
   })
 
   it('sends no rules to a bot from before rules, which would refuse the option', () => {
-    expect(cmd.signal(toInput({ ...withStrategy(sampleConfig(), LEGACY) }, LEGACY))).not.toContain('--rule')
+    expect(cmd.signal(toInput({ ...withStrategy(sampleConfig(), LEGACY) }, LEGACY, []))).not.toContain('--rule')
   })
 })
 
@@ -116,14 +116,14 @@ describe('a parameter typed with a decimal comma', () => {
   it('is checked and sent as the number it is', () => {
     const config = { ...withStrategy(sampleConfig(), MOMENTUM), params: { threshold: '1,25' } }
     expect(validateConfig(config, MOMENTUM)).toEqual({})
-    expect(toInput(config, MOMENTUM).params).toEqual({ threshold: 1.25 })
+    expect(toInput(config, MOMENTUM, []).params).toEqual({ threshold: 1.25 })
   })
 
   it('begins at the strategy’s default, however small', () => {
     const tiny = { ...MOMENTUM, parameters: [{ ...MOMENTUM.parameters[0]!, default: 1e-7, min: 0 }] }
     const config = withStrategy(sampleConfig(), tiny)
     expect(config.params).toEqual({ threshold: '0.0000001' })
-    expect(toInput(config, tiny).params).toEqual({ threshold: 1e-7 })
+    expect(toInput(config, tiny, []).params).toEqual({ threshold: 1e-7 })
   })
 })
 
@@ -142,18 +142,18 @@ describe('position sizing', () => {
   })
 
   it('sends --sizing METHOD:VALUE to backtest and trading start, never to signal, and none to a bot before sizing', () => {
-    const input = toInput(sampleConfig({ sizing: { method: 'kelly', value: '50' } }), SAMPLE)
+    const input = toInput(sampleConfig({ sizing: { method: 'kelly', value: '50' } }), SAMPLE, [])
     expect(input.sizing).toBe('kelly:50')
     expect(cmd.tradingStart(input)).toEqual(expect.arrayContaining(['--sizing', 'kelly:50']))
     expect(cmd.backtest(input, { balance: 500 }).slice(-4)).toEqual(['--sizing', 'kelly:50', '--balance', '500'])
     expect(cmd.signal(input)).not.toContain('--sizing')
-    const legacy = toInput(withStrategy(sampleConfig(), LEGACY), LEGACY)
+    const legacy = toInput(withStrategy(sampleConfig(), LEGACY), LEGACY, [])
     expect(legacy.sizing).toBeUndefined()
     expect(cmd.tradingStart(legacy)).not.toContain('--sizing')
   })
 
   it('reads a fixed sizing and a risk as an amount of money, the others as a percent', () => {
-    const sent = (method: string, value: string) => toInput(sampleConfig({ sizing: { method, value } }), SAMPLE).sizing
+    const sent = (method: string, value: string) => toInput(sampleConfig({ sizing: { method, value } }), SAMPLE, []).sizing
     expect(sent('fixed', '1000,50')).toBe('fixed:1000.5')
     expect(sent('fixed', '1,000')).toBe('fixed:1000')
     expect(sent('risk', '1,000')).toBe('risk:1000')
@@ -165,7 +165,7 @@ describe('position sizing', () => {
     const fixed = sampleConfig({ sizing: { method: 'fixed', value: '500' } })
     expect(withStrategy(fixed, MOMENTUM).sizing).toEqual({ method: 'fixed', value: '500' })
     expect(withStrategy(fixed, LEGACY).sizing).toBeNull()
-    expect(configFromInput(toInput(fixed, SAMPLE)).sizing).toEqual({ method: 'fixed', value: '500' })
+    expect(configFromInput(toInput(fixed, SAMPLE, [])).sizing).toEqual({ method: 'fixed', value: '500' })
     expect(configFromInput({ strategy: 'sample', symbol: 'XAUUSD', interval: '1h', params: {} }).sizing).toBeNull()
   })
 

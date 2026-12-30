@@ -85,6 +85,8 @@ export function warningTitle(kind: string | undefined): string {
       return t`Leverage for both strategies`
     case 'size':
       return t`Look at the size`
+    case 'weekend':
+      return t`At weekends`
     default:
       return t`Worth knowing`
   }

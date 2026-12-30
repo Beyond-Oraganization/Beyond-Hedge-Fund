@@ -429,6 +429,14 @@
       ]
      },
      {
+      "pattern": ", weekends on",
+      "gaps": []
+     },
+     {
+      "pattern": ", weekends off",
+      "gaps": []
+     },
+     {
       "pattern": "{0}, signals from {1} at {2}",
       "gaps": [
        {
@@ -465,6 +473,14 @@
             ]
            }
           ]
+         },
+         {
+          "pattern": ", weekends on",
+          "gaps": []
+         },
+         {
+          "pattern": ", weekends off",
+          "gaps": []
          }
         ]
        },
@@ -581,9 +597,33 @@
   "reader": "staff"
  },
  {
+  "pattern": " Clients also see what the strategy told before, since {{0:d MMM yyyy}}.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": " Connect your Telegram first: telegram connect.",
   "gaps": [],
   "reader": "staff"
+ },
+ {
+  "pattern": " It ends on {0}.",
+  "gaps": [
+   "yyyy-MM-dd"
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": " It is from {0}: cTrader ends one after about 30 days.",
+  "gaps": [
+   "yyyy-MM-dd"
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": " No signature was given: messages to clients are signed with the fund's name alone. To add one: signals on {{0}} --signed=\"Name, role\".",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": " Their PINs and patterns are removed.",
@@ -622,6 +662,13 @@
  {
   "pattern": " at no gain or loss",
   "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": " cTrader said: {0}",
+  "gaps": [
+   null
+  ],
   "reader": "client"
  },
  {
@@ -726,6 +773,10 @@
      },
      {
       "pattern": "strategies bundle",
+      "gaps": []
+     },
+     {
+      "pattern": "accounts renew",
       "gaps": []
      },
      {
@@ -1051,11 +1102,26 @@
   "reader": "client"
  },
  {
+  "pattern": ", or the trading program ended while it was renewing it",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": ", under water {0} days at most",
   "gaps": [
    null
   ],
   "reader": "staff"
+ },
+ {
+  "pattern": ", weekends off",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": ", weekends on",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": ", {0} closed with an unknown result",
@@ -1137,6 +1203,11 @@
   "pattern": "--fill is close or next-open.",
   "gaps": [],
   "reader": "backtest"
+ },
+ {
+  "pattern": "--for is staff or clients.",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": "--good-for is a number of hours, up to {0}.",
@@ -1240,6 +1311,10 @@
      {
       "pattern": "--sizing",
       "gaps": []
+     },
+     {
+      "pattern": "--weekends",
+      "gaps": []
      }
     ]
    }
@@ -1265,6 +1340,13 @@
   "reader": "client"
  },
  {
+  "pattern": "--weekends is on or off, not '{0}'.",
+  "gaps": [
+   null
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "1 closed position",
   "gaps": [],
   "reader": "client"
@@ -1272,6 +1354,13 @@
  {
   "pattern": "; approximate, since one day's return follows the day before's",
   "gaps": [],
+  "reader": "staff"
+ },
+ {
+  "pattern": "; it holds until {0} UTC.",
+  "gaps": [
+   null
+  ],
   "reader": "staff"
  },
  {
@@ -1671,6 +1760,13 @@
   "reader": "backtest"
  },
  {
+  "pattern": "A signature has at most {0} characters.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "A stop is more than nothing and less than the whole price away; {0} of it is not.",
   "gaps": [
    null
@@ -2036,6 +2132,11 @@
   "reader": "staff"
  },
  {
+  "pattern": "An order on this access is under way, so nothing was renewed. Ask again when it is through.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "An order was not carried out. The reason is in the app.",
   "gaps": [],
   "reader": "client"
@@ -2135,6 +2236,11 @@
   "gaps": [
    null
   ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Australian dollar / US dollar",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -2401,6 +2507,11 @@
   "reader": "client"
  },
  {
+  "pattern": "Cannot route request",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Cannot show selection prompt since the current terminal isn't interactive.",
   "gaps": [],
   "reader": "client"
@@ -2454,6 +2565,11 @@
   "pattern": "Choose errors, all or off.",
   "gaps": [],
   "reader": "staff"
+ },
+ {
+  "pattern": "Choose what to follow",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": "Client ID",
@@ -2909,6 +3025,11 @@
   "reader": "staff"
  },
  {
+  "pattern": "Dow Jones index",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Downloading {0} since {1}",
   "gaps": [
    null,
@@ -2976,6 +3097,26 @@
  },
  {
   "pattern": "Each position ties up this percent of the balance as margin when it opens, and is worth that times the leverage.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Enter a new access token and refresh token under Trading accounts, before the access ends. Where the problem is the server's disk, free it instead.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Euro / US dollar",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Euro / pound",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Euro / zloty",
   "gaps": [],
   "reader": "client"
  },
@@ -3172,6 +3313,22 @@
   "reader": "client"
  },
  {
+  "pattern": "Fetching past weekends. {0}: {1} candles, back to {2}",
+  "gaps": [
+   null,
+   "#,0",
+   "yyyy-MM-dd"
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Fetching the past weekends of {0}…",
+  "gaps": [
+   null
+  ],
+  "reader": "backtest"
+ },
+ {
   "pattern": "Fewer than {0} positions: too few to say much.",
   "gaps": [
    null
@@ -3187,6 +3344,11 @@
   "pattern": "Fixed amount",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": "Following belongs to a person: sign in to the app with your login, not with the API key.",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "For an account without its own: a message at {0}.",
@@ -3269,6 +3431,11 @@
  },
  {
   "pattern": "Full, this session holds up to",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "German 40 index",
   "gaps": [],
   "reader": "client"
  },
@@ -3509,6 +3676,26 @@
   "reader": "client"
  },
  {
+  "pattern": "It does not trade on Saturdays and Sundays.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "It does not trade on Saturdays and Sundays. {0}",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "Positions open on Friday stay open until Monday, and nobody looks after them.",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "It is called {0} now.",
   "gaps": [
    null
@@ -3540,6 +3727,18 @@
    "N0"
   ],
   "reader": "backtest"
+ },
+ {
+  "pattern": "It trades on Saturdays and Sundays too, as {0} does. With --weekends off it keeps to weekdays.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "It trades on Saturdays and Sundays too.",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": "It works once, until {0} UTC, for whoever opens it: don't pass it on.",
@@ -3602,6 +3801,24 @@
    null,
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Its signals come from {0} at {1}, which is closed on Saturdays and Sundays: nothing is decided then, although {2} trades. {3}",
+  "gaps": [
+   null,
+   null,
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "Positions open on Friday stay open until Monday, and nobody looks after them.",
+      "gaps": []
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
@@ -4018,6 +4235,11 @@
    }
   ],
   "reader": "backtest"
+ },
+ {
+  "pattern": "Letting clients follow may need a licence.",
+  "gaps": [],
+  "reader": "client"
  },
  {
   "pattern": "Leverage {0}{1}, so each position is {2} margin = {3} exposure.",
@@ -4483,6 +4705,18 @@
   "reader": "client"
  },
  {
+  "pattern": "No refresh token is stored for it, so the bot cannot renew it.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "No refresh token is stored for {0}: enter the access token and the refresh token under Trading accounts.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "No rule fired: {0}.",
   "gaps": [
    null
@@ -4700,6 +4934,11 @@
   "reader": "client"
  },
  {
+  "pattern": "Nothing is held back by this. The app says who.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Nothing is left at a spread of 0: it lost on average before any cost.",
   "gaps": [],
   "reader": "staff"
@@ -4814,6 +5053,10 @@
       "gaps": []
      },
      {
+      "pattern": "accounts renew",
+      "gaps": []
+     },
+     {
       "pattern": "telegram {0}",
       "gaps": [
        null
@@ -4844,6 +5087,10 @@
       "gaps": []
      },
      {
+      "pattern": "accounts renew",
+      "gaps": []
+     },
+     {
       "pattern": "telegram {0}",
       "gaps": [
        null
@@ -4871,6 +5118,10 @@
      },
      {
       "pattern": "strategies bundle",
+      "gaps": []
+     },
+     {
+      "pattern": "accounts renew",
       "gaps": []
      },
      {
@@ -5355,6 +5606,21 @@
   "reader": "backtest"
  },
  {
+  "pattern": "Positions open on Friday stay open until Monday, and nobody looks after them.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "Positions open over the weekend are priced again on Monday: what they were worth in between, and whether the broker would have closed them, this backtest doesn't show.",
+  "gaps": [],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Pound / US dollar",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "Private key",
   "gaps": [],
   "reader": "client"
@@ -5759,6 +6025,11 @@
    }
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "Say sound or quiet.",
+  "gaps": [],
+  "reader": "staff"
  },
  {
   "pattern": "Say which account reads the prices of {0}, with --account: {1}.",
@@ -6282,6 +6553,26 @@
   "reader": "staff"
  },
  {
+  "pattern": "The access is lost: cTrader takes neither it nor its refresh token. Most likely the same cTrader ID was authorized again since, or it may have been renewed elsewhere (another computer or program){0}. Enter a new access token and refresh token under Trading accounts.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": ", or the trading program ended while it was renewing it",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The access token given now does not work for this account, so the one in use stays.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "The account ID is a number.",
   "gaps": [],
   "reader": "client"
@@ -6296,6 +6587,11 @@
   "gaps": [
    null
   ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The account signs in with another access by now, so nothing was renewed. Ask again.",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -6348,7 +6644,19 @@
   "reader": "backtest"
  },
  {
+  "pattern": "The bot could not write to its disk, so it did not ask cTrader for a new access.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "The bot has no {0}.dll file to hand out (is it published as a single file?).",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The bot has renewed none yet: try it with 'accounts renew {0}', on a practice account first.",
   "gaps": [
    null
   ],
@@ -6417,6 +6725,13 @@
  {
   "pattern": "The candles (--candles) are at least 0.",
   "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "The candles of {0} that open on Sunday evening are being fetched: until then its signals are worked out without most of them.",
+  "gaps": [
+   null
+  ],
   "reader": "client"
  },
  {
@@ -6748,6 +7063,11 @@
   "reader": "client"
  },
  {
+  "pattern": "The new access is in use, but the disk did not take it: a restart of the trading program could lose it. Free the disk.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "The new password cannot be empty.",
   "gaps": [],
   "reader": "staff"
@@ -6804,6 +7124,29 @@
   "pattern": "The passwords do not match.",
   "gaps": [],
   "reader": "staff"
+ },
+ {
+  "pattern": "The past weekends of {0} are being fetched: until then its signals are worked out without most of them.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The past weekends of {0} could not be fetched: {1}",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The past weekends of {0} were fetched now: {1} candles.",
+  "gaps": [
+   null,
+   "#,0"
+  ],
+  "reader": "client"
  },
  {
   "pattern": "The path names no {0}.",
@@ -6936,6 +7279,13 @@
  },
  {
   "pattern": "The session's setup is version {0} without a leverage.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "The session's setup is version {0} without its choice about weekends.",
   "gaps": [
    null
   ],
@@ -7245,6 +7595,16 @@
   "reader": "client"
  },
  {
+  "pattern": "The trading program is stopping, so it renews nothing now. Ask again when it runs.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "The trading program is stopping, so it was not looked at whether another access covers this account.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "The trials of {0} come without their daily returns.",
   "gaps": [
    null
@@ -7328,6 +7688,13 @@
  {
   "pattern": "There are no scenarios to summarise.",
   "gaps": [],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "There are no weekend candles of {0} here: the strategy saw weekdays alone.",
+  "gaps": [
+   null
+  ],
   "reader": "backtest"
  },
  {
@@ -7607,6 +7974,36 @@
   "reader": "backtest"
  },
  {
+  "pattern": "US 500 index",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "US dollar / Canadian dollar",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "US dollar / Swiss franc",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "US dollar / yen",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "US dollar / zloty",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "US tech index",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "USDT perpetuals from a unified trading account, in hedge mode (Position mode: Both Sides). Demo keys come from Bybit's Demo Trading.",
   "gaps": [],
   "reader": "client"
@@ -7792,6 +8189,39 @@
    }
   ],
   "reader": "staff"
+ },
+ {
+  "pattern": "Weekend candles of {0} are complete only from {1}: its signals are worked out without the earlier ones.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd"
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Weekend candles of {0} are complete only from {1}; before that day the strategy saw weekdays alone.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd"
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "Weekend candles of {0} are complete only from {1}; before that day the strategy sees weekdays alone. A start or a backtest while an account of {2} is signed in fetches the past ones.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd",
+   null
+  ],
+  "reader": "backtest"
+ },
+ {
+  "pattern": "Weekend candles of {0} are complete only from {1}; before that day these figures count weekdays alone.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd"
+  ],
+  "reader": "client"
  },
  {
   "pattern": "Welcome to the demo. Token: {0}",
@@ -8152,6 +8582,33 @@
   "reader": "client"
  },
  {
+  "pattern": "cTrader could not be asked for a new access: {0}",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader could not be asked whether the access token given now works, so the one in use stays. Enter it again in a minute.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader did not answer when asked for a new access, and the trading program is stopping, so it is not asked again now.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader did not answer when asked for a new access.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader did not answer when asked for a new access; the old one still works.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "cTrader did not return symbol details for symbol id {0}.",
   "gaps": [
    null
@@ -8159,7 +8616,27 @@
   "reader": "client"
  },
  {
-  "pattern": "cTrader dropped the account's session ({0}); the next request signs it in again.",
+  "pattern": "cTrader dropped the account's session ({0}); {1}.",
+  "gaps": [
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "it signs in again",
+      "gaps": []
+     },
+     {
+      "pattern": "the next request signs it in again",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader ended the account's session: the access token was invalidated ({0}); it signs in again.",
   "gaps": [
    null
   ],
@@ -8237,11 +8714,55 @@
   "reader": "client"
  },
  {
+  "pattern": "cTrader refused to renew the access, most likely because the same cTrader ID was authorized again since.{0}",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": " cTrader said: {0}",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader refused to renew the access, which still works. Most likely the same cTrader ID was authorized again since, which ends the older refresh token: enter the newest access token and refresh token under Trading accounts.{0}",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": " cTrader said: {0}",
+      "gaps": [
+       null
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader refused to renew the access. Another access is being renewed just now, so whether that one covers the account is looked at again in a few minutes.",
+  "gaps": [],
+  "reader": "client"
+ },
+ {
   "pattern": "cTrader symbol list request failed or timed out after {0} attempts. Details: {1}",
   "gaps": [
    null,
    null
   ],
+  "reader": "client"
+ },
+ {
+  "pattern": "cTrader's answer held no tokens.",
+  "gaps": [],
   "reader": "client"
  },
  {
@@ -8748,9 +9269,42 @@
   "reader": "client"
  },
  {
+  "pattern": "runs on {0}",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "sign-in(s) that had ended",
   "gaps": [],
   "reader": "client"
+ },
+ {
+  "pattern": "signals nights {0}",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "sound",
+      "gaps": []
+     },
+     {
+      "pattern": "quiet",
+      "gaps": []
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "signals on {0}: warned that letting clients follow may need a licence",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
  },
  {
   "pattern": "signed in with a {0}",
@@ -9187,6 +9741,38 @@
   "gaps": [
    null,
    null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} All of them go out; following fewer strategies makes it fewer.",
+  "gaps": [
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": "{0} people were each told of more than {1} openings of strategy signals in the last 24 hours.",
+      "gaps": [
+       null,
+       null
+      ]
+     },
+     {
+      "pattern": "{0} was told of {1} openings of strategy signals in the last 24 hours.",
+      "gaps": [
+       {
+        "words": [
+         {
+          "pattern": "Somebody",
+          "gaps": []
+         }
+        ]
+       },
+       null
+      ]
+     }
+    ]
+   }
   ],
   "reader": "client"
  },
@@ -9952,6 +10538,14 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} does not trade {1} on Saturdays and Sundays, so there is nothing to trade then.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} does not trade {1}. Choose your other account for this strategy.",
   "gaps": [
    null,
@@ -9969,6 +10563,13 @@
  },
  {
   "pattern": "{0} has 5 trading accounts already; unlink one first.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} has no access that the bot renews.",
   "gaps": [
    null
   ],
@@ -10448,6 +11049,13 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} is not open in the trading program: it renews only an account it has open.",
+  "gaps": [
+   null
+  ],
+  "reader": "staff"
+ },
+ {
   "pattern": "{0} is not set up.",
   "gaps": [
    null
@@ -10633,6 +11241,23 @@
    }
   ],
   "reader": "client"
+ },
+ {
+  "pattern": "{0} lacked the candles that open on Sunday evening, each week's first among them: {1} of them were fetched now.",
+  "gaps": [
+   null,
+   "#,0"
+  ],
+  "reader": "staff"
+ },
+ {
+  "pattern": "{0} lacks the candles that open on Sunday evening, each week's first among them, before {1}. A start or a backtest while an account of {2} is signed in fetches them.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd",
+   null
+  ],
+  "reader": "staff"
  },
  {
   "pattern": "{0} lost at the stop per position",
@@ -11238,6 +11863,14 @@
   "reader": "staff"
  },
  {
+  "pattern": "{0} people were each told of more than {1} openings of strategy signals in the last 24 hours.",
+  "gaps": [
+   null,
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} per position",
   "gaps": [
    null
@@ -11315,6 +11948,15 @@
    null
   ],
   "reader": "staff"
+ },
+ {
+  "pattern": "{0} signs in with the access of {1} from now on, because cTrader no longer took its own refresh token. That access was not renewed: {2}",
+  "gaps": [
+   null,
+   null,
+   null
+  ],
+  "reader": "client"
  },
  {
   "pattern": "{0} strategies after their ticks",
@@ -11439,6 +12081,13 @@
   "reader": "client"
  },
  {
+  "pattern": "{0} was closed meanwhile, so nothing was renewed.",
+  "gaps": [
+   null
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0} was not closed again: what became of the last order to close it is not known yet at {1}. It stays open until the next close signal.",
   "gaps": [
    {
@@ -11488,6 +12137,21 @@
      }
     ]
    }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0} was told of {1} openings of strategy signals in the last 24 hours.",
+  "gaps": [
+   {
+    "words": [
+     {
+      "pattern": "Somebody",
+      "gaps": []
+     }
+    ]
+   },
+   null
   ],
   "reader": "client"
  },
@@ -11676,6 +12340,31 @@
   "reader": "client"
  },
  {
+  "pattern": "{0}'s access to cTrader: {1}{2}",
+  "gaps": [
+   null,
+   null,
+   {
+    "closed": true,
+    "words": [
+     {
+      "pattern": " It ends on {0}.",
+      "gaps": [
+       "yyyy-MM-dd"
+      ]
+     },
+     {
+      "pattern": " It is from {0}: cTrader ends one after about 30 days.",
+      "gaps": [
+       "yyyy-MM-dd"
+      ]
+     }
+    ]
+   }
+  ],
+  "reader": "client"
+ },
+ {
   "pattern": "{0}'s cTrader key is from {1}: cTrader ends a key after about 30 days.",
   "gaps": [
    null,
@@ -11837,6 +12526,14 @@
         ]
        }
       ]
+     },
+     {
+      "pattern": ", weekends on",
+      "gaps": []
+     },
+     {
+      "pattern": ", weekends off",
+      "gaps": []
      }
     ]
    },
@@ -12573,6 +13270,15 @@
      }
     ]
    }
+  ],
+  "reader": "client"
+ },
+ {
+  "pattern": "{0}: nobody can say how far it has fallen. It has not been counted since {1} UTC: {2}.",
+  "gaps": [
+   null,
+   "yyyy-MM-dd HH:mm",
+   null
   ],
   "reader": "client"
  },

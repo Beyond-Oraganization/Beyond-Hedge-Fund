@@ -6,7 +6,8 @@ import { localStore } from '../storage/local-store.ts'
 /**
  * This device's own copy of a market's candles, for backtests on the device. The first time it downloads the
  * market's whole history from the bot (`candles export`, page by page); after that it asks only from its newest
- * candle on. It is a cache: the candles live on the bot, so clearing it costs one download.
+ * candle on. It is a cache: the candles live on the bot, so clearing it costs one download. When the bot has fetched
+ * weekends of the past since (bot 2.16.0, `weekendsFrom`), the copy starts over, as they lie before its newest candle.
  *
  * Kept in `localStore('candles')` (IndexedDB database "beyond-bot-candles" in a browser, the SQLite file in the
  * desktop app), per bot connection and market, as number columns in chunks of 5,000 candles, so an update rewrites
@@ -22,6 +23,8 @@ export type CopyInfo = {
   market: string
   /** The bot's oldest stored candle when the copy was made: when the bot's changes, the copy starts over. */
   first: number
+  /** The day from which the bot had the history's weekends, when the copy was made; none where it has nothing to complete. */
+  weekendsFrom?: string | null
   newest: number
   count: number
   chunks: number
@@ -45,16 +48,17 @@ const metaKey = (connectionId: string, market: string) => `${connectionId}|${mar
 const chunkKey = (connectionId: string, market: string, index: number) => `${connectionId}|${market}|${index}`
 
 /** A page of the bot's `candles export --json` answer. */
-export type CandlePage = { first: number; next: number | null; candles: number[][] }
+export type CandlePage = { first: number; next: number | null; candles: number[][]; weekendsFrom: string | null }
 
 /** Reads `candles export --json`; throws when the answer is not one (an app newer than the bot's format). */
 export function readPage(result: CommandResult): CandlePage {
-  const json = result.json as { first?: unknown; next?: unknown; candles?: unknown } | null
+  const json = result.json as { first?: unknown; next?: unknown; candles?: unknown; weekendsFrom?: unknown } | null
   if (!json || typeof json.first !== 'string' || !Array.isArray(json.candles)) throw new Error('The bot’s candle page could not be read.')
   return {
     first: Date.parse(json.first),
     next: typeof json.next === 'string' ? Date.parse(json.next) : null,
     candles: json.candles as number[][],
+    weekendsFrom: typeof json.weekendsFrom === 'string' ? json.weekendsFrom : null,
   }
 }
 
@@ -104,10 +108,17 @@ export async function updateCopy(
     }
     let from = info ? info.newest : null
     let count = info ? info.count : 0
+    // As the first page says it, and kept with the copy: a day that moves while copying is seen by the next update.
+    let weekendsFrom: string | null | undefined
 
     for (;;) {
       const page = readPage(await ask(cmd.candlesExport(symbol, interval, from, CHUNK), signal))
       if (info && page.first !== info.first) break
+      if (weekendsFrom === undefined) {
+        // Weekends fetched since lie before the copy's newest candle, so asking from there would never bring them.
+        if (info && page.weekendsFrom !== (info.weekendsFrom ?? null)) break
+        weekendsFrom = page.weekendsFrom
+      }
       let rows = page.candles
       // The page starts with the copy's newest candle: take the bot's, which may have been rewritten since.
       if (count > 0 && rows.length && rows[0]![0] === current.time.at(-1)) {
@@ -129,6 +140,7 @@ export async function updateCopy(
       info = {
         market,
         first: page.first,
+        weekendsFrom,
         newest: current.time.at(-1)! * 1000,
         count,
         chunks: index + 1,
@@ -141,7 +153,7 @@ export async function updateCopy(
       from = page.next
     }
 
-    // The bot's history changed under the copy (the market was removed and added again): start over, once.
+    // The bot's history changed under the copy (removed and added again, or its past filled in): start over, once.
     if (startedOver) throw new Error(`The bot’s ${market} history keeps changing; try again.`)
     startedOver = true
     await deleteCopy(connectionId, market)

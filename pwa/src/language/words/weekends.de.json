@@ -1,0 +1,23 @@
+{
+  "Also at weekends": "Auch am Wochenende",
+  "Not at weekends": "Nicht am Wochenende",
+  "Weekends": "Wochenende",
+  "At weekends": "Am Wochenende",
+  "weekends on": "Wochenende an",
+  "weekends off": "Wochenende aus",
+  "Open positions stay open from Friday to Monday.": "Offene Positionen bleiben von Freitag bis Montag offen.",
+  "Positions open over the weekend are priced again on Monday: what they were worth in between, and whether the broker would have closed them, this backtest doesn't show.": "Über das Wochenende offene Positionen werden erst am Montag wieder bewertet: Was sie dazwischen wert waren und ob der Broker sie geschlossen hätte, zeigt dieser Backtest nicht.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy saw weekdays alone.": "Die Wochenendkerzen von {0} sind erst ab {1} vollständig; vor diesem Tag sah die Strategie nur die Tage von Montag bis Freitag.",
+  "There are no weekend candles of {0} here: the strategy saw weekdays alone.": "Hier gibt es keine Wochenendkerzen von {0}: Die Strategie sah nur die Tage von Montag bis Freitag.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy sees weekdays alone. A start or a backtest while an account of {2} is signed in fetches the past ones.": "Die Wochenendkerzen von {0} sind erst ab {1} vollständig; vor diesem Tag sieht die Strategie nur die Tage von Montag bis Freitag. Ein Start oder Backtest, während Sie in einem Konto bei {2} angemeldet sind, holt die früheren nach.",
+  "The past weekends of {0} were fetched now: {1} candles.": "Die Kerzen von {0} für die vergangenen Wochenenden wurden jetzt abgerufen: {1}.",
+  "{0} lacked the candles that open on Sunday evening, each week's first among them: {1} of them were fetched now.": "Bei {0} fehlten die Kerzen, die am Sonntagabend öffnen, darunter die erste jeder Woche: {1} davon wurden jetzt geholt.",
+  "{0} lacks the candles that open on Sunday evening, each week's first among them, before {1}. A start or a backtest while an account of {2} is signed in fetches them.": "Bei {0} fehlen vor dem {1} die Kerzen, die am Sonntagabend öffnen, darunter die erste jeder Woche. Ein Start oder Backtest, während Sie in einem Konto bei {2} angemeldet sind, holt sie.",
+  "It does not trade on Saturdays and Sundays.": "Samstags und sonntags handelt sie nicht.",
+  "It does not trade on Saturdays and Sundays. {0}": "Samstags und sonntags handelt sie nicht. {0}",
+  "Positions open on Friday stay open until Monday, and nobody looks after them.": "Am Freitag offene Positionen bleiben bis Montag offen, und niemand kümmert sich um sie.",
+  "It trades on Saturdays and Sundays too.": "Sie handelt auch samstags und sonntags.",
+  "It trades on Saturdays and Sundays too, as {0} does. With --weekends off it keeps to weekdays.": "Sie handelt auch samstags und sonntags, wie {0}. Mit --weekends off handelt sie nur von Montag bis Freitag.",
+  "Its signals come from {0} at {1}, which is closed on Saturdays and Sundays: nothing is decided then, although {2} trades. {3}": "Die Signale dieser Strategie kommen von {0} bei {1}, und dort ist samstags und sonntags geschlossen: Dann wird nichts entschieden, obwohl {2} gehandelt wird. {3}",
+  "{0} does not trade {1} on Saturdays and Sundays, so there is nothing to trade then.": "{0} handelt {1} samstags und sonntags nicht, also gibt es dann nichts zu handeln."
+}

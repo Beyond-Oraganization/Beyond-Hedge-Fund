@@ -69,7 +69,7 @@ function show() {
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
-  bot = createBot({ ticking: false, seed: 3 })
+  bot = createBot({ ticking: false, seed: 3, addDelayMs: 0 })
   sent = []
   perAccount = null
   beforeNames = false
@@ -603,5 +603,56 @@ describe('The title a warning of a start stands under', () => {
     } finally {
       await changeLanguage('en')
     }
+  })
+})
+
+describe('A start on a market that trades at weekends', () => {
+  const sentFor = (sub: string) => sent.filter((args) => args[1] === sub || args[0] === sub).at(-1)!
+  const choice = (args: string[]) => (args.includes('--weekends') ? args[args.indexOf('--weekends') + 1] : null)
+
+  async function onBitcoin(user: ReturnType<typeof userEvent.setup>) {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+    show()
+    await user.selectOptions(await screen.findByLabelText('Market'), await screen.findByRole('option', { name: 'BTCUSD 1h' }))
+  }
+
+  it('sends the switch to the signal, the check and the start, and says it before starting', async () => {
+    const user = userEvent.setup()
+    await onBitcoin(user)
+    await user.click(screen.getByRole('switch', { name: 'Also at weekends' }))
+    await user.click(screen.getByRole('button', { name: 'Preview the decision' }))
+    await waitFor(() => expect(sent.some((args) => args[0] === 'signal')).toBe(true))
+    expect(choice(sentFor('signal'))).toBe('off')
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Not at weekends')).toBeInTheDocument()
+    expect(within(sheet).getByText('At weekends')).toBeInTheDocument()
+    expect(within(sheet).getByText('It does not trade on Saturdays and Sundays. Positions open on Friday stay open until Monday, and nobody looks after them.')).toBeInTheDocument()
+    expect(choice(sentFor('check'))).toBe('off')
+
+    await user.click(within(sheet).getByRole('button', { name: 'Start trading' }))
+    await waitFor(() => expect(sent.some((args) => args[1] === 'start')).toBe(true))
+    expect(choice(sentFor('start'))).toBe('off')
+  })
+
+  it('sends “on” when the switch is left alone', async () => {
+    const user = userEvent.setup()
+    await onBitcoin(user)
+    await user.click(screen.getByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Also at weekends')).toBeInTheDocument()
+    expect(choice(sentFor('check'))).toBe('on')
+  })
+
+  it('says nothing about weekends for a market that is closed then', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Start trading' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).queryByText(/at weekends/i)).not.toBeInTheDocument()
+    expect(choice(sentFor('check'))).toBeNull()
   })
 })

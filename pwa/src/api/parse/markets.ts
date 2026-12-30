@@ -1,3 +1,4 @@
+import { INTERVALS } from '../intervals.ts'
 import type { CommandResult } from '../types.ts'
 import { findTable, parsed, rowsOf, topLines, unreadable, type Parsed } from './blocks.ts'
 import { parseDuration, parseElapsed, parseNumber, parseTime } from './format.ts'
@@ -14,10 +15,39 @@ export type MarketRow = {
   trading: boolean
   /** The broker the candles come from (bot 2.13.0); none from a bot before, or before one claimed the symbol. */
   feed?: string
+  /** Whether it trades on Saturdays and Sundays, so there is a choice to make (bot 2.16.0); not said by a bot from before. */
+  weekends?: boolean
 }
 
-/** `market list`: table Symbol, Interval, Candles, First, Newest, Age, Trading, Feed (Cli/Commands/MarketCommands.cs). */
+/** A market as `market list --json` writes it (MarketListCommand.Json): times are ISO, and the age is not said. */
+type MarketJson = { symbol: string; interval: string | null; candles: number; first: string | null; newest: string | null; feed: string | null; trading: boolean; weekends: boolean }
+
+const readTime = (text: string | null) => (text ? Date.parse(text) : null)
+
+/** Seconds since the newest candle closed, as the table's Age says it: a candle closes one interval after it opened. */
+function age(newest: number | null, interval: string | null): number | null {
+  const length = INTERVALS.find((known) => known.code === interval)?.ms
+  return newest == null || length == null ? null : Math.max(0, Math.round((Date.now() - newest - length) / 1000))
+}
+
+const fromJson = ({ symbol, interval, candles, first, newest, feed, trading, weekends }: MarketJson): MarketRow => ({
+  symbol,
+  interval,
+  candles,
+  first: readTime(first),
+  newest: readTime(newest),
+  age: age(readTime(newest), interval),
+  trading,
+  ...(feed ? { feed } : {}),
+  weekends,
+})
+
+/**
+ * `market list --json`, or from a bot before 2.16.0 the table Symbol, Interval, Candles, First, Newest, Age, Trading, Feed
+ * (Cli/Commands/MarketCommands.cs).
+ */
 export function parseMarketList(result: CommandResult): Parsed<MarketRow[]> {
+  if (Array.isArray(result.json)) return parsed((result.json as MarketJson[]).map(fromJson))
   const table = findTable(result.blocks, ['Symbol', 'Interval', 'Candles', 'Newest'])
   if (!table) return topLines(result.blocks).some((line) => line.startsWith('No markets yet')) ? parsed([]) : unreadable('No market table in the answer.')
   return parsed(

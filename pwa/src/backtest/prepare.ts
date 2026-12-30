@@ -35,14 +35,17 @@ export async function prepareCandles(connectionId: string, market: string, ask: 
   return candles
 }
 
-/** The Kelly basis the bot would trade the setup with (`kelly … --json`), when the sizing is Kelly; null otherwise. */
-export async function prepareKelly(input: StrategyInput, ask: Ask, { signal, onPhase }: Options = {}): Promise<SessionSizing['kelly']> {
+/**
+ * The Kelly basis the bot would trade the setup with (`kelly … --json`), when the sizing is Kelly; null otherwise. With it,
+ * what the bot says about weekends missing from the history that basis came from.
+ */
+export async function prepareKelly(input: StrategyInput, ask: Ask, { signal, onPhase }: Options = {}): Promise<{ kelly: SessionSizing['kelly']; weekendsNote?: string }> {
   const share = kellyShare(input.sizing)
-  if (share == null) return null
+  if (share == null) return { kelly: null }
   onPhase?.({ step: 'kelly', market: `${input.symbol} ${input.interval}` })
-  const kelly = ((await ask(cmd.kelly(input, share), signal)).json as SessionSizing | null)?.kelly ?? null
-  if (!kelly) throw new Error('The bot’s Kelly sizing could not be read.')
-  return kelly
+  const answer = (await ask(cmd.kelly(input, share), signal)).json as (SessionSizing & { weekendsNote?: string }) | null
+  if (!answer?.kelly) throw new Error('The bot’s Kelly sizing could not be read.')
+  return { kelly: answer.kelly, ...(answer.weekendsNote ? { weekendsNote: answer.weekendsNote } : {}) }
 }
 
 /**

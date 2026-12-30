@@ -1,0 +1,23 @@
+{
+  "Also at weekends": "Також у вихідні",
+  "Not at weekends": "Не у вихідні",
+  "Weekends": "Вихідні",
+  "At weekends": "У вихідні",
+  "weekends on": "вихідні ввімкнено",
+  "weekends off": "вихідні вимкнено",
+  "Open positions stay open from Friday to Monday.": "Відкриті позиції залишаються відкритими з п’ятниці до понеділка.",
+  "Positions open over the weekend are priced again on Monday: what they were worth in between, and whether the broker would have closed them, this backtest doesn't show.": "Позиції, що залишаються відкритими на вихідні, переоцінюються в понеділок: скільки вони коштували тим часом і чи закрив би їх брокер, цей бектест не показує.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy saw weekdays alone.": "Свічки {0} за вихідні повні лише з {1}: до того дня стратегія бачила тільки будні.",
+  "There are no weekend candles of {0} here: the strategy saw weekdays alone.": "Свічок {0} за вихідні тут немає: стратегія бачила тільки будні.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy sees weekdays alone. A start or a backtest while an account of {2} is signed in fetches the past ones.": "Свічки {0} за вихідні повні лише з {1}: до того дня стратегія бачить тільки будні. Запуск або бектест після входу в рахунок {2} дозавантажує минулі.",
+  "The past weekends of {0} were fetched now: {1} candles.": "Щойно завантажено свічки {0} за минулі вихідні, кількість: {1}.",
+  "{0} lacked the candles that open on Sunday evening, each week's first among them: {1} of them were fetched now.": "Для {0} бракувало свічок, що відкриваються в неділю ввечері, зокрема першої свічки кожного тижня. Щойно завантажено таких свічок: {1}.",
+  "{0} lacks the candles that open on Sunday evening, each week's first among them, before {1}. A start or a backtest while an account of {2} is signed in fetches them.": "Для {0} за період до {1} бракує свічок, що відкриваються в неділю ввечері, зокрема першої свічки кожного тижня. Запуск або бектест після входу в рахунок {2} завантажує їх.",
+  "It does not trade on Saturdays and Sundays.": "У суботу й неділю вона не торгує.",
+  "It does not trade on Saturdays and Sundays. {0}": "У суботу й неділю вона не торгує. {0}",
+  "Positions open on Friday stay open until Monday, and nobody looks after them.": "Позиції, відкриті станом на п’ятницю, залишаються відкритими до понеділка, і за ними ніхто не стежить.",
+  "It trades on Saturdays and Sundays too.": "Вона торгує також у суботу й неділю.",
+  "It trades on Saturdays and Sundays too, as {0} does. With --weekends off it keeps to weekdays.": "Вона торгує також у суботу й неділю, як і {0}. З параметром --weekends off вона торгує лише в будні.",
+  "Its signals come from {0} at {1}, which is closed on Saturdays and Sundays: nothing is decided then, although {2} trades. {3}": "Її сигнали беруться з {0} у {1}, а цей ринок у суботу й неділю закритий: тоді нічого не вирішується, хоча {2} торгується. {3}",
+  "{0} does not trade {1} on Saturdays and Sundays, so there is nothing to trade then.": "У {0} торгівля {1} в суботу й неділю не ведеться, тож тоді торгувати нічим."
+}

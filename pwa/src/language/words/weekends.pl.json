@@ -1,0 +1,23 @@
+{
+  "Also at weekends": "Także w weekendy",
+  "Not at weekends": "Nie w weekendy",
+  "Weekends": "Weekendy",
+  "At weekends": "W weekendy",
+  "weekends on": "weekendy włączone",
+  "weekends off": "weekendy wyłączone",
+  "Open positions stay open from Friday to Monday.": "Otwarte pozycje pozostają otwarte od piątku do poniedziałku.",
+  "Positions open over the weekend are priced again on Monday: what they were worth in between, and whether the broker would have closed them, this backtest doesn't show.": "Pozycje otwarte przez weekend są znów wyceniane w poniedziałek: ile były warte w międzyczasie i czy broker by je zamknął, ten backtest nie pokazuje.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy saw weekdays alone.": "Świece weekendowe {0} są kompletne dopiero od {1}; przed tym dniem strategia widziała tylko dni robocze.",
+  "There are no weekend candles of {0} here: the strategy saw weekdays alone.": "Nie ma tu świec weekendowych {0}: strategia widziała tylko dni robocze.",
+  "Weekend candles of {0} are complete only from {1}; before that day the strategy sees weekdays alone. A start or a backtest while an account of {2} is signed in fetches the past ones.": "Świece weekendowe {0} są kompletne dopiero od {1}; przed tym dniem strategia widzi tylko dni robocze. Start lub backtest po zalogowaniu na konto {2} pobiera wcześniejsze.",
+  "The past weekends of {0} were fetched now: {1} candles.": "Właśnie pobrano świece {0} z minionych weekendów, liczba: {1}.",
+  "{0} lacked the candles that open on Sunday evening, each week's first among them: {1} of them were fetched now.": "Dla {0} brakowało świec otwieranych w niedzielę wieczorem, w tym pierwszej w każdym tygodniu. Właśnie je pobrano, liczba: {1}.",
+  "{0} lacks the candles that open on Sunday evening, each week's first among them, before {1}. A start or a backtest while an account of {2} is signed in fetches them.": "Dla {0} przed {1} brakuje świec otwieranych w niedzielę wieczorem, w tym pierwszej w każdym tygodniu. Start lub backtest po zalogowaniu na konto {2} je pobiera.",
+  "It does not trade on Saturdays and Sundays.": "W soboty i niedziele nie handluje.",
+  "It does not trade on Saturdays and Sundays. {0}": "W soboty i niedziele nie handluje. {0}",
+  "Positions open on Friday stay open until Monday, and nobody looks after them.": "Pozycje, które są otwarte w piątek, pozostają otwarte do poniedziałku i nikt ich nie pilnuje.",
+  "It trades on Saturdays and Sundays too.": "Handluje także w soboty i niedziele.",
+  "It trades on Saturdays and Sundays too, as {0} does. With --weekends off it keeps to weekdays.": "Handluje także w soboty i niedziele, tak jak {0}. Z opcją --weekends off handluje tylko w dni robocze.",
+  "Its signals come from {0} at {1}, which is closed on Saturdays and Sundays: nothing is decided then, although {2} trades. {3}": "Jej sygnały pochodzą z {0} w {1}, a ten rynek jest zamknięty w soboty i niedziele: nie zapadają wtedy żadne decyzje, choć handel {2} trwa. {3}",
+  "{0} does not trade {1} on Saturdays and Sundays, so there is nothing to trade then.": "{0} nie umożliwia handlu {1} w soboty i niedziele, więc nie ma wtedy czym handlować."
+}

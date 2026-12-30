@@ -32,6 +32,7 @@ import { AllSessions } from '../features/trading/AllSessions.tsx'
 import { exposureHint, readBudget, readCheck, readLeverage, textWithoutWarnings, warningGroups, type StartCheck } from '../features/trading/check.ts'
 import { leverageRead, leverageWords } from '../strategy/leverage.ts'
 import { signalMarket, signalWords } from '../strategy/signals.ts'
+import { say, t } from '../language/index.ts'
 import { kellyBasisWords, lastSignalWords, levelsOf, outcomeWords, plural, sizingWords } from '../words.ts'
 
 function SessionCard({ session, offset, onStop }: { session: TradingSessionState; offset: number; onStop: () => void }) {
@@ -220,7 +221,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
     setPreviewing(true)
     setFailure(null)
     try {
-      const reading = parseSignal(await run(cmd.signal(toInput(draft, definition))))
+      const reading = parseSignal(await run(cmd.signal(toInput(draft, definition, marketRows))))
       setPreview(reading.ok ? reading.value : null)
     } catch (error) {
       setFailure(error instanceof CommandFailure ? { message: error.message, hint: error.hint } : { message: String(error), hint: null })
@@ -232,7 +233,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
   // With a data source the market picked is where the signals come from; the bot says which symbol the orders would go to.
   const trades = check?.data && check.tradedSymbol ? `${check.tradedSymbol} ${marketLabel(check.data.market).split(' ')[1]}` : start.config.market
   const starting = definitions.find((d) => d.name === start.config.strategy)
-  const input = toInput(start.config, starting)
+  const input = toInput(start.config, starting, marketRows)
   const sessionArg = named ? start.name || null : null
 
   // Asks the bot what the start would trade with; a refusal is shown here and nothing opens. A bot from before
@@ -371,7 +372,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
               <div key={title} style={{ marginTop: 16 }}>
                 <Callout label={title} tone="warn">
                   {warnings.map((warning) => (
-                    <p key={warning}>{warning}</p>
+                    <p key={warning}>{say(warning)}</p>
                   ))}
                   {kind === 'exposure' ? <p className="hint">{exposureHint(input.sizing)}</p> : null}
                 </Callout>
@@ -385,6 +386,7 @@ function StartForm({ running }: { running: TradingSessionState[] }) {
           ...(current ? [['Account', `${current.login}, ${brokerLabel(current.broker, brokers)} ${current.live ? 'LIVE' : 'DEMO'}`] as [string, string]] : []),
           ['Strategy', `${starting?.name} – ${starting?.title}`],
           ['Market', trades],
+          ...(input.weekends == null ? [] : [[t`Weekends`, input.weekends ? t`Also at weekends` : t`Not at weekends`] as [string, string]]),
           ...(check?.data ? [['Signals', signalWords(check.data)] as [string, string]] : []),
           ['Parameters', describeParams(input)],
           ['Position sizing', describeSizing(input.sizing, starting?.sizing ?? null)],

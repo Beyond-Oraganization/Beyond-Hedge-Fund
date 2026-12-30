@@ -36,6 +36,8 @@ describe('every sentence of the list', () => {
     // currency stands, before "balance" or "budget". The other two begin with a gap for the bot's words: the test puts nothing there,
     // or a name where only "balance" or "budget" stands.
     /^A position with this stop ties up|^\{0\} With this start |^\{0\} No position will ever open/,
+    // The same with a gap for who was told of many signals: the bot never says the sentence without it.
+    /^\{0\} All of them go out/,
   ].map((part) => part.source).join('|'))
 
   it('comes back letter for letter in English, and whole in another language', () => {

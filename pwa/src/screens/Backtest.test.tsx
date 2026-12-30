@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -17,6 +17,7 @@ import type { CandleColumns, ConversionColumns, EngineAnswer, EngineRequest, Sum
 import { db } from '../state/db.ts'
 import { useConnections } from '../state/connections.ts'
 import { useSettings } from '../state/settings.ts'
+import { keep } from '../backtest/runs.ts'
 import Backtest from './Backtest.tsx'
 
 // TradingView's chart draws on a canvas, which jsdom lacks; the balance chart is the library's, tested by its users.
@@ -85,12 +86,12 @@ const engine: Engine = {
 }
 
 let n = 0
-function show(id = `backtest-${++n}`) {
+function show(id = `backtest-${++n}`, entry = '/backtest') {
   useConnections.setState({ loaded: true, connections: [{ id, name: 'Test bot', url: BOT_URL, storage: 'session', sealed: null, addedAt: 0 }], activeId: id, keys: { [id]: KEY } })
   return render(
     <QueryClientProvider client={queryClient}>
       <EngineContext.Provider value={() => engine}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[entry]}>
           <Backtest />
         </MemoryRouter>
       </EngineContext.Provider>
@@ -106,7 +107,7 @@ const run = async () => {
 
 beforeAll(() => server.listen())
 beforeEach(() => {
-  bot = createBot({ ticking: false, seed: 3 })
+  bot = createBot({ ticking: false, seed: 3, addDelayMs: 0 })
   asked = []
   simulated = []
   summed = []
@@ -144,6 +145,8 @@ describe('Backtest', () => {
     expect(asked[0]!.request).not.toHaveProperty('fill')
     expect(asked[0]!.request).not.toHaveProperty('budget')
     expect(asked[0]!.request).not.toHaveProperty('conversion')
+    // Gold at cTrader is closed at weekends: there is nothing to choose, and nothing is said about it.
+    expect(asked[0]!.request).not.toHaveProperty('weekends')
     expect(asked[0]!.conversion).toBeUndefined()
   })
 
@@ -426,5 +429,106 @@ describe('Backtest', () => {
 
     expect(await screen.findByText(/need bot 2\.1\.0 or later/)).toBeInTheDocument()
     expect(asked).toEqual([])
+  })
+})
+
+describe('Backtest of a market that trades at weekends', () => {
+  const toggle = () => screen.queryByRole('switch', { name: 'Also at weekends' })
+  const saved = async () => (await screen.findByRole('table', { name: 'Saved backtests' })) as HTMLElement
+  const pick = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.selectOptions(await screen.findByLabelText('Market'), await screen.findByRole('option', { name: 'BTCUSD 1h' }))
+  }
+
+  beforeEach(async () => {
+    await bot.run(['market', 'add', 'BTCUSD', '1h'])
+  })
+
+  it('runs with them unless switched off, and says which in the request, the Monte Carlo and the saved run', async () => {
+    show()
+    const user = userEvent.setup()
+    await pick(user)
+    expect(toggle()).toBeChecked()
+    await run()
+    await screen.findByRole('heading', { name: 'Monte Carlo' })
+    expect(asked[0]!.request.weekends).toBe(true)
+    expect(simulated[0]!.request.weekends).toBe(true)
+    expect(within(await saved()).getByText(/weekends on/)).toBeInTheDocument()
+
+    await user.click(toggle()!)
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+
+    await waitFor(() => expect(asked.at(-1)!.request.weekends).toBe(false))
+    await waitFor(() => expect(simulated.at(-1)!.request.weekends).toBe(false))
+    expect(within(await saved()).getByText(/weekends off/)).toBeInTheDocument()
+  })
+
+  it('brings a run’s choice back with “Use”', async () => {
+    show()
+    const user = userEvent.setup()
+    await pick(user)
+    await user.click(toggle()!)
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+    await screen.findByRole('heading', { name: 'Monte Carlo' })
+    await user.click(toggle()!)
+    expect(toggle()).toBeChecked()
+
+    await user.click(within(await saved()).getByRole('button', { name: 'Use' }))
+
+    await waitFor(() => expect(toggle()).not.toBeChecked())
+  })
+
+  it('takes the choice from the link it was opened with', async () => {
+    show(undefined, '/backtest?strategy=sample&market=BTCUSD+1h&weekends=off')
+
+    await waitFor(() => expect(toggle()).not.toBeChecked())
+  })
+
+  it('has them on again for a run from before there was a choice', async () => {
+    const before = { kind: 'device', id: 'old', at: 1, input: { strategy: 'sample', symbol: 'BTCUSD', interval: '1h', params: {} }, balance: 1000, from: null, to: null, result: keep(deviceAnswer()) }
+    await db.set(`runs:backtest-${n + 1}:old`, before)
+    show()
+    const user = userEvent.setup()
+    const table = await saved()
+    expect(within(table).queryByText(/weekends/)).not.toBeInTheDocument()
+    await user.click(within(table).getByRole('button', { name: 'Use' }))
+
+    await waitFor(() => expect(toggle()).toBeChecked())
+  })
+
+  it('asks for Kelly before it copies candles: the bot may fetch missing weekends while working it out', async () => {
+    // The sample strategy has no edge in the made-up candles, so the bot's answer to `kelly` is made up here.
+    const lines: string[] = []
+    const answered = bot.run.bind(bot)
+    const kelly = { estimate: deviceAnswer().kelly, shareOfKelly: 100, backtestId: 7, backtestedAt: '2026-11-08T12:00:00Z', from: '2019-01-02T00:00:00Z', to: '2026-11-08T12:00:00Z' }
+    vi.spyOn(bot, 'run').mockImplementation(async (args) => {
+      lines.push(args.join(' '))
+      return args[0] === 'kelly' ? { exitCode: 0, output: '', blocks: [], error: null, json: { method: 'Kelly', value: 25, kelly } } : answered(args)
+    })
+    show()
+    const user = userEvent.setup()
+    await pick(user)
+    await user.selectOptions(screen.getByLabelText('Position sizing'), 'kelly')
+    await run()
+    await screen.findByRole('heading', { name: 'Monte Carlo' })
+
+    const first = (command: string) => lines.findIndex((line) => line.startsWith(command))
+    expect(first('kelly ')).toBeGreaterThanOrEqual(0)
+    expect(first('kelly ')).toBeLessThan(first('candles export'))
+  })
+
+  it('shows what the engine and Kelly say about missing weekends, as warnings', async () => {
+    const engineNote = 'There are no weekend candles of BTCUSD here: the strategy saw weekdays alone.'
+    const kellyNote = 'Weekend candles of BTCUSD are complete only from 2024-01-06; before that day the strategy saw weekdays alone.'
+    engineAnswer = deviceAnswer({ weekendsNote: engineNote })
+    overrides.push(['kelly ', () => answer({ json: { method: 'Kelly', value: 25, weekendsNote: kellyNote, kelly: { estimate: deviceAnswer().kelly, shareOfKelly: 100, backtestId: 7, backtestedAt: '2026-11-08T12:00:00Z', from: '2019-01-02T00:00:00Z', to: '2026-11-08T12:00:00Z' } } })])
+    show()
+    const user = userEvent.setup()
+    await pick(user)
+    await user.selectOptions(screen.getByLabelText('Position sizing'), 'kelly')
+    await user.click(screen.getByRole('button', { name: 'Run the backtest' }))
+
+    const warning = (await screen.findByText(engineNote)).closest('.callout')!
+    expect(warning).toHaveTextContent('At weekends')
+    expect(warning).toHaveTextContent(kellyNote)
   })
 })

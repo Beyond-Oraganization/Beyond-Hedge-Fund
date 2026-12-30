@@ -5,7 +5,8 @@ import { parseStatus } from '../api/parse/status.ts'
 import { parseStrategyCatalog } from '../api/parse/strategies.ts'
 
 /** Stored markets (`market list`); kept on the device for offline starts. */
-export const useMarkets = () => useCommand('markets', cmd.marketList(), parseMarketList, { persist: true })
+export const useMarkets = () => useCommand('markets', cmd.marketList(), parseMarketList, {
+    fallback: { args: cmd.marketListText(), when: (outcome) => outcome.kind === 'usage' }, persist: true })
 
 /**
  * The strategy catalog (`strategies --json`: parameters, default rules and rule syntax); it changes only with a

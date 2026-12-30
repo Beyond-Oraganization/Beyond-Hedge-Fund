@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { translator } from './translator.ts'
 
 /** The files of words, made up here: the real ones are read by guards.node.test.ts. */
-const files = vi.hoisted(() => ({ first: {} as Record<string, string> | Promise<never>, rest: {} as Record<string, string> | Promise<Record<string, string>>, broken: false }))
+const files = vi.hoisted(() => ({ first: {} as Record<string, string> | Promise<never>, rest: {} as Record<string, string> | Promise<Record<string, string>>, broken: false, restAsked: false }))
 const UK_FIRST = { 'Sign in': 'Вхід', 'Sign in (button)': 'Увійти', 'New here? <link>Try the demo</link>': 'Вперше тут? <link>Спробуйте демо</link>', '<b>Stop {0}?</b> It won’t open new trades.': '<b>Зупинити {0}?</b> Нових угод не буде.' }
 const UK_REST = { Today: 'Сьогодні', 'A budget of {0} {1} is more than your largest here, {2} {3}{4}.': 'Бюджет {0} {1} більший за дозволений вам тут: {2} {3}{4}.' }
 
@@ -13,14 +13,17 @@ async function fresh() {
     if (files.broken) throw new Error('not there')
     return { default: await files.first }
   })
-  vi.doMock('./uk.ts', async () => ({ default: await files.rest }))
+  vi.doMock('./uk.ts', async () => {
+    files.restAsked = true
+    return { default: await files.rest }
+  })
   vi.doMock('./bot-sentences.json', () => ({
     default: [{ pattern: 'A budget of {0} {1} is more than your largest here, {2} {3}{4}.', gaps: ['#,0.00', null, '#,0.00', null, null] }],
   }))
   return await import('./index.ts')
 }
 
-beforeEach(() => Object.assign(files, { first: UK_FIRST, rest: UK_REST, broken: false }))
+beforeEach(() => Object.assign(files, { first: UK_FIRST, rest: UK_REST, broken: false, restAsked: false }))
 afterEach(() => {
   vi.useRealTimers()
   localStorage.clear()
@@ -65,6 +68,25 @@ describe('the app’s language', () => {
     expect(t`Today`).toBe('Сьогодні')
     expect(drawn).toBe(1)
     expect([document.documentElement.lang, useLanguage.getState().language]).toEqual(['uk', 'uk'])
+  })
+
+  it('leaves the other words alone while the first screen appears, when nothing asks for them', async () => {
+    vi.useFakeTimers()
+    const { startIn, t } = await fresh()
+    await startIn('uk')
+    await vi.advanceTimersByTimeAsync(900)
+    expect(files.restAsked).toBe(false)
+    await vi.advanceTimersByTimeAsync(100)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(t`Today`).toBe('Сьогодні'))
+  })
+
+  it('asks for them at once for a page that needs them', async () => {
+    vi.useFakeTimers()
+    const { allWords, startIn, t } = await fresh()
+    await startIn('uk')
+    await allWords()
+    expect(t`Today`).toBe('Сьогодні')
   })
 
   it('goes on in English when the words do not come', async () => {
